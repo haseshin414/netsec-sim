@@ -40,7 +40,7 @@
     font-size: 1rem;
     line-height: 1.7;
   }
-  code, .mono { font-family: "BIZ UDGothic", "Consolas", "Menlo", monospace; }
+  code, .mono { font-family: "Consolas", "Menlo", "BIZ UDGothic", monospace; }
 
   /* ===== 上の帯（タイトルと切り替え） ===== */
   header {
@@ -407,8 +407,108 @@
   }
   .log .see { margin-left: 0.4rem; }
 
+  /* ===== 設定ウィンドウ（動かせる・大きさを変えられる） ===== */
+  .win {
+    position: fixed;
+    z-index: 200;
+    left: 2rem;
+    top: 6rem;
+    width: min(860px, 96vw);
+    height: min(620px, 86vh);
+    min-width: 340px;
+    min-height: 280px;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 3px solid var(--accent);
+    border-radius: var(--radius);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
+    resize: both;        /* 右下の角をドラッグして大きさを変えられる */
+    overflow: hidden;
+  }
+  .win-head {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    background: var(--accent);
+    color: #ffffff;
+    padding: 0.5rem 0.6rem 0.5rem 1rem;
+    cursor: move;
+    touch-action: none;
+    user-select: none;
+  }
+  .win-head h2 { flex: 1; margin: 0; font-size: 1.25rem; color: #ffffff; border: none; padding: 0; }
+  .win-head small { font-weight: normal; font-size: 0.85rem; }
+  .win-close {
+    font: inherit;
+    font-weight: bold;
+    padding: 0.2rem 0.8rem;
+    border: 2px solid #ffffff;
+    border-radius: var(--radius);
+    background: transparent;
+    color: #ffffff;
+    cursor: pointer;
+  }
+  .win-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    padding: 0.6rem 1rem 0;
+    border-bottom: 3px solid var(--accent);
+    background: var(--accent-bg);
+  }
+  .win-tabs button {
+    font: inherit;
+    font-weight: bold;
+    padding: 0.45rem 1.1rem;
+    border: 2px solid var(--accent);
+    border-bottom: none;
+    border-radius: var(--radius) var(--radius) 0 0;
+    background: var(--surface);
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .win-tabs button[aria-selected="true"] { background: var(--accent); color: #ffffff; }
+  .win-body { flex: 1; overflow: auto; padding: 1rem 1.25rem 1.5rem; }
+  /* たたんだときは上の帯だけ残す */
+  .win.min { height: auto !important; min-height: 0; resize: none; }
+  .win.min .win-tabs, .win.min .win-body, .win.min .win-head small { display: none; }
+  .win-body h3 { font-size: 1.1rem; margin: 1.2rem 0 0.4rem; }
+  .win-body h3:first-child { margin-top: 0; }
+
+  /* 入力欄を「名前｜入力」の2列で並べる */
+  .cfg-grid {
+    display: grid;
+    grid-template-columns: minmax(9rem, 14rem) minmax(0, 22rem);
+    gap: 0.6rem 1rem;
+    align-items: center;
+  }
+  .cfg-grid label, .cfg-grid .lbl { font-weight: bold; }
+  .cfg-grid input, .cfg-grid select, .form-tbl input, .form-tbl select {
+    font: inherit;
+    padding: 0.35rem 0.6rem;
+    border: 2px solid var(--line);
+    border-radius: 6px;
+    width: 100%;
+    background: var(--surface);
+    color: var(--text);
+  }
+  .form-tbl input { min-width: 9rem; }
+  .form-tbl select { min-width: 11.5rem; }
+  .form-tbl th, .form-tbl td:first-child, .form-tbl td:last-child { white-space: nowrap; }
+  .form-tbl td:nth-child(2) { min-width: 8rem; }
+  .win-body .tbl td, .win-body .tbl th { padding: 0.35rem 0.6rem; }
+  .cfg-grid input:disabled, .cfg-grid select:disabled, .form-tbl input:disabled, .form-tbl select:disabled { background: #eceff2; }
+  .form-tbl td { vertical-align: middle; }
+  .hint-small { font-size: 0.9rem; color: var(--muted); margin: 0.3rem 0 0.6rem; }
+
   /* キーボード操作の時に、今どこを選んでいるかをはっきり見せる */
   :focus-visible { outline: 4px solid var(--select); outline-offset: 2px; }
+
+  @media (max-width: 700px) {
+    .win { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; resize: none; border-radius: 0; }
+    .cfg-grid { grid-template-columns: 1fr; }
+  }
 
   /* 画面が狭いとき（スマホなど）は縦に並べる */
   @media (max-width: 1100px) {
@@ -503,6 +603,18 @@
   </section>
 
 </main>
+
+<!-- 設定ウィンドウ（機器をダブルクリックすると開く） -->
+<div class="win" id="win" role="dialog" aria-labelledby="win-title" hidden>
+  <div class="win-head" id="win-head">
+    <h2 id="win-title"></h2>
+    <small>ここをドラッグで移動／右下の角で大きさを変更</small>
+    <button class="win-close" id="win-min" aria-expanded="true">たたむ</button>
+    <button class="win-close" id="win-close" aria-label="設定ウィンドウを閉じる">閉じる</button>
+  </div>
+  <div class="win-tabs" id="win-tabs" role="tablist" aria-label="表示の切り替え"></div>
+  <div class="win-body" id="win-body"></div>
+</div>
 
 <script>
 'use strict';
@@ -1016,6 +1128,7 @@ function loadScenario(scn, quiet = false) {
   state.selected = null;
   state.cableFrom = null;
   state.msg = null;
+  state.win = null;
   state.macSeq = 1;
   state.lastDst = {};
   for (const s of scn.devices) {
@@ -1427,6 +1540,7 @@ function showTick(t) {
     if (e.kind === 'mac') d.macTable[e.key] = e.value;
   }
   renderInfo();
+  renderWindow();
   updatePlayerUI();
 }
 
@@ -1510,6 +1624,7 @@ function render() {
   renderCables();
   renderBanner();
   renderInfo();
+  renderWindow();
   renderTaskBar();
   document.querySelectorAll('.tools button, .tools .tool-btn').forEach(b => {
     if (b.dataset.type || b.dataset.sample || b.id === 'clear-btn' || b.id === 'cable-btn') b.disabled = state.busy;
@@ -1647,69 +1762,146 @@ function routeTableHtml(d) {
     : '<p>（空です。ポートにIPアドレスを設定してケーブルをつなぐと、直接接続の経路が載ります）</p>');
 }
 
-function devicePanel(d) {
-  const dis = state.busy ? 'disabled' : '';
-  let html = `<p><strong>選んでいる機器：${esc(d.name)}</strong></p>` + linksHtml(d);
+function rowsTable(list) {
+  return `<div class="tbl-wrap"><table class="tbl"><tbody>${list.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</tbody></table></div>`;
+}
 
+/* ===== 右の説明パネル：選んだ機器の要点だけを見せる ===== */
+function sidePanel(d) {
+  const dis = state.busy ? 'disabled' : '';
+  let sum;
   if (d.type === 'pc') {
     const i = d.ifaces[0];
-    const dst = state.lastDst[d.id] ?? suggestDst(d);
-    html += `
-      <h3>設定</h3>
-      <form class="cfg" id="cfg-form">
-        <label>IPアドレス<input name="ip" value="${esc(i.ip)}" placeholder="例：192.168.1.10" ${dis}></label>
-        <label>サブネットマスク<select name="prefix" ${dis}>${prefixOptions(i.prefix, HOST_PREFIXES)}</select></label>
-        <label>デフォルトゲートウェイ<input name="gw" value="${esc(d.gw)}" placeholder="例：192.168.1.1（空でもよい）" ${dis}></label>
-        <label>待ち受けるTCPポート<input name="listen" value="${esc(d.listen.join(', '))}" placeholder="例：80（空でもよい）" ${dis}></label>
-        <p>MACアドレス：<code>${i.mac}</code></p>
-        <button class="btn" ${dis}>設定を保存</button>
+    sum = rowsTable([
+      ['IPアドレス', `<span class="mono">${i.ip ? `${i.ip}/${i.prefix}` : '未設定'}</span>`],
+      ['デフォルトゲートウェイ', `<span class="mono">${esc(d.gw) || 'なし'}</span>`],
+      ['MACアドレス', `<span class="mono">${i.mac}</span>`],
+      ['待ち受けるTCPポート', esc(d.listen.join(', ')) || 'なし'],
+    ]);
+  } else if (d.type === 'router') {
+    sum = rowsTable(d.ifaces.map(i => [`ポート${i.port}`,
+      `<span class="mono">${i.ip ? `${i.ip}/${i.prefix}` : '未設定'}</span><br><small>${esc(peerText(d, i.port))}</small>`]));
+  } else {
+    sum = rowsTable([
+      ['覚えているMACアドレス', `${Object.keys(d.macTable).length} 件`],
+      ['使っているポート', `${usedPorts(d.id).length} / ${TYPES.switch.ports}`],
+    ]);
+  }
+  const openLabel = { pc: '設定・通信・ARP表を開く', router: 'ポート・経路表・ARP表を開く', switch: 'MACアドレス表を開く' }[d.type];
+  return `<p><strong>選んでいる機器：${esc(d.name)}</strong></p>
+    <button class="btn" id="open-win">${openLabel}</button>
+    <p class="hint-small">機器をダブルクリックしても開けます。</p>
+    ${sum}
+    ${linksHtml(d)}
+    ${INFO[d.type]}
+    <button class="remove-btn" id="remove-btn" ${dis}>${esc(d.name)} を取り除く</button>`;
+}
+
+/* ===== 設定ウィンドウの中身（タブごと） ===== */
+const WIN_TABS = {
+  pc: [['cfg', '基本設定'], ['comm', '通信を試す'], ['arp', 'ARP表'], ['about', '説明']],
+  router: [['ports', 'ポートの設定'], ['routes', '経路表'], ['arp', 'ARP表'], ['about', '説明']],
+  switch: [['mac', 'MACアドレス表'], ['about', '説明']],
+};
+
+function destList(d) {
+  const dis = state.busy ? 'disabled' : '';
+  const rows = [];
+  for (const x of state.devices) {
+    if (x.id === d.id) continue;
+    for (const i of x.ifaces || []) {
+      if (!i.ip) continue;
+      const who = x.type === 'router' ? `${x.name}のポート${i.port}` : x.name;
+      rows.push(`<tr><td>${esc(who)}</td><td class="mono">${i.ip}/${i.prefix}</td><td><button class="btn sub btn-small" data-pick-ip="${i.ip}" ${dis}>宛先にする</button></td></tr>`);
+    }
+  }
+  return `<h3>宛先の候補</h3>` + (rows.length
+    ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>機器</th><th>IPアドレス</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`
+    : '<p>（IPアドレスが設定された機器が、まだほかにありません）</p>');
+}
+
+function winBody(d, tab) {
+  const dis = state.busy ? 'disabled' : '';
+  let html = state.busy ? '<div class="msg warn">通信の再生中は変更できません。表は再生に合わせて変わります。</div>' : '';
+  html += msgHtml(d);
+
+  if (tab === 'cfg') {
+    const i = d.ifaces[0];
+    html += `<h3>基本設定</h3>
+      <form class="cfg-grid" id="cfg-form">
+        <label for="f-ip">IPアドレス</label>
+        <input id="f-ip" name="ip" value="${esc(i.ip)}" placeholder="例：192.168.1.10" ${dis}>
+        <label for="f-prefix">サブネットマスク</label>
+        <select id="f-prefix" name="prefix" ${dis}>${prefixOptions(i.prefix, HOST_PREFIXES)}</select>
+        <label for="f-gw">デフォルトゲートウェイ</label>
+        <input id="f-gw" name="gw" value="${esc(d.gw)}" placeholder="例：192.168.1.1（空でもよい）" ${dis}>
+        <label for="f-listen">待ち受けるTCPポート</label>
+        <input id="f-listen" name="listen" value="${esc(d.listen.join(', '))}" placeholder="例：80, 443（空でもよい）" ${dis}>
+        <span class="lbl">MACアドレス</span>
+        <code>${i.mac}</code>
+        <span></span>
+        <div><button class="btn" ${dis}>設定を保存</button></div>
       </form>
-      ${msgHtml(d)}
-      <h3>通信を試す</h3>
-      <div class="cfg">
-        <label>宛先IPアドレス<input id="dst" value="${esc(dst)}" placeholder="例：192.168.1.20" ${dis}></label>
+      <div class="note"><strong>ヒント：</strong>サブネットマスクは、IPアドレスのどこまでが「ネットワークの番号」かを表します。/24（255.255.255.0）なら、先頭の3つの数が同じ相手が同じネットワークです。デフォルトゲートウェイは、別のネットワークへ送るときにパケットを預けるルータのIPアドレスです。</div>`;
+  } else if (tab === 'comm') {
+    const dst = state.lastDst[d.id] ?? suggestDst(d);
+    html += `<h3>通信を試す</h3>
+      <div class="cfg-grid">
+        <label for="f-dst">宛先IPアドレス</label>
+        <input id="f-dst" name="dst" value="${esc(dst)}" placeholder="例：192.168.1.20" ${dis}>
+        <span></span>
         <div><button class="btn" id="ping-btn" ${dis}>ping を送る</button></div>
-        <div class="row2">
-          <label>宛先ポート番号<input id="dport" value="80" inputmode="numeric" ${dis}></label>
-          <div><button class="btn" id="tcp-btn" ${dis}>TCPで接続する</button></div>
-        </div>
+        <label for="f-dport">宛先ポート番号（TCP）</label>
+        <input id="f-dport" name="dport" value="80" inputmode="numeric" ${dis}>
+        <span></span>
+        <div><button class="btn" id="tcp-btn" ${dis}>TCPで接続する</button></div>
       </div>
-      ${arpTableHtml(d)}
-      ${INFO.pc}
-      ${INFO.arp}`;
-  } else if (d.type === 'switch') {
+      ${destList(d)}
+      <div class="note"><strong>ヒント：</strong>このウィンドウを開いたままでも、作業エリアでパケットの動きを見られます。じゃまなときは、上の帯をドラッグしてずらしてください。</div>`;
+  } else if (tab === 'arp') {
+    html += arpTableHtml(d) + INFO.arp;
+  } else if (tab === 'ports') {
+    html += `<h3>ポートの設定</h3>
+      <form id="cfg-form">
+        <div class="tbl-wrap"><table class="tbl form-tbl">
+          <thead><tr><th>ポート</th><th>つながっている相手</th><th>IPアドレス</th><th>サブネットマスク</th><th>MACアドレス</th></tr></thead>
+          <tbody>${d.ifaces.map(i => `<tr>
+            <td><strong>ポート${i.port}</strong></td>
+            <td>${esc(peerText(d, i.port))}</td>
+            <td><input name="ip-${i.port}" value="${esc(i.ip)}" placeholder="空なら使わない" aria-label="ポート${i.port}のIPアドレス" ${dis}></td>
+            <td><select name="prefix-${i.port}" aria-label="ポート${i.port}のサブネットマスク" ${dis}>${prefixOptions(i.prefix, HOST_PREFIXES)}</select></td>
+            <td class="mono">${i.mac}</td></tr>`).join('')}</tbody>
+        </table></div>
+        <p><button class="btn" ${dis}>設定を保存</button></p>
+      </form>
+      <div class="note"><strong>ヒント：</strong>ルータのポートは、それぞれ別のネットワークに属します。ポートのIPアドレスは、そのネットワークにいるPCの「デフォルトゲートウェイ」になります。使わないポートは空のままにします。</div>`;
+  } else if (tab === 'routes') {
+    html += routeTableHtml(d) + `
+      <h3>静的経路を追加</h3>
+      <form class="cfg-grid" id="route-form">
+        <label for="f-net">宛先ネットワーク</label>
+        <input id="f-net" name="net" placeholder="例：192.168.2.0" ${dis}>
+        <label for="f-rprefix">サブネットマスク</label>
+        <select id="f-rprefix" name="prefix" ${dis}>${prefixOptions(24, ROUTE_PREFIXES)}</select>
+        <label for="f-via">次の行き先（隣のルータのIPアドレス）</label>
+        <input id="f-via" name="via" placeholder="例：10.0.0.2" ${dis}>
+        <span></span>
+        <div><button class="btn" ${dis}>経路を追加</button></div>
+      </form>
+      <div class="note"><strong>読み方：</strong>経路表の1行は「宛先ネットワーク宛てのパケットは、次の行き先へ渡す」という意味です。宛先が複数の行に当てはまるときは、マスクの数字（/の後ろ）が大きい行が選ばれます。宛先 0.0.0.0/0 はすべての宛先に当てはまる経路（デフォルトルート）です。</div>`;
+  } else if (tab === 'mac') {
     const rows = Object.entries(d.macTable).sort((a, b) => a[1] - b[1]);
     html += `<h3>MACアドレス表</h3>` + (rows.length
-      ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>MACアドレス</th><th>ポート</th></tr></thead><tbody>` +
-        rows.map(([mac, p]) => `<tr><td class="mono">${mac}<br><small>${esc(macOwner(mac))}</small></td><td>ポート${p}</td></tr>`).join('') +
+      ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>MACアドレス</th><th>持ち主</th><th>ポート</th><th>ポートの先</th></tr></thead><tbody>` +
+        rows.map(([mac, p]) => `<tr><td class="mono">${mac}</td><td>${esc(macOwner(mac))}</td><td>ポート${p}</td><td>${esc(peerText(d, p))}</td></tr>`).join('') +
         `</tbody></table></div>`
-      : '<p>（空です。フレームが通ると、送信元のMACアドレスとポートがここに載ります）</p>') +
-      `<button class="btn sub btn-small" id="mac-clear" ${dis}>MACアドレス表を消す</button>` + INFO.switch;
+      : '<p>（空です。フレームが通ると、送信元のMACアドレスと受け取ったポートがここに載ります）</p>') +
+      `<button class="btn sub btn-small" id="mac-clear" ${dis}>MACアドレス表を消す</button>
+      <h3>ポートの一覧</h3>` +
+      rowsTable(Array.from({ length: TYPES.switch.ports }, (_, k) => [`ポート${k + 1}`, esc(peerText(d, k + 1))]));
   } else {
-    html += `<h3>ポートの設定</h3><form class="cfg" id="cfg-form">` +
-      d.ifaces.map(i => `
-        <fieldset>
-          <legend>ポート${i.port}（${esc(peerText(d, i.port))}）</legend>
-          <div class="row2">
-            <label>IPアドレス<input name="ip-${i.port}" value="${esc(i.ip)}" placeholder="空なら使わない" ${dis}></label>
-            <label>マスク<select name="prefix-${i.port}" ${dis}>${prefixOptions(i.prefix, HOST_PREFIXES)}</select></label>
-          </div>
-          <div>MACアドレス：<code>${i.mac}</code></div>
-        </fieldset>`).join('') +
-      `<button class="btn" ${dis}>設定を保存</button></form>${msgHtml(d)}` +
-      routeTableHtml(d) +
-      `<h3>静的経路を追加</h3>
-       <form class="cfg" id="route-form">
-         <div class="row2">
-           <label>宛先ネットワーク<input name="net" placeholder="例：192.168.2.0" ${dis}></label>
-           <label>マスク<select name="prefix" ${dis}>${prefixOptions(24, ROUTE_PREFIXES)}</select></label>
-         </div>
-         <label>次の行き先（隣のルータのIPアドレス）<input name="via" placeholder="例：10.0.0.2" ${dis}></label>
-         <button class="btn" ${dis}>経路を追加</button>
-       </form>` +
-      arpTableHtml(d) + INFO.router;
+    html += INFO[d.type] + (d.type === 'switch' ? '' : INFO.arp);
   }
-  html += `<button class="remove-btn" id="remove-btn" ${dis}>${esc(d.name)} を取り除く</button>`;
   return html;
 }
 
@@ -1770,11 +1962,11 @@ function renderInfo() {
   if (sel?.kind === 'cable' && !state.cables.find(x => x.id === sel.id)) state.selected = null;
   const s = state.selected;
 
-  // 入力中の内容を消さないように、再生中に描き直すときは入力欄の値を引き継ぐ
   if (s?.kind === 'device') {
     const d = byId(s.id);
-    infoBody.innerHTML = devicePanel(d);
-    bindDevicePanel(d);
+    infoBody.innerHTML = sidePanel(d);
+    $('remove-btn').onclick = () => removeDevice(d.id);
+    $('open-win').onclick = () => openWindow(d.id);
   } else if (s?.kind === 'cable') {
     const c = state.cables.find(x => x.id === s.id);
     const a = byId(c.a.dev), b = byId(c.b.dev);
@@ -1793,23 +1985,142 @@ function renderInfo() {
 /* ===== 説明パネルのボタンの働き ===== */
 function setMsg(d, kind, text) { state.msg = { devId: d.id, kind, text }; }
 
-function bindDevicePanel(d) {
-  $('remove-btn').onclick = () => removeDevice(d.id);
+/* ===== 設定ウィンドウを開く・閉じる・描く ===== */
+const win = $('win'), winBodyEl = $('win-body');
+
+function openWindow(devId, tab) {
+  const d = byId(devId);
+  if (!d) return;
+  if (state.mode === 'cable') setMode('normal');
+  const first = !state.win;
+  state.selected = { kind: 'device', id: devId };
+  state.win = { devId, tab: tab || WIN_TABS[d.type][0][0] };
+  render();
+  if (first) placeWindow();
+  winBodyEl.querySelector('input:not([disabled]), select:not([disabled])')?.focus();
+}
+
+function closeWindow() {
+  state.win = null;
+  renderWindow();
+}
+
+// はじめて開くときは、画面の右側に置く（作業エリアがなるべく隠れないように）
+function placeWindow() {
+  if (state.winPos) { win.style.left = state.winPos.x + 'px'; win.style.top = state.winPos.y + 'px'; return; }
+  const x = Math.max(8, window.innerWidth - win.offsetWidth - 16);
+  const y = Math.max(8, Math.min(96, window.innerHeight - win.offsetHeight - 8));
+  win.style.left = x + 'px';
+  win.style.top = y + 'px';
+}
+
+// 入力したけれど保存していない値には印を付けておき、描き直しても消えないようにする
+winBodyEl.addEventListener('input', (e) => { if (e.target.name) e.target.dataset.dirty = '1'; });
+winBodyEl.addEventListener('change', (e) => { if (e.target.name) e.target.dataset.dirty = '1'; });
+function clearDirty(form) { (form || winBodyEl).querySelectorAll('[data-dirty]').forEach(el => delete el.dataset.dirty); }
+
+function renderWindow() {
+  // 別の機器を選んだら、ウィンドウもその機器に切り替える
+  if (state.win && state.selected?.kind === 'device' && state.selected.id !== state.win.devId && byId(state.selected.id)) {
+    state.win.devId = state.selected.id;
+  }
+  const d = state.win && byId(state.win.devId);
+  if (!d) state.win = null;
+  if (!d || state.view === 'quiz') { win.hidden = true; win.dataset.key = ''; return; }
+
+  const tabs = WIN_TABS[d.type];
+  if (!tabs.some(([id]) => id === state.win.tab)) state.win.tab = tabs[0][0];
+  const key = `${d.id}|${state.win.tab}`;
+  const same = win.dataset.key === key;
+  const keep = {};
+  if (same) winBodyEl.querySelectorAll('[data-dirty]').forEach(el => { keep[el.name] = el.value; });
+  const scroll = same ? winBodyEl.scrollTop : 0;
+  const focusedName = same && winBodyEl.contains(document.activeElement) ? document.activeElement.name : null;
+
+  win.hidden = false;
+  win.dataset.key = key;
+  $('win-title').textContent = `${d.name}（${TYPES[d.type].label}）`;
+  $('win-tabs').innerHTML = tabs.map(([id, label]) =>
+    `<button role="tab" id="tab-${id}" aria-selected="${id === state.win.tab}" data-tab="${id}">${label}</button>`).join('');
+  winBodyEl.innerHTML = winBody(d, state.win.tab);
+  for (const [name, v] of Object.entries(keep)) {
+    const el = winBodyEl.querySelector(`[name="${name}"]`);
+    if (el && !el.disabled) { el.value = v; el.dataset.dirty = '1'; }
+  }
+  winBodyEl.scrollTop = scroll;
+  if (focusedName) winBodyEl.querySelector(`[name="${focusedName}"]`)?.focus();
+
+  $('win-tabs').querySelectorAll('[data-tab]').forEach(b => {
+    b.onclick = () => { state.win.tab = b.dataset.tab; renderWindow(); $('tab-' + b.dataset.tab)?.focus(); };
+  });
+  bindWindow(d);
+}
+
+$('win-close').onclick = () => closeWindow();
+$('win-min').onclick = () => {
+  const min = !win.classList.contains('min');
+  win.classList.toggle('min', min);
+  $('win-min').textContent = min ? '広げる' : 'たたむ';
+  $('win-min').setAttribute('aria-expanded', String(!min));
+};
+
+// 上の帯をドラッグしてウィンドウを動かす
+$('win-head').addEventListener('pointerdown', (e) => {
+  if (e.target.closest('button')) return;
+  const head = $('win-head');
+  const r = win.getBoundingClientRect();
+  const ox = e.clientX - r.left, oy = e.clientY - r.top;
+  head.setPointerCapture(e.pointerId);
+  const move = (ev) => {
+    const x = Math.min(Math.max(0, ev.clientX - ox), window.innerWidth - 120);
+    const y = Math.min(Math.max(0, ev.clientY - oy), window.innerHeight - 48);
+    win.style.left = x + 'px';
+    win.style.top = y + 'px';
+    state.winPos = { x, y };
+  };
+  const up = () => {
+    head.removeEventListener('pointermove', move);
+    head.removeEventListener('pointerup', up);
+    head.removeEventListener('pointercancel', up);
+  };
+  head.addEventListener('pointermove', move);
+  head.addEventListener('pointerup', up);
+  head.addEventListener('pointercancel', up);
+});
+
+function bindWindow(d) {
   const arpClear = $('arp-clear');
-  if (arpClear) arpClear.onclick = () => { if (locked()) return; d.arp = {}; log(`${d.name} のARP表を消しました。`); renderInfo(); };
+  if (arpClear) arpClear.onclick = () => { if (locked()) return; d.arp = {}; log(`${d.name} のARP表を消しました。`); render(); };
   const macClear = $('mac-clear');
-  if (macClear) macClear.onclick = () => { if (locked()) return; d.macTable = {}; log(`${d.name} のMACアドレス表を消しました。`); renderInfo(); };
+  if (macClear) macClear.onclick = () => { if (locked()) return; d.macTable = {}; log(`${d.name} のMACアドレス表を消しました。`); render(); };
 
   const form = $('cfg-form');
   if (form) form.onsubmit = (e) => {
     e.preventDefault();
     if (locked()) return;
     if (d.type === 'pc') savePc(d, new FormData(form)); else saveRouter(d, new FormData(form));
+    if (state.msg?.kind !== 'err') clearDirty(form);
     render();
   };
 
   const rform = $('route-form');
-  if (rform) rform.onsubmit = (e) => { e.preventDefault(); if (locked()) return; addRoute(d, new FormData(rform)); render(); };
+  if (rform) rform.onsubmit = (e) => {
+    e.preventDefault();
+    if (locked()) return;
+    addRoute(d, new FormData(rform));
+    if (state.msg?.kind !== 'err') { clearDirty(rform); rform.reset(); }
+    render();
+  };
+
+  winBodyEl.querySelectorAll('[data-pick-ip]').forEach(b => {
+    b.onclick = () => {
+      const input = $('f-dst');
+      input.value = b.dataset.pickIp;
+      input.dataset.dirty = '1';
+      state.lastDst[d.id] = input.value;
+      input.focus();
+    };
+  });
   infoBody.querySelectorAll('[data-del-route]').forEach(b => {
     b.onclick = () => {
       if (locked()) return;
@@ -1822,19 +2133,21 @@ function bindDevicePanel(d) {
 
   const pingBtn = $('ping-btn');
   if (pingBtn) {
-    const dstInput = $('dst');
-    dstInput.oninput = () => { state.lastDst[d.id] = dstInput.value; };
+    const dstInput = $('f-dst');
+    dstInput.oninput = () => { state.lastDst[d.id] = dstInput.value; dstInput.dataset.dirty = '1'; };
     pingBtn.onclick = () => {
       const dst = dstInput.value.trim();
-      if (ipToInt(dst) === null) { setMsg(d, 'err', '宛先IPアドレスの形が正しくありません（例：192.168.1.20）。'); renderInfo(); return; }
+      if (ipToInt(dst) === null) { setMsg(d, 'err', '宛先IPアドレスの形が正しくありません（例：192.168.1.20）。'); renderWindow(); return; }
       state.lastDst[d.id] = dst;
+      state.msg = null;
       startSim({ kind: 'ping', from: d.id, dst }, `―― ${d.name} から ${dst} へ ping ――`);
     };
     $('tcp-btn').onclick = () => {
       const dst = dstInput.value.trim();
-      const dport = Number($('dport').value);
-      if (ipToInt(dst) === null) { setMsg(d, 'err', '宛先IPアドレスの形が正しくありません（例：192.168.1.20）。'); renderInfo(); return; }
-      if (!Number.isInteger(dport) || dport < 1 || dport > 65535) { setMsg(d, 'err', 'ポート番号は 1〜65535 の数で入れてください。'); renderInfo(); return; }
+      const dport = Number($('f-dport').value);
+      if (ipToInt(dst) === null) { setMsg(d, 'err', '宛先IPアドレスの形が正しくありません（例：192.168.1.20）。'); renderWindow(); return; }
+      if (!Number.isInteger(dport) || dport < 1 || dport > 65535) { setMsg(d, 'err', 'ポート番号は 1〜65535 の数で入れてください。'); renderWindow(); return; }
+      state.msg = null;
       state.lastDst[d.id] = dst;
       startSim({ kind: 'tcp', from: d.id, dst, dport }, `―― ${d.name} から ${dst} のポート${dport}へ TCPで接続 ――`);
     };
@@ -2012,10 +2325,16 @@ function attachDeviceEvents(el, d) {
       removeDevice(d.id);
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      if (state.mode === 'cable') cableClick(d);
-      else { state.selected = { kind: 'device', id: d.id }; state.msg = null; render(); }
-      focusDevice(d.id);
+      if (state.mode === 'cable') { cableClick(d); focusDevice(d.id); }
+      else { state.msg = null; openWindow(d.id); }   // Enterキーで設定ウィンドウを開く
     }
+  });
+
+  // ダブルクリックで設定ウィンドウを開く
+  el.addEventListener('dblclick', () => {
+    if (state.mode === 'cable') return;
+    state.msg = null;
+    openWindow(d.id);
   });
 }
 
@@ -2037,7 +2356,13 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && state.mode === 'cable') { setMode('normal'); cableBtn.focus(); }
+  if (e.key !== 'Escape') return;
+  if (state.mode === 'cable') { setMode('normal'); cableBtn.focus(); return; }
+  if (state.win) {
+    const id = state.win.devId;
+    closeWindow();
+    focusDevice(id);
+  }
 });
 
 /* ===== 道具箱 ===== */
@@ -2416,21 +2741,41 @@ function runSelfTest() {
   // 画面の操作の流れ（ボタンを押したときに動くか）
   try {
     loadScenario(SAMPLES.routed, true);
-    state.selected = { kind: 'device', id: byName('PC1').id };
-    render();
-    $('dst').value = '192.168.2.10';
+    openWindow(byName('PC1').id, 'comm');
+    check('設定ウィンドウが開く', !win.hidden && $('win-title').textContent.includes('PC1'));
+    $('f-dst').value = '192.168.2.10';
     $('ping-btn').click();
     check('ping を押すと再生が始まる', state.busy && !$('player').hidden);
+    check('再生中は入力できない', $('f-dst').disabled);
     $('end-btn').click();
     check('「最後まで」で再生が終わる', !state.busy && $('player').hidden);
     check('記録に成功が出る', logList.textContent.includes('成功：PC1 から 192.168.2.10'));
-    check('PC1のARP表にゲートウェイが載る', !!byName('PC1').arp['192.168.1.1'] && infoBody.textContent.includes('192.168.1.1'));
+    $('tab-arp').click();
+    check('PC1のARP表にゲートウェイが載る', !!byName('PC1').arp['192.168.1.1'] && winBodyEl.textContent.includes('192.168.1.1'));
     check('スイッチ1のMAC表が埋まる', Object.keys(byName('スイッチ1').macTable).length >= 2);
+    $('tab-cfg').click();
+    $('f-ip').value = '192.168.1.99';
+    $('f-ip').dispatchEvent(new Event('input', { bubbles: true }));
+    render();
+    check('保存前の入力が描き直しで消えない', $('f-ip').value === '192.168.1.99');
+    $('f-ip').value = '192.168.1.10';
+    $('cfg-form').requestSubmit();
+    check('保存すると知らせが出る', winBodyEl.textContent.includes('保存しました'));
     logList.querySelector('.see').click();
     check('「中身」でヘッダが見える', infoBody.textContent.includes('イーサネットヘッダ'));
-    state.selected = { kind: 'device', id: byName('ルータ1').id };
-    render();
-    check('ルータの経路表に直接接続が2つ', (infoBody.textContent.match(/直接つながっている/g) || []).length === 2);
+    openWindow(byName('ルータ1').id, 'routes');
+    check('ルータの経路表に直接接続が2つ', (winBodyEl.textContent.match(/直接つながっている/g) || []).length === 2);
+    $('f-net').value = '10.1.0.0'; $('f-via').value = '192.168.2.254';
+    $('route-form').requestSubmit();
+    check('静的経路を追加できる', byName('ルータ1').routes.length === 1 && winBodyEl.textContent.includes('10.1.0.0/24'));
+    $('tab-ports').click();
+    check('ポート設定は表で4行', winBodyEl.querySelectorAll('.form-tbl tbody tr').length === 4);
+    $('win-min').click();
+    check('ウィンドウをたためる', win.classList.contains('min') && getComputedStyle(winBodyEl).display === 'none');
+    $('win-min').click();
+    check('ウィンドウを広げられる', !win.classList.contains('min'));
+    closeWindow();
+    check('ウィンドウを閉じられる', win.hidden);
     setView('task');
     $('task-load').click();
     $('task-check').click();
