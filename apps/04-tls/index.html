@@ -1,0 +1,1663 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TLS シミュレーター</title>
+<style>
+  /* 文字と背景のコントラストは WCAG AA（4.5:1）以上になる組み合わせだけを使う */
+  :root {
+    --bg: #f4f6f8; --surface: #ffffff; --text: #111111; --muted: #3d4650; --line: #5b6670;
+    --accent: #0a4a8a; --accent-bg: #e3eefa; --grid: #d5dbe1;
+    --note-bg: #fff6d6; --note-line: #8a6d00;
+    --select: #d35400; --good: #1d6b3a; --danger: #a61b1b;
+    --radius: 8px;
+    font-size: 18px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: "Yu Gothic UI", "Hiragino Sans", "Meiryo", system-ui, sans-serif; line-height: 1.7; }
+  code, .mono { font-family: "Consolas", "Menlo", "BIZ UDGothic", monospace; }
+
+  header { background: var(--accent); color: #fff; padding: 0.8rem 1.25rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1.5rem; }
+  header h1 { margin: 0; font-size: 1.6rem; line-height: 1.3; }
+  header p { margin: 0.2rem 0 0; }
+  .views { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .views button { font: inherit; font-weight: bold; padding: 0.4rem 1rem; border: 2px solid #fff; border-radius: 999px; background: transparent; color: #fff; cursor: pointer; }
+  .views button[aria-pressed="true"] { background: #fff; color: var(--accent); }
+
+  .layout { display: grid; grid-template-columns: 20rem 1fr 24rem; grid-template-areas: "tools work info" "log log log"; gap: 1rem; padding: 1rem 1.25rem; }
+  .layout.no-tools { grid-template-columns: 1fr 24rem; grid-template-areas: "work info" "log log"; }
+  @media (max-width: 1600px) {
+    .layout:not(.no-tools) { grid-template-columns: 20rem 1fr; grid-template-areas: "tools work" "tools info" "log log"; }
+    .layout:not(.no-tools) .info { max-height: 40rem; }
+  }
+  @media (max-width: 1100px) {
+    .layout, .layout.no-tools, .layout:not(.no-tools) { grid-template-columns: 1fr; grid-template-areas: "tools" "work" "info" "log"; }
+  }
+  .panel { background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius); padding: 1rem; min-width: 0; }
+  .panel h2 { margin: 0 0 0.6rem; font-size: 1.25rem; color: var(--accent); border-bottom: 2px solid var(--accent-bg); padding-bottom: 0.3rem; }
+  .tools { grid-area: tools; overflow-y: auto; }
+  .tools h3 { font-size: 1.05rem; margin: 1.1rem 0 0.4rem; }
+  .info { grid-area: info; overflow-y: auto; }
+  .info h3 { font-size: 1.1rem; margin: 1.1rem 0 0.3rem; }
+  .info p, .info ul { margin: 0.3rem 0; }
+  .info ul { padding-left: 1.2rem; }
+
+  .btn { font: inherit; padding: 0.4rem 0.9rem; border: 2px solid var(--accent); border-radius: var(--radius); background: var(--accent); color: #fff; font-weight: bold; cursor: pointer; }
+  .btn.sub { background: var(--surface); color: var(--accent); }
+  .btn:disabled { background: #eceff2; border-color: var(--line); color: var(--muted); cursor: not-allowed; }
+  .btn-small { font-size: 0.9rem; padding: 0.15rem 0.6rem; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.6rem 0; align-items: center; }
+
+  .ticket { border: 2px solid var(--line); border-radius: var(--radius); padding: 0.6rem 0.8rem; background: #fbfcfd; }
+  .ticket .from { font-size: 0.9rem; color: var(--muted); margin: 0 0 0.3rem; }
+  .ticket p { margin: 0.3rem 0; }
+  .ticket ul { margin: 0.2rem 0; padding-left: 1.2rem; }
+  .stars { color: #8a4b00; font-weight: bold; letter-spacing: 0.1em; }
+  .fiction { font-size: 0.85rem; color: var(--muted); }
+  .checklist { list-style: none; padding: 0; margin: 0.4rem 0; }
+  .checklist .ok { color: var(--good); font-weight: bold; }
+  .checklist .ng { color: var(--danger); font-weight: bold; }
+  .hint-box { background: var(--note-bg); border-left: 6px solid var(--note-line); padding: 0.4rem 0.7rem; margin: 0.4rem 0; border-radius: 4px; }
+  .hint-small { font-size: 0.9rem; color: var(--muted); margin: 0.3rem 0 0.6rem; }
+  .clock { background: var(--accent-bg); border-radius: var(--radius); padding: 0.4rem 0.6rem; }
+
+  .work { grid-area: work; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+  .work-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 1rem 1rem 0; }
+  .work-head h2 { margin: 0; border: none; padding: 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 0.4rem; font-size: 0.85rem; margin: 0.4rem 1rem 0; align-items: center; }
+  .legend .chip { color: #fff; border-radius: 6px; padding: 0 0.5rem; font-weight: bold; }
+  .player { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; background: var(--accent-bg); border-radius: var(--radius); padding: 0.3rem 0.6rem; }
+  .player select { font: inherit; padding: 0.2rem; }
+  .guide { margin: 0.6rem 1rem 0; border: 3px solid var(--select); border-radius: var(--radius); padding: 0.6rem 0.9rem; background: #fff4ec; }
+  .guide h3 { margin: 0 0 0.2rem; font-size: 1.05rem; }
+  .guide p { margin: 0.2rem 0; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(211, 84, 0, 0.7); } 50% { box-shadow: 0 0 0 10px rgba(211, 84, 0, 0); } }
+  .tut-target { outline: 5px solid var(--select) !important; outline-offset: 3px; animation: pulse 1.4s infinite; }
+
+  .canvas-wrap { position: relative; flex: 1; min-height: 34rem; margin: 0.6rem 1rem 1rem; border: 2px dashed var(--line); border-radius: var(--radius); overflow: auto; background: #fbfcfd; }
+  .canvas { position: relative; width: 1120px; height: 660px; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 40px 40px; }
+  .links, .packets { position: absolute; left: 0; top: 0; width: 1120px; height: 660px; pointer-events: none; }
+  .links line { stroke: #8a8f95; stroke-width: 3; stroke-dasharray: 6 6; }
+  .packets { z-index: 5; }
+  .packets text { fill: #fff; font-size: 15px; font-weight: bold; }
+  .bubbles { position: absolute; left: 0; top: 0; width: 1120px; height: 660px; pointer-events: none; z-index: 7; }
+  .bubble { position: absolute; transform: translate(-50%, -100%); background: #fff; border: 2px solid var(--accent); color: var(--accent); border-radius: 8px; padding: 0.05rem 0.5rem; font-size: 0.85rem; font-weight: bold; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
+  .bubble.bad { border-color: var(--danger); color: var(--danger); }
+  .bubble.good { border-color: var(--good); color: var(--good); }
+
+  .node { position: absolute; z-index: 1; width: 170px; height: 104px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--surface); border: 3px solid var(--line); border-radius: var(--radius); cursor: pointer; font-weight: bold; font-size: 0.95rem; line-height: 1.25; text-align: center; padding: 0 0.3rem; user-select: none; }
+  .node .sub { font-size: 0.78rem; font-weight: normal; color: var(--muted); }
+  .node.selected { outline: 5px solid var(--select); outline-offset: 2px; }
+  .node.active { box-shadow: 0 0 0 7px rgba(211, 84, 0, 0.35); }
+
+  .pane { margin: 0.6rem 1rem 1rem; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+  .card { border: 2px solid var(--line); border-radius: var(--radius); padding: 0.9rem 1rem; display: flex; flex-direction: column; gap: 0.4rem; }
+  .card h3 { margin: 0; font-size: 1.15rem; color: var(--accent); }
+  .card p { margin: 0; }
+  .card .btn { align-self: flex-start; margin-top: auto; }
+  .card.solved { border-color: var(--good); }
+  .badge { font-size: 0.85rem; font-weight: bold; color: var(--good); }
+
+  .msg { border-radius: 6px; padding: 0.4rem 0.7rem; margin: 0.5rem 0; }
+  .msg.ok { background: #e6f4ea; border-left: 6px solid var(--good); }
+  .msg.warn { background: var(--note-bg); border-left: 6px solid var(--note-line); }
+  .msg.err { background: #fbeaea; border-left: 6px solid var(--danger); }
+  .tbl-wrap { overflow-x: auto; }
+  .tbl { border-collapse: collapse; width: 100%; font-size: 0.95rem; margin: 0.3rem 0; }
+  .tbl th, .tbl td { border: 1px solid var(--line); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  .tbl th { background: var(--accent-bg); white-space: nowrap; }
+  .tbl tr.ro td { color: var(--muted); }
+  .note { background: var(--note-bg); border-left: 6px solid var(--note-line); padding: 0.6rem 0.8rem; border-radius: 4px; margin-top: 0.8rem; }
+  .source { font-size: 0.9rem; color: var(--muted); border-top: 1px solid var(--grid); margin-top: 1rem; padding-top: 0.6rem; }
+  .layer { margin-top: 0.8rem; }
+  .layer h4 { margin: 0 0 0.2rem; font-size: 1rem; color: var(--accent); }
+
+  .log { grid-area: log; }
+  .log-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .log-head h2 { flex: 1; }
+  .log ol { margin: 0; padding-left: 0; list-style: none; max-height: 16rem; overflow-y: auto; }
+  .log li { padding: 0.15rem 0.3rem; border-bottom: 1px solid #eef0f2; }
+  .log li.placeholder, .log li.muted { color: var(--muted); }
+  .log li.head { font-weight: bold; border-top: 2px solid var(--accent); margin-top: 0.4rem; padding-top: 0.4rem; color: var(--accent); }
+  .log li.good { color: var(--good); font-weight: bold; }
+  .log li.bad { color: var(--danger); font-weight: bold; }
+  .log li.summary { font-size: 1.1rem; }
+  .log .tick { display: inline-block; min-width: 3.6rem; font-size: 0.85rem; color: var(--muted); font-weight: normal; }
+  .log .see { margin-left: 0.4rem; }
+  #log.simple .detail-only { display: none; }
+  #log:not(.simple) .simple-only { display: none; }
+
+  .win { position: fixed; z-index: 200; left: 2rem; top: 6rem; width: min(900px, 96vw); height: min(640px, 86vh); min-width: 340px; min-height: 280px; display: flex; flex-direction: column; background: var(--surface); border: 3px solid var(--accent); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(0,0,0,0.3); resize: both; overflow: hidden; }
+  .win-head { display: flex; align-items: center; gap: 0.8rem; background: var(--accent); color: #fff; padding: 0.5rem 0.6rem 0.5rem 1rem; cursor: move; touch-action: none; user-select: none; }
+  .win-head h2 { flex: 1; margin: 0; font-size: 1.25rem; color: #fff; border: none; padding: 0; }
+  .win-head small { font-size: 0.85rem; }
+  .win-close { font: inherit; font-weight: bold; padding: 0.2rem 0.8rem; border: 2px solid #fff; border-radius: var(--radius); background: transparent; color: #fff; cursor: pointer; }
+  .win-tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0.6rem 1rem 0; border-bottom: 3px solid var(--accent); background: var(--accent-bg); }
+  .win-tabs button { font: inherit; font-weight: bold; padding: 0.45rem 1.1rem; border: 2px solid var(--accent); border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; background: var(--surface); color: var(--accent); cursor: pointer; }
+  .win-tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
+  .win-body { flex: 1; overflow: auto; padding: 1rem 1.25rem 1.5rem; }
+  .win-body h3 { font-size: 1.1rem; margin: 1.2rem 0 0.4rem; }
+  .win-body h3:first-child { margin-top: 0; }
+  .win.min { height: auto !important; min-height: 0; resize: none; }
+  .win.min .win-tabs, .win.min .win-body, .win.min .win-head small { display: none; }
+  .cfg-grid { display: grid; grid-template-columns: minmax(9rem, 14rem) minmax(0, 24rem); gap: 0.6rem 1rem; align-items: center; }
+  .cfg-grid label, .cfg-grid .lbl { font-weight: bold; }
+  .cfg-grid input, .cfg-grid select { font: inherit; padding: 0.35rem 0.6rem; border: 2px solid var(--line); border-radius: 6px; width: 100%; background: var(--surface); color: var(--text); }
+  .cfg-grid input:disabled, .cfg-grid select:disabled { background: #eceff2; }
+  :focus-visible { outline: 4px solid var(--select); outline-offset: 2px; }
+  @media (max-width: 700px) { .win { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; resize: none; } .cfg-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>TLS（HTTPS）シミュレーター</h1>
+    <p>ブラウザとWebサーバが、暗号化の約束（ハンドシェイク）と証明書の確認をする様子を見てみよう</p>
+  </div>
+  <nav class="views" aria-label="表示の切り替え">
+    <button data-view="home" aria-pressed="true">はじめに</button>
+    <button data-view="case" aria-pressed="false">ケース</button>
+    <button data-view="free" aria-pressed="false">自由に試す</button>
+  </nav>
+</header>
+
+<main class="layout" id="layout">
+  <section class="panel tools" id="tools" aria-label="左の欄"></section>
+
+  <section class="panel work" aria-labelledby="work-title">
+    <div class="work-head">
+      <h2 id="work-title">作業エリア</h2>
+      <div class="player" id="player" hidden>
+        <span id="tick-count"></span>
+        <button class="btn btn-small" id="play-btn">一時停止</button>
+        <button class="btn sub btn-small" id="step-btn">1コマ進む</button>
+        <button class="btn sub btn-small" id="end-btn">最後まで</button>
+        <label>速さ
+          <select id="speed">
+            <option value="1800">ゆっくり</option>
+            <option value="1000" selected>ふつう</option>
+            <option value="450">はやい</option>
+            <option value="150">とてもはやい</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="legend" id="legend">
+      <span>色の見方：</span>
+      <span class="chip" style="background:#0a4a8a">ハンドシェイク</span>
+      <span class="chip" style="background:#8a4b00">証明書</span>
+      <span class="chip" style="background:#1d6b3a">暗号化されたデータ</span>
+      <span class="chip" style="background:#6a1b9a">平文のHTTP</span>
+      <span class="chip" style="background:#a61b1b">アラート（中止）</span>
+      <span>／機器をダブルクリックで設定を開く</span>
+    </div>
+    <div class="guide" id="guide" hidden></div>
+    <div class="canvas-wrap" id="canvas-wrap">
+      <div class="canvas" id="canvas">
+        <svg class="links" id="links" aria-hidden="true"></svg>
+        <svg class="packets" id="packets" aria-hidden="true"></svg>
+        <div class="bubbles" id="bubbles" aria-hidden="true"></div>
+      </div>
+    </div>
+    <div class="pane" id="pane" hidden></div>
+  </section>
+
+  <aside class="panel info" aria-labelledby="info-title">
+    <h2 id="info-title">説明</h2>
+    <div id="info-body"></div>
+  </aside>
+
+  <section class="panel log" aria-labelledby="log-title">
+    <div class="log-head">
+      <h2 id="log-title">記録</h2>
+      <button class="btn sub btn-small" id="log-mode">くわしく表示にする</button>
+      <button class="btn sub btn-small" id="log-clear">記録を消す</button>
+    </div>
+    <ol id="log" class="simple" aria-live="polite"><li class="placeholder">ここに、行った操作や、メッセージのやり取りの順番が記録されます。</li></ol>
+  </section>
+</main>
+
+<div class="win" id="win" role="dialog" aria-labelledby="win-title" hidden>
+  <div class="win-head" id="win-head">
+    <h2 id="win-title"></h2>
+    <small>ここをドラッグで移動／右下の角で大きさを変更</small>
+    <button class="win-close" id="win-min">たたむ</button>
+    <button class="win-close" id="win-close">閉じる</button>
+  </div>
+  <div class="win-tabs" id="win-tabs" role="tablist"></div>
+  <div class="win-body" id="win-body"></div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   このプログラムの仕組み（かんたんな説明）
+   1. ブラウザ、Webサーバ、認証局（CA）、カフェのWi-Fi（攻撃者）と、証明書の一覧を state に記録する
+   2. 「開く」を押すと、simulate() が、HTTPの転送、TLSのハンドシェイク、証明書の確認、
+      暗号化された通信までを最後まで計算する
+   3. 計算結果を1コマずつ再生する
+   4. ケースの判定でも simulate() を使い、安全に接続でき、攻撃に負けないかを確かめる
+   ===================================================================== */
+const BOOK = '『マスタリングTCP/IP 入門編 第6版』（オーム社、2019年）';
+const NW = 170, NH = 104;
+const PROGRESS_KEY = 'netsec-sim-tls-progress-v1';
+const TODAY = '2026-12-01';                       // 教材の中の日付（固定）
+const NEW_NOT_AFTER = '2027-06-18';               // 新しく発行する証明書の期限（200日後）
+const CA_ROOT = 'Example Root CA', CA_INT = 'Example Issuing CA 1';
+
+const ICON = {
+  pc: (c) => `<svg width="40" height="36" viewBox="0 0 48 44" aria-hidden="true"><rect x="3" y="3" width="42" height="28" rx="3" fill="none" stroke="${c}" stroke-width="4"/><rect x="20" y="31" width="8" height="6" fill="${c}"/><rect x="12" y="37" width="24" height="4" rx="2" fill="${c}"/></svg>`,
+  server: (c) => `<svg width="40" height="40" viewBox="0 0 40 44" aria-hidden="true"><rect x="3" y="2" width="34" height="12" rx="2" fill="none" stroke="${c}" stroke-width="3.5"/><rect x="3" y="16" width="34" height="12" rx="2" fill="none" stroke="${c}" stroke-width="3.5"/><rect x="3" y="30" width="34" height="12" rx="2" fill="none" stroke="${c}" stroke-width="3.5"/><circle cx="30" cy="8" r="2.5" fill="${c}"/><circle cx="30" cy="22" r="2.5" fill="${c}"/><circle cx="30" cy="36" r="2.5" fill="${c}"/></svg>`,
+  wifi: (c) => `<svg width="44" height="36" viewBox="0 0 48 40" aria-hidden="true"><path d="M4 14 Q24 -4 44 14" fill="none" stroke="${c}" stroke-width="4"/><path d="M11 21 Q24 9 37 21" fill="none" stroke="${c}" stroke-width="4"/><path d="M18 28 Q24 23 30 28" fill="none" stroke="${c}" stroke-width="4"/><circle cx="24" cy="35" r="3.5" fill="${c}"/></svg>`,
+  seal: (c) => `<svg width="40" height="40" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="18" r="14" fill="none" stroke="${c}" stroke-width="4"/><path d="M15 17 L20 22 L29 13" fill="none" stroke="${c}" stroke-width="4"/><path d="M14 30 L10 42 L17 39 L22 43 L22 32 M30 30 L34 42 L27 39 L22 43" fill="none" stroke="${c}" stroke-width="3"/></svg>`,
+};
+const KINDS = {
+  client:   { label: 'ブラウザ', color: '#0a4a8a', icon: ICON.pc },
+  server:   { label: 'Webサーバ', color: '#5c4400', icon: ICON.server },
+  ca:       { label: '認証局（CA）', color: '#1d6b3a', icon: ICON.seal },
+  attacker: { label: '通信の途中にいる攻撃者', color: '#a61b1b', icon: ICON.wifi },
+};
+
+/* ===== 道具 ===== */
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/\.$/, '');
+const isSub = (name, zone) => name === zone || name.endsWith('.' + zone);
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function fp(s) { let h = 0x811c9dc5; for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); }
+const HOST_RE = /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
+const jdate = (d) => { const [y, m, dd] = d.split('-').map(Number); return `${y}年${m}月${dd}日`; };
+// 証明書の名前の照合（RFC 9525。ワイルドカード * は、いちばん左のラベル1つだけに当てはまる）
+function nameMatch(pattern, host) {
+  if (pattern === host) return true;
+  if (pattern.startsWith('*.')) { const i = host.indexOf('.'); return i > 0 && host.slice(i + 1) === pattern.slice(2); }
+  return false;
+}
+function parseUrl(s) {
+  s = String(s ?? '').trim().toLowerCase();
+  const m = /^(?:(https?):\/\/)?([^/\s]+)(\/.*)?$/.exec(s);
+  if (!m) return null;
+  const host = norm(m[2]);
+  if (!HOST_RE.test(host) || host.startsWith('*')) return null;
+  return { scheme: m[1] || 'http', host, typed: !m[1] };
+}
+
+/* ===== TLS の部品 ===== */
+const VERSIONS = ['1.3', '1.2', '1.1', '1.0'];
+const SUITES = {
+  'TLS_AES_128_GCM_SHA256':                { v13: true, kx: 'ECDHE', fs: true, note: 'TLS 1.3 用。鍵交換は必ず (EC)DHE' },
+  'TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256': { kx: 'ECDHE', fs: true, note: 'ECDHE で鍵交換（前方秘匿性あり）' },
+  'TLS_RSA_WITH_AES_128_GCM_SHA256':       { kx: 'RSA', fs: false, note: 'RSA で鍵交換（前方秘匿性なし）' },
+  'TLS_RSA_WITH_RC4_128_SHA':              { kx: 'RSA', fs: false, rc4: true, note: 'RC4（使用禁止：RFC 7465）' },
+};
+const SUITE12 = Object.keys(SUITES).filter(s => !SUITES[s].v13);
+// ブラウザ（クライアント）が送る暗号スイートの一覧。RC4 は送らない（RFC 7465）
+const CLIENT_SUITES = ['TLS_AES_128_GCM_SHA256', 'TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256', 'TLS_RSA_WITH_AES_128_GCM_SHA256'];
+const ALERTS = {
+  40: 'handshake_failure：使える暗号スイートがない',
+  42: 'bad_certificate：証明書に問題がある',
+  44: 'certificate_revoked：証明書が失効している',
+  45: 'certificate_expired：証明書の期限が切れている',
+  48: 'unknown_ca：信頼できる認証局までたどれない',
+  51: 'decrypt_error：署名や復号の確認に失敗した',
+  70: 'protocol_version：使えるTLSのバージョンがない',
+};
+
+/* ===== 証明書 ===== */
+const BASE_CERTS = () => ({
+  root: { id: 'root', serial: '01', subject: CA_ROOT, san: [], issuer: CA_ROOT, sig: 'k-root', notBefore: '2020-01-01', notAfter: '2040-12-31', key: 'k-root', isCA: true },
+  int: { id: 'int', serial: '1A', subject: CA_INT, san: [], issuer: CA_ROOT, sig: 'k-root', notBefore: '2024-01-01', notAfter: '2031-12-31', key: 'k-int', isCA: true },
+});
+const LEAF = (id, san, nb, na, key, o = {}) => ({ id, serial: o.serial || fp(id).toUpperCase(), subject: o.subject || san[0], san, issuer: o.issuer || CA_INT, sig: o.sig || 'k-int', notBefore: nb, notAfter: na, key, isCA: false });
+
+/* =====================================================================
+   説明パネルの文章（根拠つき）
+   ===================================================================== */
+const INFO = {
+  home: `
+    <h3>この教材について</h3>
+    <p>アドレスが <strong>https://</strong> で始まるWebサイトは、<strong>TLS</strong> という仕組みで通信を守っています。TLSは次の3つを実現します。</p>
+    <ul>
+      <li><strong>暗号化</strong>：途中で盗み見されても、中身が読めない</li>
+      <li><strong>サーバの認証</strong>：相手が本物のサーバか（なりすましでないか）を、<strong>証明書</strong> で確かめる</li>
+      <li><strong>改ざんの検知</strong>：途中で書き換えられたら分かる</li>
+    </ul>
+    <p>最初に、使う暗号の種類や鍵を決める <strong>ハンドシェイク</strong> を行い、その後でHTTPのデータを暗号化して送ります。</p>
+    <div class="note"><strong>注意：</strong>ブラウザの中だけで動く疑似シミュレーションです。本物の暗号や通信は使いません。鍵や署名は「k-○○」のような名前で表し、同じ名前なら組になる、としています。名前は説明用の「.example」（RFC 2606）を使います。教材の中の日付は <strong>${jdate(TODAY)}</strong> に固定しています。</div>
+    <p class="source">根拠：RFC 8446（TLS 1.3）、RFC 5246（TLS 1.2）、RFC 5280（証明書）、RFC 9525（証明書の名前の確かめ方）、RFC 9110（HTTP）、RFC 6797（HSTS）<br>用語：${BOOK}（TLSは8章。章番号は目安・未確認）</p>`,
+  free: `
+    <h3>自由に試す</h3>
+    <ul>
+      <li>左のボタン、またはノートPCのウィンドウから、Webサイトを開く</li>
+      <li>Webサーバの設定（TLSのバージョン、暗号スイート、証明書、HSTS）を変えて、結果を見比べる</li>
+      <li>カフェのWi-Fi（攻撃者）の攻撃を切り替え、ノートPCの場所を「カフェ」にして試す</li>
+    </ul>
+    <div class="note"><strong>注意：</strong>ブラウザの中だけで動く疑似シミュレーションです。</div>`,
+  client: `
+    <h3>ブラウザ（TLSのクライアント）</h3>
+    <p>ブラウザは、サーバから届いた証明書を次の順に確かめます。1つでもだめなら、接続を中止して警告を出します。</p>
+    <ol>
+      <li><strong>信頼できる認証局までたどれるか</strong>：サーバの証明書 → 中間CAの証明書 → ルート証明書（ブラウザやOSが最初から持っている）と、発行者の署名を順にたどる</li>
+      <li><strong>有効期限の中か</strong></li>
+      <li><strong>名前が合うか</strong>：開こうとしている名前が、証明書の <strong>SAN</strong>（サブジェクト代替名）に含まれるか。CN（コモンネーム）は使わない</li>
+      <li><strong>失効していないか</strong>：認証局が取り消した証明書でないか</li>
+    </ol>
+    <p><strong>HSTS</strong>：HTTPSのサイトから「Strict-Transport-Security」ヘッダを受け取ると、決められた期間、その名前を <strong>必ずHTTPSで開く</strong> ことを覚えます。http:// と入力しても、ブラウザの中でHTTPSに切り替えます。</p>
+    <div class="note"><strong>単純化：</strong>アドレス欄に「http://」も「https://」も付けずに入力したときは、http:// として扱います（最近のブラウザには、最初からHTTPSを試すものもあります）。失効の確認はいつも行えるものとしています（実際のブラウザの確認方法はさまざまで、確認できないときに接続を続けるものもあります。未確認）。中間証明書の自動取得（AIA）は、「覚えている中間証明書」として表しています。</div>
+    <p class="source">根拠：RFC 5280 6節（証明書のパスの検証）、RFC 9525（名前の確認。CNを使わない）、RFC 6797（HSTS）、RFC 8446 4.4.2節（Certificate）</p>`,
+  server: `
+    <h3>Webサーバ（TLSのサーバ）</h3>
+    <ul>
+      <li><strong>証明書と秘密鍵</strong>：証明書には公開鍵が入っていて、組になる秘密鍵はサーバだけが持つ。ハンドシェイクで、秘密鍵を持っていることを証明する（TLS 1.3 では CertificateVerify で署名する）</li>
+      <li><strong>証明書チェーン</strong>：自分の証明書と一緒に、<strong>中間CAの証明書</strong> も送るのが決まり。ルート証明書は送らなくてよい</li>
+      <li><strong>バージョンと暗号スイート</strong>：TLS 1.0／1.1 は使用禁止（RFC 8996）。RC4 も禁止（RFC 7465）。鍵交換は <strong>ECDHE</strong>（前方秘匿性あり）を使う</li>
+      <li><strong>HTTPの設定</strong>：http:// で来たら https:// に転送（301）し、HTTPSの応答に <strong>HSTS</strong> のヘッダを付ける</li>
+    </ul>
+    <p><strong>前方秘匿性（Forward Secrecy）</strong>：RSA鍵交換では、ブラウザが作った鍵の材料を、サーバの公開鍵で暗号化して送ります。そのため、あとで秘密鍵が漏れると、録られていた過去の通信もすべて読めてしまいます。ECDHE では、接続ごとに使い捨ての鍵を作るので、秘密鍵が漏れても過去の通信は読めません。</p>
+    <p class="source">根拠：RFC 8446 2節・4.4節、RFC 5246 7.3節・7.4.7節、RFC 8996、RFC 7465、RFC 9325（TLSの安全な使い方の推奨）、RFC 6797 7.1節（HSTSのヘッダ）、7.2節（HTTPで送ってはいけない）</p>`,
+  ca: `
+    <h3>認証局（CA）</h3>
+    <p>「このドメイン名の持ち主は、この公開鍵を持つサーバです」という証明書を、自分の秘密鍵で署名して発行する組織です。発行の前に、申請者がそのドメインを本当に管理しているかを確かめます（ドメインの管理の確認）。</p>
+    <p>秘密鍵が漏れた証明書などは、期限の前でも <strong>失効</strong> させます。失効した証明書の一覧（CRL）や、問い合わせの仕組み（OCSP）で、ブラウザに知らせます。</p>
+    <p>この教材の構成：ルートCA「${CA_ROOT}」→ 中間CA「${CA_INT}」→ 各サーバの証明書。</p>
+    <div class="note"><strong>単純化：</strong>ドメインの管理の確認は、そのサーバのドメインなら必ず通るものとしています。新しい証明書の有効期間は、CA/Browser Forum の基準に合わせて200日としています（2026年3月から最長200日になったとされる。未確認）。</div>
+    <p class="source">根拠：RFC 5280（証明書とCRL）、RFC 6960（OCSP）</p>`,
+  attacker: `
+    <h3>通信の途中にいる攻撃者</h3>
+    <p>カフェなどの無料Wi-Fiでは、Wi-Fiの機器や同じネットワークの攻撃者が、通信の途中に入り込めることがあります（<strong>中間者攻撃</strong>）。この教材では、次の動きをします。</p>
+    <ul>
+      <li><strong>盗聴（いつも）</strong>：通った通信を録っておく。平文なら読める。暗号化されていれば読めないが、RSA鍵交換の通信は、あとでサーバの秘密鍵を手に入れれば読める</li>
+      <li><strong>SSLストリッピング</strong>：http:// で来た要求を横取りし、自分は本物とHTTPSで通信しつつ、ブラウザにはHTTPのまま返す。パスワードが平文で流れる</li>
+      <li><strong>なりすまし</strong>：本物のサーバのふりをして、ハンドシェイクに答える。正しい証明書と、組になる秘密鍵がなければ、ブラウザに見破られる</li>
+    </ul>
+    <p class="source">根拠：RFC 6797 2.3節（HSTSが防ぐ脅威）、RFC 8446 付録E（安全性の性質）</p>`,
+};
+
+/* =====================================================================
+   機器を作る道具
+   ===================================================================== */
+const srvNode = (o) => ({ kind: 'server', ip: '198.51.100.80', x: 660, y: 200, sendInt: true,
+  versions: { '1.3': true, '1.2': true, '1.1': false, '1.0': false },
+  suites: { 'TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256': true, 'TLS_RSA_WITH_AES_128_GCM_SHA256': false, 'TLS_RSA_WITH_RC4_128_SHA': false },
+  http: { redirect: true, hsts: false, maxAge: 31536000, sub: false }, ...o });
+const cliNode = (o) => ({ kind: 'client', ip: '192.168.1.10', x: 40, y: 60, net: 'home', fixedNet: true, trust: ['root'], aia: [], hsts: {}, versions: ['1.3', '1.2'], ...o });
+const caNode = () => ({ id: 'ca', kind: 'ca', name: '認証局（CA）', host: CA_INT, x: 940, y: 0 });
+const atkNode = (o) => ({ id: 'atk', kind: 'attacker', name: 'カフェのWi-Fi（攻撃者）', host: '無料Wi-Fi', x: 340, y: 380, mode: 'none', captured: [], leaked: null, fake: { cert: 'fake', key: 'k-atk' }, locked: true, ...o });
+const FAKE_CERT = (host) => ({ fake: { id: 'fake', serial: 'BAD', subject: host, san: [host], issuer: host, sig: 'k-atk', notBefore: '2026-11-01', notAfter: '2027-11-01', key: 'k-atk', isCA: false } });
+
+/* =====================================================================
+   自由に試す
+   ===================================================================== */
+const SAMPLE = () => ({
+  nodes: [
+    cliNode({ id: 'pc', name: 'ノートPC（ブラウザ）', fixedNet: false, aia: [] }),
+    srvNode({ id: 'srv', name: 'Webサーバ（sample）', hosts: ['www.sample.example', 'sample.example'], domains: ['sample.example'], key: 'k-sample', leaf: 'leaf-sample',
+      http: { redirect: true, hsts: true, maxAge: 31536000, sub: false }, page: 'sample社の会員ページ' }),
+    caNode(),
+    atkNode({ locked: false }),
+  ],
+  certs: { ...BASE_CERTS(), ...FAKE_CERT('www.sample.example'), 'leaf-sample': LEAF('leaf-sample', ['www.sample.example', 'sample.example'], '2026-08-01', '2027-02-16', 'k-sample') },
+  revoked: [],
+  links: [['pc', 'srv'], ['pc', 'atk'], ['atk', 'srv'], ['srv', 'ca']],
+  quick: [['pc', 'https://www.sample.example'], ['pc', 'http://www.sample.example'], ['pc', 'https://sample.example']],
+});
+
+/* =====================================================================
+   ケース
+   ===================================================================== */
+const CASES = [
+  {
+    id: 'sazanami', level: 1, company: 'ささなみ温泉旅館',
+    title: '予約サイトに「この接続ではプライバシーが保護されません」と出る',
+    ticket: { from: '女将 高橋さん', body: [
+      '3日前から、お客様に「予約サイト（https://www.sazanami-ryokan.example）を開くと、怖い警告が出る」と言われるようになりました。',
+      'サイトの中身やサーバの設定は、半年以上なにも変えていません。',
+    ] },
+    hints: [
+      'お客様のPCからサイトを開き、ブラウザが何を理由に接続を中止したか（アラートの番号と理由）を見ましょう。',
+      'Webサーバの「証明書」タブで、証明書の有効期間を、教材の中の日付（2026年12月1日）と比べましょう。',
+      'Webサーバの「証明書」タブで、同じ名前（www.sazanami-ryokan.example）の新しい証明書をCAに申請して入れます。',
+    ],
+    scenario: () => ({
+      nodes: [
+        cliNode({ id: 'guest', name: 'お客様のPC（ブラウザ）' }),
+        srvNode({ id: 'srv', name: '予約サイトのサーバ', hosts: ['www.sazanami-ryokan.example'], domains: ['sazanami-ryokan.example'], key: 'k-szn', leaf: 'leaf-szn', page: '宿泊予約のページ' }),
+        caNode(),
+      ],
+      certs: { ...BASE_CERTS(), 'leaf-szn': LEAF('leaf-szn', ['www.sazanami-ryokan.example'], '2025-11-29', '2026-11-28', 'k-szn') },
+      revoked: [], links: [['guest', 'srv'], ['srv', 'ca']],
+      quick: [['guest', 'https://www.sazanami-ryokan.example']],
+    }),
+    checks: (c) => [['お客様のPC → 予約サイトに安全に接続できる', c.ok('guest', 'https://www.sazanami-ryokan.example')]],
+    explain: {
+      cause: 'Webサーバの証明書の有効期限（2026年11月28日）が切れていました。',
+      why: 'ブラウザは、証明書の有効期間を確かめ、期限が切れていれば接続を中止します（certificate_expired）。期限切れの証明書は、秘密鍵が漏れていても失効の情報が配られなくなっている可能性があるため、信用できないからです。',
+      fix: '同じ名前の新しい証明書をCAに発行してもらい、サーバに入れる。',
+      prevent: ['証明書の更新を自動化する（ACME：RFC 8555 など）', '期限の30日前などに通知が来るよう、監視を入れる', '証明書の有効期間は年々短くなっているため、手作業の更新に頼らない'],
+      exam: '証明書の有効期間・失効・更新の運用は、PKIの基本として午前問題でよく問われます。',
+      refs: 'RFC 5280 4.1.2.5節（有効期間）、6.1.3節、RFC 8446 6.2節（certificate_expired）',
+    },
+  },
+  {
+    id: 'ichou', level: 1, company: 'いちょう眼科クリニック',
+    title: 'チラシのQRコードから開くと、警告が出る',
+    ticket: { from: '事務 田村さん', body: [
+      '新しいチラシに、Webサイトを開くQRコード（https://ichou-eye.example）を載せました。',
+      '患者さんから「QRコードから開くと警告が出る。検索から開くと大丈夫」と言われています。検索結果のリンクは https://www.ichou-eye.example です。',
+    ] },
+    hints: [
+      '2つのアドレスを開き比べましょう。失敗した方の理由は何でしょうか。',
+      '証明書の「SAN（サブジェクト代替名）」に書かれた名前を見ましょう。CN（コモンネーム）には ichou-eye.example と書いてありますが、今のブラウザはCNを見ません。',
+      '証明書を申請し直します。名前の欄に「ichou-eye.example, www.ichou-eye.example」の2つを入れます。',
+    ],
+    scenario: () => ({
+      nodes: [
+        cliNode({ id: 'phone', name: '患者さんのスマートフォン' }),
+        srvNode({ id: 'srv', name: 'クリニックのWebサーバ', hosts: ['ichou-eye.example', 'www.ichou-eye.example'], domains: ['ichou-eye.example'], key: 'k-ich', leaf: 'leaf-ich', page: 'いちょう眼科クリニックのWebサイト' }),
+        caNode(),
+      ],
+      certs: { ...BASE_CERTS(), 'leaf-ich': LEAF('leaf-ich', ['www.ichou-eye.example'], '2026-05-01', '2027-04-30', 'k-ich', { subject: 'ichou-eye.example' }) },
+      revoked: [], links: [['phone', 'srv'], ['srv', 'ca']],
+      quick: [['phone', 'https://ichou-eye.example'], ['phone', 'https://www.ichou-eye.example']],
+    }),
+    checks: (c) => [
+      ['https://ichou-eye.example に安全に接続できる', c.ok('phone', 'https://ichou-eye.example')],
+      ['https://www.ichou-eye.example に安全に接続できる', c.ok('phone', 'https://www.ichou-eye.example')],
+    ],
+    explain: {
+      cause: '証明書のSANに www.ichou-eye.example しか書かれておらず、ichou-eye.example（wwwなし）が含まれていませんでした。',
+      why: 'ブラウザは、開こうとしている名前が、証明書のSANに含まれているかを確かめます。CN（コモンネーム）に ichou-eye.example と書いてあっても、今のブラウザはCNを名前の確認に使いません。また、ワイルドカード *.ichou-eye.example でも、wwwなしの名前には当てはまりません。',
+      fix: 'SANに ichou-eye.example と www.ichou-eye.example の両方を入れた証明書を発行してもらう。',
+      prevent: ['証明書を申請するときは、サイトを開く可能性のあるすべての名前（wwwあり・なし、QRコード、メールの中のリンク）を洗い出す', '公開の前に、すべての名前でHTTPSの接続を確かめる'],
+      exam: 'SANとCNの関係、ワイルドカード証明書の当てはまる範囲は、午前問題で問われることがあります。',
+      refs: 'RFC 9525（名前の確認。CNは使わない）、RFC 5280 4.2.1.6節（SAN）',
+    },
+  },
+  {
+    id: 'kurumi', level: 2, company: 'くるみ製菓',
+    title: '取引先のシステムだけが、受発注サイトにつながらない',
+    ticket: { from: 'システム担当 西村さん', body: [
+      '先週、受発注サイト（https://order.kurumi-seika.example）のサーバを入れ替え、証明書も入れ直しました。',
+      '社内のPCのブラウザでは、鍵のマークがついて問題なく見えます。',
+      'ところが、取引先の受発注システム（自動でデータを送る仕組み）から「unable to get local issuer certificate」というエラーが出て、つながらないそうです。',
+    ] },
+    hints: [
+      '取引先のシステムから開き、アラートの理由を見ましょう。証明書の何が足りないのでしょうか。',
+      'Webサーバの「証明書」タブで、サーバが送っている証明書の枚数を見ましょう。社内のブラウザは、なぜ大丈夫なのでしょうか（ブラウザの「HSTS・信頼するCA」タブ）。',
+      'Webサーバの「証明書」タブで、「中間証明書を一緒に送る」を「送る」にして保存します。',
+    ],
+    scenario: () => ({
+      nodes: [
+        cliNode({ id: 'staff', name: '社内PCのブラウザ', aia: ['int'] }),
+        cliNode({ id: 'partner', name: '取引先の受発注システム', ip: '203.0.113.20', y: 300 }),
+        srvNode({ id: 'srv', name: '受発注サイトのサーバ', hosts: ['order.kurumi-seika.example'], domains: ['kurumi-seika.example'], key: 'k-krm', leaf: 'leaf-krm', sendInt: false, page: '受発注のページ' }),
+        caNode(),
+      ],
+      certs: { ...BASE_CERTS(), 'leaf-krm': LEAF('leaf-krm', ['order.kurumi-seika.example'], '2026-11-20', '2027-06-07', 'k-krm') },
+      revoked: [], links: [['staff', 'srv'], ['partner', 'srv'], ['srv', 'ca']],
+      quick: [['staff', 'https://order.kurumi-seika.example'], ['partner', 'https://order.kurumi-seika.example']],
+    }),
+    checks: (c) => [
+      ['社内PCのブラウザ → 受発注サイトに安全に接続できる', c.ok('staff', 'https://order.kurumi-seika.example')],
+      ['取引先の受発注システム → 受発注サイトに安全に接続できる', c.ok('partner', 'https://order.kurumi-seika.example')],
+    ],
+    explain: {
+      cause: 'サーバが、自分の証明書だけを送り、中間CAの証明書を送っていませんでした。',
+      why: '受け取った側は、サーバの証明書 → 中間CA → ルートCA と署名をたどります。中間CAの証明書が届かないと、途中でたどれなくなります（unknown_ca）。社内のブラウザは、以前に別のサイトで見た中間証明書を覚えていたり、証明書に書かれた場所（AIA）から自動で取り寄せたりするため、問題が見えませんでした。プログラムやライブラリの多くは、そのような補い方をしません。',
+      fix: 'サーバの設定で、中間CAの証明書も一緒に送る（チェーンを正しく設定する）。',
+      prevent: ['証明書を入れ替えたら、ブラウザ以外の確認ツール（openssl s_client など）でもチェーンを確かめる', 'CAから届いた「中間証明書」や「フルチェーン」のファイルを使う'],
+      exam: '証明書チェーン（ルート・中間・サーバ証明書）と、信頼の連鎖の考え方は、PKIの基本として頻出です。',
+      refs: 'RFC 8446 4.4.2節（Certificate：チェーンを送る）、RFC 5246 7.4.2節、RFC 5280 6節',
+    },
+  },
+  {
+    id: 'nanohana', level: 2, company: 'なのはな電機',
+    title: 'ブラウザを更新したら、社内ポータルが開けなくなった',
+    ticket: { from: '情報システム課 岩田さん', body: [
+      '全社でブラウザを新しい版に更新したところ、社内ポータル（https://portal.nanohana-denki.example）が「安全な接続を確立できません」となり、開けなくなりました。',
+      'ポータルのサーバは8年前に作ったもので、TLSの設定は当時のままです。',
+      '直すついでに、監査で指摘されないよう、安全な設定にしてください（古いバージョンと弱い暗号は無効にし、前方秘匿性のある鍵交換を使う）。',
+    ] },
+    hints: [
+      'ポータルを開き、アラートの理由を見ましょう。ブラウザが送ったバージョンと、サーバが使えるバージョンを比べましょう。',
+      'Webサーバの「TLSの設定」タブを見ましょう。TLS 1.0 と 1.1 は、RFC 8996 で使用禁止になりました。RC4 も禁止です（RFC 7465）。',
+      'TLS 1.2 と 1.3 を有効にし、1.0 と 1.1 を無効にします。暗号スイートは ECDHE のものを有効にし、RC4 と RSA鍵交換のものを無効にします。',
+    ],
+    scenario: () => ({
+      nodes: [
+        cliNode({ id: 'pc', name: '社員PCのブラウザ' }),
+        srvNode({ id: 'srv', name: '社内ポータルのサーバ', hosts: ['portal.nanohana-denki.example'], domains: ['nanohana-denki.example'], key: 'k-nnh', leaf: 'leaf-nnh',
+          versions: { '1.3': false, '1.2': false, '1.1': true, '1.0': true },
+          suites: { 'TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256': false, 'TLS_RSA_WITH_AES_128_GCM_SHA256': true, 'TLS_RSA_WITH_RC4_128_SHA': true },
+          page: '社内ポータル' }),
+        caNode(),
+      ],
+      certs: { ...BASE_CERTS(), 'leaf-nnh': LEAF('leaf-nnh', ['portal.nanohana-denki.example'], '2026-09-01', '2027-03-20', 'k-nnh') },
+      revoked: [], links: [['pc', 'srv'], ['srv', 'ca']],
+      quick: [['pc', 'https://portal.nanohana-denki.example']],
+    }),
+    checks: (c) => {
+      const s = c.node('srv'), r = c.visit('pc', 'https://portal.nanohana-denki.example');
+      return [
+        ['社員PC → 社内ポータルに安全に接続できる', r.ok],
+        ['TLS 1.0 と 1.1 が無効', !s.versions['1.0'] && !s.versions['1.1']],
+        ['RC4 の暗号スイートが無効', !s.suites['TLS_RSA_WITH_RC4_128_SHA']],
+        ['前方秘匿性のある鍵交換（ECDHE）で接続する', r.ok && r.fs],
+      ];
+    },
+    explain: {
+      cause: 'サーバが TLS 1.0／1.1 しか使えない設定のままでした。新しいブラウザは TLS 1.2 以上しか使わないため、共通のバージョンがありませんでした。',
+      why: 'ハンドシェイクの最初に、ブラウザは使えるバージョンの一覧を送り、サーバはその中から1つを選びます。共通のものがなければ、サーバは protocol_version のアラートを返して接続を中止します。TLS 1.0／1.1 は、弱い暗号の仕組みを含むため、RFC 8996 で使用禁止になり、主なブラウザも使えなくしました。',
+      fix: 'TLS 1.2／1.3 を有効にし、1.0／1.1 を無効にする。暗号スイートは ECDHE と AEAD（GCMなど）のものだけを使い、RC4 と RSA鍵交換を無効にする。',
+      prevent: ['TLSの設定は、公的な推奨（RFC 9325、各国の政府機関のガイドライン）に合わせて、定期的に見直す', 'サーバのソフトウェアを更新し続ける', '外部の確認ツールで、有効なバージョンと暗号スイートを定期的に調べる'],
+      exam: 'TLSのバージョンの移り変わり、使ってはいけない暗号（RC4、CBCの古い使い方、輸出グレードなど）、前方秘匿性は、午前・午後の両方で出題されます。',
+      refs: 'RFC 8996（TLS 1.0／1.1 の廃止）、RFC 7465（RC4 の禁止）、RFC 9325（推奨設定）、RFC 8446 4.1.3節・6.2節',
+    },
+  },
+  {
+    id: 'kohaku', level: 3, company: 'こはく商店',
+    title: 'カフェで管理画面にログインした翌日、不正ログインされた',
+    ticket: { from: '店長 小林さん', body: [
+      'ネットショップの管理画面（admin.kohaku-shop.example）を、出先のカフェの無料Wi-Fiから使いました。アドレス欄に「admin.kohaku-shop.example」と入力して開き、ログインしました。',
+      '翌日、管理画面に知らない場所からのログインがあり、商品の価格が書き換えられていました。パスワードは変更済みです。',
+      'サイトはHTTPSに対応していて、http:// で開いても https:// に転送する設定にしています。自宅や店から開くと、ちゃんと鍵のマークが出ます。',
+    ] },
+    hints: [
+      '店長のノートPCを「カフェ」にして、admin.kohaku-shop.example を開いてみましょう。HTTPSに転送されるはずなのに、何が起きていますか。',
+      '最初の要求が http:// で送られる限り、途中の攻撃者は転送を横取りできます。ブラウザに「この名前は必ずHTTPSで開く」と覚えさせる仕組みは何でしょうか。',
+      'Webサーバの「HTTPの設定」で HSTS を有効にします（max-age は1年＝31536000秒など）。HTTPSへの転送も残します。HSTSを覚えるのは、一度安全な場所でHTTPSで開いた後です。',
+    ],
+    scenario: () => ({
+      nodes: [
+        cliNode({ id: 'owner', name: '店長のノートPC', net: 'cafe', fixedNet: false }),
+        srvNode({ id: 'srv', name: 'ネットショップのサーバ', hosts: ['admin.kohaku-shop.example', 'www.kohaku-shop.example'], domains: ['kohaku-shop.example'], key: 'k-khk', leaf: 'leaf-khk', page: 'ネットショップの管理画面', x: 700 }),
+        caNode(),
+        atkNode({ mode: 'strip', fake: { cert: 'fake', key: 'k-atk' } }),
+      ],
+      certs: { ...BASE_CERTS(), ...FAKE_CERT('admin.kohaku-shop.example'), 'leaf-khk': LEAF('leaf-khk', ['admin.kohaku-shop.example', 'www.kohaku-shop.example'], '2026-10-01', '2027-04-19', 'k-khk') },
+      revoked: [], links: [['owner', 'srv'], ['owner', 'atk'], ['atk', 'srv'], ['srv', 'ca']],
+      quick: [['owner', 'admin.kohaku-shop.example'], ['owner', 'https://admin.kohaku-shop.example']],
+    }),
+    checks: (c) => {
+      const W = c.world();
+      const pc = W.nodes.find(n => n.id === 'owner');
+      pc.hsts = {}; pc.net = 'home';
+      const r1 = c.visitIn(W, 'owner', 'admin.kohaku-shop.example');
+      pc.net = 'cafe';
+      const r2 = c.visitIn(W, 'owner', 'admin.kohaku-shop.example');
+      return [
+        ['自宅で「admin.kohaku-shop.example」と入力すると、HTTPSで安全に開く', r1.ok],
+        ['一度自宅で開いた後なら、カフェで入力しても、パスワードを盗まれない', r2.ok && !r2.stripped],
+      ];
+    },
+    explain: {
+      cause: 'アドレス欄に「https://」を付けずに入力したため、最初の要求がHTTP（暗号化なし）で送られました。カフェのWi-Fiにいた攻撃者が、HTTPSへの転送を横取りし、ブラウザにはHTTPのままの偽の管理画面を見せていました（SSLストリッピング）。',
+      why: 'HTTPSへの転送（301）は、最初のHTTPの要求に答えて返すものなので、その手前にいる攻撃者は転送を握りつぶせます。攻撃者は自分だけ本物のサーバとHTTPSで通信し、ブラウザとの間はHTTPのままにしたので、入力したパスワードは平文で攻撃者に渡りました。鍵のマークが出ていないことに気づくのは、利用者には難しいです。',
+      fix: 'HSTS（Strict-Transport-Security ヘッダ）を有効にする。ブラウザは、一度HTTPSで受け取ったら、max-age の間はその名前を必ずHTTPSで開く。HTTPからHTTPSへの転送も残す。',
+      caution: '実際の対応では、パスワードの変更に加えて、不正ログインの記録（いつ、どこから、何を変えたか）を調べ、書き換えられた価格や設定を元に戻します。管理画面には多要素認証を入れ、接続元を制限することも検討します。',
+      prevent: ['HSTSを、十分に長い max-age（1年など）で設定する', '初めての接続も守るため、ブラウザに最初から組み込まれる「HSTSプリロードリスト」に登録する（includeSubDomains などの条件がある）', '管理画面には多要素認証を使う', '公衆Wi-Fiでは、VPNを使う'],
+      exam: 'SSLストリッピングとHSTSは、中間者攻撃の対策として、情報処理安全確保支援士の試験で問われます。HSTSが「最初の1回」を守れないこと（プリロードで補う）も押さえておきましょう。',
+      refs: 'RFC 6797 2.3節（脅威）、6.1節（ヘッダ）、7.2節（HTTPでは送らない）、8.3節（HTTPSへの切り替え）、12.3節（プリロード。節番号は未確認）',
+      note: '<strong>判定の方法：</strong>ブラウザのHSTSの記録を空にした状態から、①自宅で開く → ②カフェで開く、の順に試します。',
+    },
+  },
+  {
+    id: 'mizunara', level: 3, company: 'みずなら保険サービス',
+    title: 'サーバの秘密鍵が、インターネットに公開されていた',
+    ticket: { from: 'CSIRT 前田さん', body: [
+      '外部の研究者から「Webサーバの秘密鍵が、公開のソースコード置き場にある」と連絡がありました。確認すると、1か月前に担当者が設定ファイル一式を誤って公開していました（すでに非公開にしました）。',
+      'お客様のログイン情報を守るため、必要な対応をすべてしてください。漏れた鍵を使った、なりすましや盗聴の可能性があります。',
+      'カフェなどの公衆Wi-Fiからサイトを使うお客様もいます。',
+    ] },
+    hints: [
+      'カフェにいるお客様のPCからサイトを開き、何が起きるかを見ましょう。攻撃者の「攻撃と盗聴の記録」タブも見ましょう。',
+      '秘密鍵を新しくして証明書を取り直すだけでは、攻撃者は「古い証明書＋漏れた鍵」でなりすませます。古い証明書は認証局で何をすべきでしょうか。また、録られた通信が読めてしまうのは、鍵交換の方式のせいです。',
+      '①Webサーバで新しい秘密鍵を作る ②新しい証明書を申請する ③認証局で古い証明書を失効させる ④TLSの設定で TLS 1.3 と ECDHE を有効にし、RSA鍵交換を無効にする。',
+    ],
+    scenario: () => ({
+      nodes: [
+        cliNode({ id: 'cust', name: 'お客様のPC（自宅）' }),
+        cliNode({ id: 'cafe', name: 'カフェにいるお客様のPC', net: 'cafe', y: 380 }),
+        srvNode({ id: 'srv', name: 'お客様向けサイトのサーバ', hosts: ['www.mizunara-hoken.example'], domains: ['mizunara-hoken.example'], key: 'k-mzn', leaf: 'leaf-mzn', x: 700,
+          versions: { '1.3': false, '1.2': true, '1.1': false, '1.0': false },
+          suites: { 'TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256': false, 'TLS_RSA_WITH_AES_128_GCM_SHA256': true, 'TLS_RSA_WITH_RC4_128_SHA': false },
+          http: { redirect: true, hsts: true, maxAge: 31536000, sub: false }, page: 'お客様マイページ' }),
+        caNode(),
+        atkNode({ mode: 'impersonate', leaked: 'k-mzn', fake: { cert: 'leaf-mzn', key: 'k-mzn', int: true }, x: 360, y: 380,
+          captured: [
+            { when: '2026-11-04', host: 'www.mizunara-hoken.example', kx: 'RSA', fs: false, key: 'k-mzn', what: 'お客様のログイン（暗号化）' },
+            { when: '2026-11-12', host: 'www.mizunara-hoken.example', kx: 'RSA', fs: false, key: 'k-mzn', what: '契約内容の照会（暗号化）' },
+            { when: '2026-11-20', host: 'www.mizunara-hoken.example', kx: 'RSA', fs: false, key: 'k-mzn', what: 'お客様のログイン（暗号化）' },
+          ] }),
+      ],
+      certs: { ...BASE_CERTS(), 'leaf-mzn': LEAF('leaf-mzn', ['www.mizunara-hoken.example'], '2026-07-01', '2027-01-17', 'k-mzn') },
+      revoked: [], links: [['cust', 'srv'], ['cafe', 'atk'], ['atk', 'srv'], ['srv', 'ca']],
+      quick: [['cust', 'https://www.mizunara-hoken.example'], ['cafe', 'https://www.mizunara-hoken.example']],
+    }),
+    checks: (c) => {
+      const s = c.node('srv'), r = c.visit('cust', 'https://www.mizunara-hoken.example'), r2 = c.visit('cafe', 'https://www.mizunara-hoken.example');
+      return [
+        ['お客様のPC（自宅）→ サイトに安全に接続できる', r.ok],
+        ['サーバの秘密鍵が、漏れた鍵ではない', s.key !== 'k-mzn'],
+        ['カフェのお客様：漏れた鍵を使ったなりすましを、ブラウザが見破る', !r2.impersonated],
+        ['鍵交換に前方秘匿性がある（RSA鍵交換を使わない）', r.ok && r.fs && !SUITE12.some(x => s.suites[x] && SUITES[x].kx === 'RSA')],
+      ];
+    },
+    explain: {
+      cause: 'サーバの秘密鍵が漏れていました。さらに、鍵交換にRSA鍵交換（前方秘匿性なし）を使っていました。',
+      why: '秘密鍵と、それと組になる有効な証明書があれば、攻撃者は本物のサーバに完全になりすませます。ブラウザから見ると、正しい証明書を持ち、正しく署名できる相手だからです。新しい鍵と証明書に替えても、古い証明書は期限まで有効なので、<strong>失効</strong> させないと、なりすましに使われ続けます。また、RSA鍵交換では、ブラウザが作った鍵の材料をサーバの公開鍵で暗号化して送るため、録られていた過去の通信は、漏れた秘密鍵ですべて読めてしまいます。',
+      fix: '新しい秘密鍵を作り、新しい証明書を発行してもらう。古い証明書を失効させる。TLS 1.3 と ECDHE を使い、RSA鍵交換を無効にする。',
+      caution: 'RSA鍵交換で録られていた過去の通信（この1か月分）は、今からでは守れません。影響を受けたお客様を特定し、パスワードの変更を依頼し、必要に応じて公表・報告します。漏えいの経緯（設定ファイルの公開）も調べ、同じ場所に置かれていたほかの秘密情報（パスワードやAPIキー）も変えます。',
+      prevent: ['秘密鍵やパスワードを、ソースコードの置き場に入れない（秘密情報の検出ツールを使う）', '鍵交換は ECDHE だけにする（TLS 1.3 では必ずそうなる）', '秘密鍵が漏れたときの手順（新しい鍵、再発行、失効、お客様への連絡）を、前もって決めておく'],
+      exam: '前方秘匿性（PFS）、証明書の失効（CRL、OCSP）、鍵が漏れたときの対応は、午後問題の題材になりやすい内容です。',
+      refs: 'RFC 8446 1.2節（RSA鍵交換の削除）、付録E.1（前方秘匿性）、RFC 5280 5節（CRL）、RFC 6960（OCSP）、RFC 5246 7.4.7.1節（RSAの鍵交換）',
+    },
+  },
+];
+
+/* =====================================================================
+   状態
+   ===================================================================== */
+const state = {
+  nodes: [], certs: {}, revoked: [], links: [], quick: [], keySeq: 0, certSeq: 0,
+  selected: null, busy: false, view: 'home', caseId: null, caseRun: null, tut: null,
+  win: null, winPos: null, logMode: 'simple', msg: null, form: {}, simCount: 0, lastResult: null,
+  progress: loadProgress(),
+};
+function loadProgress() { try { return JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}'); } catch (e) { return {}; } }
+function saveProgress() { try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(state.progress)); } catch (e) { /* 保存できなくても動く */ } }
+const $ = (id) => document.getElementById(id);
+const canvas = $('canvas'), linksSvg = $('links'), packets = $('packets'), bubbles = $('bubbles');
+const infoBody = $('info-body'), logList = $('log'), win = $('win'), winBodyEl = $('win-body');
+const nodeById = (id) => state.nodes.find(n => n.id === id);
+const inCase = () => state.view === 'case' && state.caseId !== null;
+const currentCase = () => CASES.find(c => c.id === state.caseId);
+
+function loadScenario(scn) {
+  state.nodes = clone(scn.nodes); state.certs = clone(scn.certs); state.revoked = clone(scn.revoked || []);
+  state.links = scn.links || []; state.quick = scn.quick || [];
+  state.keySeq = 0; state.certSeq = 0;
+  state.selected = null; state.win = null; state.msg = null; state.form = {}; state.lastResult = null;
+  render();
+}
+
+/* =====================================================================
+   シミュレーション本体
+   ===================================================================== */
+// 証明書の確認（RFC 5280 6節を単純にしたもの）。だめなら、アラートの番号と理由を返す
+function validate(W, c, chain, host) {
+  const F = (code, why) => ({ ok: false, code, why });
+  const certs = chain.map(id => W.certs[id]).filter(Boolean);
+  const leaf = certs[0];
+  if (!leaf) return F(42, '証明書が送られてこない');
+  const pool = certs.slice(1).concat((c.aia || []).map(id => W.certs[id]).filter(Boolean));
+  const anchors = c.trust.map(id => W.certs[id]).filter(Boolean);
+  const path = [leaf];
+  let cur = leaf, anchored = false;
+  for (let i = 0; i < 5; i++) {
+    const a = anchors.find(x => x.subject === cur.issuer);
+    if (a) {
+      if (cur.sig !== a.key) return F(42, `「${cur.subject}」の署名を、「${a.subject}」の公開鍵で確かめられない（偽造の疑い）`);
+      if (a !== cur) path.push(a);
+      anchored = true; break;
+    }
+    const nx = pool.find(x => x.isCA && x.subject === cur.issuer);
+    if (!nx) return F(48, cur.issuer === cur.subject
+      ? `「${cur.subject}」は自分で自分に署名した証明書（自己署名）で、信頼する認証局の一覧にない`
+      : `発行者「${cur.issuer}」の証明書（中間証明書）が届かず、信頼するルート証明書までたどれない`);
+    if (cur.sig !== nx.key) return F(42, `「${cur.subject}」の署名を、「${nx.subject}」の公開鍵で確かめられない（偽造の疑い）`);
+    path.push(nx); cur = nx;
+  }
+  if (!anchored) return F(48, '信頼するルート証明書までたどれない');
+  for (const x of path) {
+    if (TODAY > x.notAfter) return F(45, `「${x.subject}」の証明書の有効期限（${jdate(x.notAfter.slice(0, 10))}まで）が切れている`);
+    if (TODAY < x.notBefore) return F(45, `「${x.subject}」の証明書は、まだ有効期間が始まっていない`);
+  }
+  if (!leaf.san.some(n => nameMatch(n, host))) return F(42, `開こうとした名前 ${host} が、証明書のSAN（${leaf.san.join('、') || 'なし'}）に含まれない${leaf.subject === host ? '（CNには書かれているが、名前の確認にCNは使わない）' : ''}`);
+  if ((W.revoked || []).includes(leaf.id)) return F(44, `この証明書（シリアル番号 ${leaf.serial}）は、認証局によって失効されている`);
+  return { ok: true, path: path.map(x => x.subject) };
+}
+function hstsHit(c, host) {
+  for (const [h, e] of Object.entries(c.hsts || {})) if (h === host || (e.sub && host.endsWith('.' + h))) return h;
+  return null;
+}
+function applyEffect(W, e) {
+  const n = W.nodes.find(x => x.id === e.node);
+  if (!n) return;
+  if (e.type === 'hsts') { if (e.maxAge > 0) n.hsts[e.host] = { maxAge: e.maxAge, sub: e.sub }; else delete n.hsts[e.host]; }
+  if (e.type === 'capture') n.captured.unshift(e.rec);
+}
+
+function simulate(W, a) {
+  const out = { hops: [], logs: [], effects: [], maxT: 0, result: {} };
+  let t = 0;
+  const N = (id) => W.nodes.find(n => n.id === id);
+  const L = (text, cls = '', nodeId = null, tag = null) => { out.logs.push({ t, text, cls, nodeId, tag }); out.maxT = Math.max(out.maxT, t); };
+  const hop = (from, to, msg) => { t++; out.hops.push({ t, from, to, msg: clone(msg) }); out.maxT = Math.max(out.maxT, t); };
+  const eff = (e) => out.effects.push({ t, ...e });
+  const fin = (res) => {
+    out.result = res; out.maxT = t + 1;
+    out.logs.push({ t: out.maxT, text: res.text, cls: (res.ok ? 'good' : 'bad') + ' summary', nodeId: null, tag: null });
+    return out;
+  };
+  const c = N(a.from);
+  const atk = N('atk');
+  const via = c.net === 'cafe' && atk ? atk : null;
+  const u = parseUrl(a.url);
+  if (!u) return fin({ ok: false, text: '失敗：アドレスの形が正しくありません。' });
+  const srv = W.nodes.find(n => n.kind === 'server' && n.hosts.includes(u.host));
+  if (!srv) return fin({ ok: false, text: `失敗：${u.host} という名前のサーバが見つかりません。` });
+  L(`${c.name}：アドレス欄に「${a.url}」と入力しました${u.typed ? '（https:// を付けていないので、http:// として開きます）' : ''}。${via ? `今は ${via.name} につないでいます。` : ''}`, '', c.id, '開く');
+  // サーバとの間を送る（カフェにいるときは、攻撃者を通る）
+  const up = (msg) => { if (via) { hop(c.id, via.id, msg); hop(via.id, srv.id, msg); } else hop(c.id, srv.id, msg); };
+  const down = (msg) => { if (via) { hop(srv.id, via.id, msg); hop(via.id, c.id, msg); } else hop(srv.id, c.id, msg); };
+
+  for (let i = 0; i < 3; i++) {
+    if (u.scheme === 'http') {
+      const h = hstsHit(c, u.host);
+      if (h) { L(`${c.name}：${u.host} は「必ずHTTPSで開く」とHSTSで覚えている名前${h !== u.host ? `（${h} のサブドメイン）` : ''}なので、HTTPでは送らずに、ブラウザの中で https:// に切り替えます。`, 'good', c.id, 'HSTSでHTTPSへ'); u.scheme = 'https'; }
+    }
+    if (u.scheme === 'https') break;
+    if (via && via.mode === 'strip') {
+      hop(c.id, via.id, { http: 'GET', host: u.host, plain: true });
+      L(`${via.name}：暗号化されていないHTTPの要求を横取りしました。自分がブラウザのふりをして、本物のサーバにはHTTPSで接続し、ページを取ってきます。`, 'bad', via.id, '横取りする');
+      hop(via.id, srv.id, { side: true, label: '攻撃者が本物とHTTPSで通信' });
+      hop(srv.id, via.id, { side: true, label: '本物のページ（暗号化）' });
+      L(`${via.name}：ページの中の https:// を http:// に書き換え、ブラウザにはHTTP（暗号化なし）のまま返します（SSLストリッピング）。`, 'bad', via.id, 'httpのまま返す');
+      hop(via.id, c.id, { http: '200', host: u.host, plain: true, page: srv.page });
+      L(`${c.name}：アドレス欄は http:// のまま（鍵のマークなし）ですが、見た目はいつものページです。IDとパスワードを入力して送ります。`, 'bad', c.id, 'パスワードを送る');
+      hop(c.id, via.id, { http: 'POST', host: u.host, plain: true, password: true });
+      L(`${via.name}：暗号化されていないので、IDとパスワードをそのまま読み取りました。`, 'bad', via.id, 'パスワードを盗む');
+      eff({ type: 'capture', node: via.id, rec: { when: TODAY, host: u.host, plain: true, what: 'ID・パスワード（平文）' } });
+      return fin({ ok: false, stripped: true, secure: false, text: `危険：${u.host} をHTTPのまま開かされ、パスワードを攻撃者に盗まれました（SSLストリッピング）。` });
+    }
+    L(`${c.name}：HTTP（暗号化なし）で、${u.host} にページを要求します。`, '', c.id, 'HTTPで要求');
+    up({ http: 'GET', host: u.host, plain: true });
+    if (srv.http.redirect) {
+      L(`${srv.name}：HTTPで来た要求には、「301 Moved Permanently（https://${u.host}/ に移動）」と答えます。`, '', srv.id, 'HTTPSへ転送');
+      down({ http: '301', host: u.host, plain: true, location: `https://${u.host}/` });
+      L(`${c.name}：転送の指示に従い、https://${u.host}/ を開き直します。`, '', c.id, 'HTTPSで開き直す');
+      u.scheme = 'https';
+      continue;
+    }
+    L(`${srv.name}：HTTPのままページを返します。`, 'bad', srv.id, 'HTTPのまま返す');
+    down({ http: '200', host: u.host, plain: true, page: srv.page });
+    L(`${c.name}：鍵のマークのない画面で、IDとパスワードを送ります（暗号化されていない）。`, 'bad', c.id, '平文で送る');
+    up({ http: 'POST', host: u.host, plain: true, password: true });
+    if (via) { L(`${via.name}：平文なので、IDとパスワードを読み取りました。`, 'bad', via.id, 'パスワードを盗む'); eff({ type: 'capture', node: via.id, rec: { when: TODAY, host: u.host, plain: true, what: 'ID・パスワード（平文）' } }); }
+    return fin({ ok: false, secure: false, text: `注意：${u.host} を暗号化なしのHTTPで開き、パスワードを平文で送りました。` });
+  }
+
+  // ===== TLS のハンドシェイク =====
+  const host = u.host;
+  const imp = !!(via && via.mode === 'impersonate');
+  const tgt = imp ? via : srv;
+  const cfg = imp ? { versions: { '1.3': true, '1.2': true, '1.1': true, '1.0': true }, suites: Object.fromEntries(SUITE12.map(s => [s, true])), key: via.fake.key, chain: [via.fake.cert, ...(via.fake.int ? ['int'] : [])] }
+    : { versions: srv.versions, suites: srv.suites, key: srv.key, chain: [srv.leaf, ...(srv.sendInt ? ['int'] : [])] };
+  const c2s = (msg) => (imp ? hop(c.id, via.id, msg) : up(msg));
+  const s2c = (msg) => (imp ? hop(via.id, c.id, msg) : down(msg));
+  L(`${c.name}：TLSのハンドシェイクを始めます。ClientHello で、使えるバージョン（TLS ${c.versions.join('、')}）、暗号スイートの一覧、接続したい名前（SNI：${host}）、鍵交換の材料（key_share）を送ります。`, '', c.id, 'ClientHello');
+  c2s({ tls: 'ClientHello', versions: c.versions, suites: CLIENT_SUITES, sni: host });
+  if (imp) L(`${via.name}：本物のサーバには渡さず、自分が本物のふりをして答えます（なりすまし）。`, 'bad', via.id, 'なりすます');
+  const ver = ['1.3', '1.2'].find(v => c.versions.includes(v) && cfg.versions[v]);
+  const srvVers = VERSIONS.filter(v => cfg.versions[v]);
+  if (!ver) {
+    L(`${tgt.name}：ブラウザが使えるのは TLS ${c.versions.join('、')}、自分が使えるのは ${srvVers.length ? 'TLS ' + srvVers.join('、') : '（なし）'}。共通のバージョンがないので、protocol_version（70）のアラートを返して中止します。`, 'bad', tgt.id, 'バージョンが合わない');
+    s2c({ alert: 70 });
+    return fin({ ok: false, alert: 70, text: `失敗：${host} と共通に使えるTLSのバージョンがありません（アラート70 protocol_version）。` });
+  }
+  const suite = ver === '1.3' ? 'TLS_AES_128_GCM_SHA256' : SUITE12.find(s => cfg.suites[s] && CLIENT_SUITES.includes(s));
+  if (!suite) {
+    L(`${tgt.name}：TLS ${ver} で、ブラウザと共通に使える暗号スイートがないので、handshake_failure（40）のアラートを返して中止します。${cfg.suites['TLS_RSA_WITH_RC4_128_SHA'] ? '（RC4 はブラウザが使わない）' : ''}`, 'bad', tgt.id, '暗号が合わない');
+    s2c({ alert: 40 });
+    return fin({ ok: false, alert: 40, text: `失敗：${host} と共通に使える暗号スイートがありません（アラート40 handshake_failure）。` });
+  }
+  const info = SUITES[suite];
+  const leaf = W.certs[cfg.chain[0]];
+  L(`${tgt.name}：TLS ${ver}、暗号スイート ${suite} を選び、ServerHello を返します。続けて証明書（${cfg.chain.length}枚：${cfg.chain.map(id => W.certs[id]?.subject).join(' と ')}）を送ります。${ver === '1.3' ? 'TLS 1.3 では、ServerHello より後はすべて暗号化され、秘密鍵による署名（CertificateVerify）と Finished も一緒に送ります。' : info.kx === 'ECDHE' ? '鍵交換の材料（ServerKeyExchange）に、秘密鍵で署名して添えます。' : 'RSA鍵交換なので、鍵交換の材料は送りません。'}`, '', tgt.id, 'ServerHello＋証明書');
+  s2c({ tls: 'ServerHello', ver, suite, kx: info.kx, chain: cfg.chain, certs: cfg.chain.map(id => W.certs[id]) });
+  const v = validate(W, c, cfg.chain, host);
+  if (!v.ok) {
+    L(`${c.name}：証明書を確かめたところ、問題がありました：${v.why}。アラート ${v.code}（${ALERTS[v.code]}）を送り、接続を中止して警告画面を出します。`, 'bad', c.id, `証明書NG（${v.code}）`);
+    c2s({ alert: v.code });
+    return fin({ ok: false, alert: v.code, why: v.why, text: `失敗：証明書に問題があるため、ブラウザが接続を中止しました（アラート${v.code}）。理由：${v.why}。` });
+  }
+  L(`${c.name}：証明書を確かめました：信頼するルートまでたどれる（${v.path.join(' ← ')}）、期限内、名前が合う、失効していない。`, 'good', c.id, '証明書OK');
+  if (cfg.key !== leaf.key) {
+    L(`${c.name}：証明書の公開鍵では、サーバの${ver === '1.3' || info.kx === 'ECDHE' ? '署名' : '応答'}を確かめられませんでした（証明書と組になる秘密鍵を持っていない）。decrypt_error（51）で中止します。`, 'bad', c.id, '鍵が合わない');
+    c2s({ alert: 51 });
+    return fin({ ok: false, alert: 51, text: `失敗：サーバの秘密鍵が、証明書の公開鍵と組になっていません（アラート51）。${imp ? '' : '秘密鍵を作り直したときは、その鍵で証明書を取り直す必要があります。'}` });
+  }
+  if (ver === '1.3') L(`${c.name}：CertificateVerify の署名を、証明書の公開鍵で確かめました（相手は秘密鍵を持っている）。Finished を送って、ハンドシェイクを終えます。`, '', c.id, 'Finished');
+  else if (info.kx === 'ECDHE') L(`${c.name}：ServerKeyExchange の署名を確かめ、自分の鍵交換の材料（ClientKeyExchange）と Finished を送ります。`, '', c.id, '鍵交換・Finished');
+  else L(`${c.name}：鍵の材料（プリマスタシークレット）を作り、サーバの公開鍵で暗号化して ClientKeyExchange で送ります。秘密鍵を持つ相手だけが取り出せます。${via ? 'この通信を録っておき、あとで秘密鍵を手に入れれば、攻撃者も取り出せます。' : ''}`, info.fs ? '' : 'bad', c.id, 'RSAで鍵を送る');
+  c2s({ tls: 'Finished', ver, kx: info.kx });
+  if (ver === '1.2') { s2c({ tls: 'ServerFinished', ver }); L(`${tgt.name}：ChangeCipherSpec と Finished を返し、ハンドシェイクを終えます。`, '', tgt.id, 'Finished'); }
+  L(`${c.name}：ハンドシェイクが終わり、ここからの通信は暗号化されます（鍵交換：${info.kx}${info.fs ? '、前方秘匿性あり' : '、前方秘匿性なし'}）。`, 'good', c.id, '暗号化の準備OK');
+  c2s({ app: true, what: 'GET /login（ログイン画面の要求）' });
+  const hstsSend = !imp && srv.http.hsts;
+  s2c({ app: true, what: `ログイン画面${hstsSend ? `（Strict-Transport-Security: max-age=${srv.http.maxAge}${srv.http.sub ? '; includeSubDomains' : ''}）` : ''}` });
+  if (hstsSend) {
+    L(`${c.name}：HTTPSの応答に HSTS のヘッダ（max-age=${srv.http.maxAge}）があったので、${srv.http.maxAge > 0 ? `この先 ${srv.http.maxAge} 秒、${host} を必ずHTTPSで開くことを覚えます` : 'この名前のHSTSの記録を消します（max-age=0）'}。`, 'good', c.id, 'HSTSを覚える');
+    eff({ type: 'hsts', node: c.id, host, maxAge: srv.http.maxAge, sub: srv.http.sub });
+  }
+  c2s({ app: true, what: 'ID・パスワード' });
+  if (imp) {
+    L(`${via.name}：自分がTLSの相手なので、暗号を解いて、IDとパスワードを読み取りました。ブラウザは正しい証明書を見て、本物だと信じています。`, 'bad', via.id, 'パスワードを盗む');
+    eff({ type: 'capture', node: via.id, rec: { when: TODAY, host, plain: true, what: 'ID・パスワード（なりすましで取得）' } });
+    return fin({ ok: false, impersonated: true, ver, suite, fs: info.fs, text: `危険：攻撃者が ${host} になりすまし、ブラウザは警告を出さないまま、パスワードを盗まれました。` });
+  }
+  L(`${srv.name}：ログインを受け付け、「${srv.page}」を表示します。`, 'good', srv.id, 'ログインOK');
+  if (via) {
+    L(`${via.name}：暗号化された通信を録りましたが、今は読めません。${info.fs ? '鍵交換がECDHEなので、あとでサーバの秘密鍵が漏れても読めません。' : 'ただし鍵交換がRSAなので、あとでサーバの秘密鍵を手に入れれば読めます。'}`, info.fs ? '' : 'bad', via.id, '暗号文を録る');
+    eff({ type: 'capture', node: via.id, rec: { when: TODAY, host, kx: info.kx, fs: info.fs, key: leaf.key, what: 'ログイン（暗号化）' } });
+  }
+  return fin({ ok: true, secure: true, ver, suite, fs: info.fs, text: `成功：${host} に TLS ${ver}（${suite}）で安全に接続し、ログインしました。${info.fs ? '' : '（前方秘匿性なし）'}` });
+}
+
+/* =====================================================================
+   記録・再生
+   ===================================================================== */
+function addLogLine(li) { logList.querySelector('.placeholder')?.remove(); logList.appendChild(li); logList.scrollTop = logList.scrollHeight; }
+function log(text, cls = '') { const li = document.createElement('li'); if (cls) li.className = cls; li.textContent = text; addLogLine(li); }
+const BOTH = ['good', 'bad', 'head', 'summary'];
+function logSim(e) {
+  const li = document.createElement('li');
+  const cl = e.cls.split(' ').filter(Boolean);
+  if (!cl.some(x => BOTH.includes(x))) cl.push('detail-only');
+  li.className = cl.join(' ');
+  const tk = document.createElement('span'); tk.className = 'tick'; tk.textContent = cl.includes('head') ? '' : `コマ${e.t}`;
+  li.appendChild(tk); li.appendChild(document.createTextNode(e.text));
+  addLogLine(li);
+}
+function msgLabel(m) {
+  if (m.alert) return { text: `アラート${m.alert}`, color: '#a61b1b', long: `アラート ${m.alert}（${ALERTS[m.alert]}）：接続を中止` };
+  if (m.tls === 'ClientHello') return { text: 'ClientHello', color: '#0a4a8a', long: `ClientHello（TLS ${m.versions.join('/')}、SNI ${m.sni}）` };
+  if (m.tls === 'ServerHello') return { text: 'ServerHello＋証明書', color: '#8a4b00', long: `ServerHello（TLS ${m.ver}、${m.suite}）＋証明書 ${m.chain.length}枚` };
+  if (m.tls === 'Finished') return { text: 'Finished', color: '#0a4a8a', long: m.ver === '1.2' ? `ClientKeyExchange・ChangeCipherSpec・Finished（鍵交換：${m.kx}）` : 'Finished' };
+  if (m.tls === 'ServerFinished') return { text: 'Finished', color: '#0a4a8a', long: 'ChangeCipherSpec・Finished（サーバ）' };
+  if (m.app) return { text: '暗号化データ', color: '#1d6b3a', long: `暗号化されたデータ（中身：${m.what}）` };
+  if (m.side) return { text: 'HTTPS', color: '#1d6b3a', long: m.label };
+  if (m.http === 'POST') return { text: 'パスワード（平文）', color: '#6a1b9a', long: `HTTP POST（ID・パスワードが平文のまま）` };
+  if (m.http === '301') return { text: 'HTTP 301', color: '#6a1b9a', long: `HTTP 301（${m.location} へ移動）` };
+  if (m.http === '200') return { text: 'HTTP 200', color: '#6a1b9a', long: `HTTP 200（「${m.page}」を平文で）` };
+  return { text: 'HTTP GET', color: '#6a1b9a', long: `HTTP GET（http://${m.host}/、平文）` };
+}
+function logHops(t, hops) {
+  for (const h of hops) {
+    const li = document.createElement('li');
+    li.className = 'simple-only';
+    const tk = document.createElement('span'); tk.className = 'tick'; tk.textContent = `コマ${t}`;
+    li.appendChild(tk);
+    li.appendChild(document.createTextNode(`${nodeById(h.from)?.name} → ${nodeById(h.to)?.name}：${msgLabel(h.msg).long}`));
+    if (h.msg.tls === 'ClientHello' || h.msg.tls === 'ServerHello' || h.msg.http || h.msg.app) {
+      const b = document.createElement('button');
+      b.className = 'btn sub btn-small see'; b.textContent = '中身';
+      b.onclick = () => { state.selected = { kind: 'msg', msg: h.msg }; renderInfo(); };
+      li.appendChild(b);
+    }
+    addLogLine(li);
+  }
+}
+$('log-clear').onclick = () => { logList.innerHTML = '<li class="placeholder">ここに、行った操作や、メッセージのやり取りの順番が記録されます。</li>'; };
+function setLogMode(m) { state.logMode = m; logList.classList.toggle('simple', m === 'simple'); $('log-mode').textContent = m === 'simple' ? 'くわしく表示にする' : 'かんたん表示にする'; }
+$('log-mode').onclick = () => setLogMode(state.logMode === 'simple' ? 'detail' : 'simple');
+function locked() { if (!state.busy) return false; log('再生中は変更できません。再生が終わるか「最後まで」を押してから操作してください。', 'muted'); return true; }
+
+const player = { sim: null, tick: 0, progress: 0, playing: false, stepOnce: false, last: 0 };
+const cloneWorld = () => clone({ nodes: state.nodes, certs: state.certs, revoked: state.revoked });
+function startSim(from, url) {
+  if (state.busy) return;
+  const sim = simulate(cloneWorld(), { from, url });
+  logSim({ t: 0, text: `―― ${nodeById(from).name}：${url} を開く ――`, cls: 'head' });
+  state.busy = true; state.simCount++;
+  Object.assign(player, { sim, tick: 0, progress: 0, playing: true, stepOnce: false, last: 0 });
+  $('player').hidden = false;
+  render(); showTick(0);
+  requestAnimationFrame(loop);
+}
+function showTick(t) {
+  const sim = player.sim;
+  for (const l of sim.logs) if (l.t === t) logSim(l);
+  logHops(t, sim.hops.filter(h => h.t === t));
+  for (const e of sim.effects) if (e.t === t) applyEffect(state, e);
+  renderBubbles(sim.logs.filter(l => l.t === t && l.tag && l.nodeId));
+  renderWindow(); updatePlayerUI();
+}
+function renderBubbles(list) {
+  bubbles.innerHTML = '';
+  canvas.querySelectorAll('.node.active').forEach(el => el.classList.remove('active'));
+  const mp = new Map();
+  for (const e of list) {
+    if (!mp.has(e.nodeId)) mp.set(e.nodeId, { tags: [], cls: '' });
+    const b = mp.get(e.nodeId);
+    if (!b.tags.includes(e.tag)) b.tags.push(e.tag);
+    if (e.cls.includes('bad')) b.cls = 'bad'; else if (e.cls.includes('good') && b.cls !== 'bad') b.cls = 'good';
+  }
+  for (const [id, b] of mp) {
+    const n = nodeById(id); if (!n) continue;
+    const div = document.createElement('div');
+    div.className = `bubble ${b.cls}`;
+    div.style.left = (n.x + NW / 2) + 'px';
+    div.style.top = (n.y < 40 ? n.y + NH + 30 : n.y - 6) + 'px';
+    div.textContent = b.tags.slice(-2).join('／');
+    bubbles.appendChild(div);
+    canvas.querySelector(`.node[data-id="${id}"]`)?.classList.add('active');
+  }
+}
+function loop(ts) {
+  if (!player.sim) return;
+  const dt = player.last ? ts - player.last : 0;
+  player.last = ts;
+  if (player.playing) {
+    player.progress += dt / Number($('speed').value);
+    if (player.progress >= 1) {
+      player.progress = 0; player.tick++;
+      if (player.tick > player.sim.maxT) { finish(); return; }
+      showTick(player.tick);
+      if (player.stepOnce) { player.playing = false; player.stepOnce = false; updatePlayerUI(); }
+    }
+  }
+  drawPackets();
+  requestAnimationFrame(loop);
+}
+function finish() {
+  if (!player.sim) return;
+  for (let t = player.tick + 1; t <= player.sim.maxT; t++) showTick(t);
+  state.lastResult = player.sim.result;
+  player.sim = null; state.busy = false;
+  packets.innerHTML = ''; bubbles.innerHTML = '';
+  $('player').hidden = true;
+  state.selected = { kind: 'result' };
+  render();
+}
+function updatePlayerUI() {
+  if (!player.sim) return;
+  $('tick-count').textContent = `コマ ${player.tick} / ${player.sim.maxT}`;
+  $('play-btn').textContent = player.playing ? '一時停止' : '再生';
+  $('step-btn').disabled = player.playing;
+}
+$('play-btn').onclick = () => { player.playing = !player.playing; player.stepOnce = false; updatePlayerUI(); };
+$('step-btn').onclick = () => { if (!player.playing) { player.playing = true; player.stepOnce = true; updatePlayerUI(); } };
+$('end-btn').onclick = () => finish();
+function drawPackets() {
+  packets.innerHTML = '';
+  if (!player.sim) return;
+  const k = Math.min(1, player.progress);
+  for (const h of player.sim.hops) {
+    if (h.t !== player.tick + 1) continue;
+    const a = nodeById(h.from), b = nodeById(h.to);
+    if (!a || !b) continue;
+    const x = a.x + NW / 2 + (b.x - a.x) * k, y = a.y + NH / 2 + (b.y - a.y) * k;
+    const { text, color } = msgLabel(h.msg);
+    const w = text.length * 15 + 18;
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.innerHTML = `<rect x="${x - w / 2}" y="${y - 15}" width="${w}" height="30" rx="8" fill="${color}" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y + 5}" text-anchor="middle">${esc(text)}</text>`;
+    packets.appendChild(g);
+  }
+}
+
+/* =====================================================================
+   画面を描く
+   ===================================================================== */
+function render() { renderLayout(); renderNodes(); renderLinks(); renderTools(); renderInfo(); renderWindow(); renderPane(); updateTutorial(); }
+const paneShown = () => state.view === 'home' || (state.view === 'case' && !state.caseId);
+function renderLayout() {
+  const v = state.view, ps = paneShown();
+  $('layout').classList.toggle('no-tools', ps);
+  $('tools').hidden = ps; $('canvas-wrap').hidden = ps; $('legend').hidden = ps; $('pane').hidden = !ps;
+  $('work-title').textContent = v === 'home' ? 'はじめに' : v === 'case' ? (inCase() ? `ケース${CASES.indexOf(currentCase()) + 1}：${currentCase().company}` : 'ケース一覧') : '作業エリア';
+  document.querySelectorAll('.views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v ? 'true' : 'false'));
+}
+function nodeSub(n) {
+  if (n.kind === 'client') return n.fixedNet && n.net === 'home' ? n.ip : (n.net === 'cafe' ? '場所：カフェのWi-Fi' : '場所：自宅');
+  if (n.kind === 'server') return n.hosts[0];
+  if (n.kind === 'attacker') return { none: '攻撃：なし（盗聴だけ）', strip: '攻撃：SSLストリッピング', impersonate: '攻撃：なりすまし' }[n.mode];
+  return n.host || '';
+}
+function renderNodes() {
+  canvas.querySelectorAll('.node').forEach(el => el.remove());
+  for (const n of state.nodes) {
+    const k = KINDS[n.kind];
+    const el = document.createElement('div');
+    el.className = 'node' + (state.selected?.kind === 'node' && state.selected.id === n.id ? ' selected' : '');
+    el.dataset.id = n.id;
+    el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; el.style.borderColor = k.color;
+    if (n.locked) el.style.borderStyle = 'dashed';
+    el.tabIndex = 0; el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', `${n.name}。${nodeSub(n)}`);
+    el.innerHTML = k.icon(k.color) + `<span>${esc(n.name)}</span><span class="sub">${esc(nodeSub(n))}</span>`;
+    el.addEventListener('click', () => { state.selected = { kind: 'node', id: n.id }; renderNodes(); renderInfo(); });
+    el.addEventListener('dblclick', () => openWindow(n.id));
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openWindow(n.id); } });
+    canvas.appendChild(el);
+  }
+}
+function renderLinks() {
+  linksSvg.innerHTML = state.links.map(([a, b]) => {
+    const A = nodeById(a), B = nodeById(b);
+    return A && B ? `<line x1="${A.x + NW / 2}" y1="${A.y + NH / 2}" x2="${B.x + NW / 2}" y2="${B.y + NH / 2}"/>` : '';
+  }).join('');
+}
+function quickList() {
+  const dis = state.busy ? 'disabled' : '';
+  return `<h3>試す</h3><ul style="list-style:none;padding:0;margin:0;display:grid;gap:0.4rem">${state.quick.map(([from, url], i) => `<li><button class="btn sub" style="width:100%;text-align:left" data-quick="${i}" ${dis}>${esc(nodeById(from)?.name)}：<span class="mono">${esc(url)}</span> を開く</button></li>`).join('')}</ul>
+    <p class="hint-small">ブラウザをダブルクリックすると、ほかのアドレスも開けます。</p>
+    <div class="clock"><strong>教材の中の日付：</strong>${jdate(TODAY)}</div>`;
+}
+function renderTools() {
+  const t = $('tools');
+  if (paneShown()) { t.innerHTML = ''; return; }
+  const dis = state.busy ? 'disabled' : '';
+  if (!inCase()) {
+    t.innerHTML = `<h2>操作</h2><p>ボタンでWebサイトを開き、TLSのやり取りを見ましょう。機器をダブルクリックすると、設定を変えられます。</p>
+      ${quickList()}
+      <h3>練習用の設定</h3><div class="btn-row"><button class="btn sub" id="reset-btn" ${dis}>最初の状態に戻す</button><button class="btn" id="tut-btn" ${dis}>チュートリアル</button></div>`;
+    $('reset-btn').onclick = () => { state.tut = null; loadScenario(SAMPLE()); log('練習用の設定を最初の状態に戻しました。', 'head'); };
+    $('tut-btn').onclick = () => startTutorial();
+  } else {
+    const cs = currentCase(), r = state.caseRun, idx = CASES.indexOf(cs);
+    t.innerHTML = `<h2>ケース${idx + 1}</h2>
+      <p><strong>${cs.company}</strong><br>難しさ <span class="stars">${'★'.repeat(cs.level)}${'☆'.repeat(3 - cs.level)}</span></p>
+      <div class="ticket"><p class="from">問い合わせ：${cs.ticket.from}</p>${cs.ticket.body.map(p => `<p>${p}</p>`).join('')}</div>
+      <h3>あなたの仕事</h3>
+      <p>原因を調べて直し、問題を解決してください。直したら「対応完了を報告」を押します。</p>
+      <p class="hint-small">できること：Webサーバの設定（証明書、TLS、HTTP）を変える／認証局で証明書を失効させる。点線の枠の機器は変えられません。</p>
+      ${quickList()}
+      <div class="btn-row"><button class="btn" id="report-btn" ${dis}>対応完了を報告</button></div>
+      ${r.items ? `<h3>判定の結果${r.solved ? '：解決！' : ''}</h3><ul class="checklist">${r.items.map(([l, v]) => `<li><span class="${v ? 'ok' : 'ng'}">${v ? '○' : '✕'}</span> ${l}</li>`).join('')}</ul>` : ''}
+      ${r.solved ? `<div class="msg ok"><strong>解決しました ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</strong><br>説明の欄に解説があります。<button class="btn sub btn-small" id="debrief-btn">解説を見る</button></div>` : ''}
+      <h3>ヒント（${r.hints} / 3）</h3>
+      ${cs.hints.slice(0, r.hints).map((h, i) => `<div class="hint-box"><strong>ヒント${i + 1}：</strong>${h}</div>`).join('')}
+      ${r.hints < 3 ? `<button class="btn sub btn-small" id="hint-btn">ヒント${r.hints + 1}を見る</button>` : ''}
+      <div class="btn-row"><button class="btn sub btn-small" id="case-reset" ${dis}>最初からやり直す</button><button class="btn sub btn-small" id="case-list" ${dis}>ケース一覧へ戻る</button></div>
+      <p class="fiction">※会社・人物・出来事・ドメイン名は架空です。実在の企業・団体とは関係ありません。</p>`;
+    $('report-btn').onclick = () => reportCase();
+    const hb = $('hint-btn'); if (hb) hb.onclick = () => { r.hints++; log(`ヒント${r.hints}を見ました。`, 'muted'); renderTools(); };
+    const db = $('debrief-btn'); if (db) db.onclick = () => { state.selected = { kind: 'debrief' }; renderInfo(); };
+    $('case-reset').onclick = () => startCase(cs.id);
+    $('case-list').onclick = () => { state.caseId = null; state.selected = null; render(); };
+  }
+  t.querySelectorAll('[data-quick]').forEach(b => { b.onclick = () => { const [from, url] = state.quick[Number(b.dataset.quick)]; startSim(from, url); }; });
+}
+
+/* ===== 説明パネル ===== */
+function certTable(cs, owner) {
+  return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>#</th><th>持ち主（サブジェクト）</th><th>SAN</th><th>発行者</th><th>有効期間</th><th>状態</th></tr></thead><tbody>${cs.map((x, i) => {
+    if (!x) return '';
+    const st = [];
+    if (TODAY > x.notAfter) st.push('<strong style="color:#a61b1b">期限切れ</strong>');
+    if (state.revoked.includes(x.id)) st.push('<strong style="color:#a61b1b">失効</strong>');
+    if (owner && i === 0) st.push(owner.key === x.key ? '秘密鍵と組' : '<strong style="color:#a61b1b">秘密鍵と組にならない</strong>');
+    if (x.issuer === x.subject) st.push('自己署名');
+    return `<tr><td>${i + 1}</td><td class="mono">${esc(x.subject)}</td><td class="mono">${esc(x.san.join(', ') || '―')}</td><td class="mono">${esc(x.issuer)}</td><td>${x.notBefore.slice(0, 10)}〜<br>${x.notAfter.slice(0, 10)}</td><td>${st.join('<br>') || '有効'}</td></tr>`;
+  }).join('')}</tbody></table></div>`;
+}
+function msgPanel(m) {
+  const row = (k, v) => `<tr><th>${k}</th><td class="mono">${v}</td></tr>`;
+  let h = '';
+  if (m.tls === 'ClientHello') {
+    h = `<p><strong>ClientHello の中身</strong></p><div class="tbl-wrap"><table class="tbl"><tbody>
+      ${row('legacy_version', '0x0303（TLS 1.2 と書く決まり。実際の希望は下の supported_versions）')}
+      ${row('supported_versions', m.versions.map(v => 'TLS ' + v).join(', '))}
+      ${row('cipher_suites', m.suites.join('<br>'))}
+      ${row('server_name（SNI）', esc(m.sni) + '<br><small>暗号化される前なので、途中から見える</small>')}
+      ${row('key_share', 'ECDHE の公開値（使い捨て）')}
+    </tbody></table></div><p class="source">根拠：RFC 8446 4.1.2節、4.2.1節（supported_versions）、4.2.8節（key_share）、RFC 6066 3節（SNI）</p>`;
+  } else if (m.tls === 'ServerHello') {
+    h = `<p><strong>ServerHello と証明書</strong></p><div class="tbl-wrap"><table class="tbl"><tbody>
+      ${row('選んだバージョン', 'TLS ' + m.ver)}${row('選んだ暗号スイート', m.suite)}${row('鍵交換', m.kx + (SUITES[m.suite].fs ? '（前方秘匿性あり）' : '（前方秘匿性なし）'))}
+    </tbody></table></div><h3>送られてきた証明書</h3>${certTable(m.certs)}
+    <p class="source">根拠：RFC 8446 4.1.3節（ServerHello）、4.4.2節（Certificate）、RFC 5246 7.4.1.3節</p>`;
+  } else if (m.app) {
+    h = `<p><strong>暗号化されたデータ</strong></p><p>途中で見た人には、意味のない文字の並びに見えます。</p><p>本当の中身：${esc(m.what)}</p><p class="source">根拠：RFC 8446 5.2節（レコードの保護）</p>`;
+  } else if (m.http) {
+    h = `<p><strong>HTTPのメッセージ（暗号化なし）</strong></p><p>途中の機器から、すべて読めます。</p><div class="tbl-wrap"><table class="tbl"><tbody>
+      ${row('種類', m.http === 'GET' ? `GET http://${esc(m.host)}/` : m.http === '301' ? `301 Moved Permanently<br>Location: ${esc(m.location)}` : m.http === '200' ? `200 OK（${esc(m.page)}）` : `POST http://${esc(m.host)}/login`)}
+      ${m.password ? row('本文', 'id=tencho&amp;password=Kohaku2026!<br><small style="color:#a61b1b">パスワードが丸見え</small>') : ''}
+    </tbody></table></div><p class="source">根拠：RFC 9110 15.4.2節（301）</p>`;
+  }
+  return h + '<button class="btn sub" id="info-close">閉じる</button>';
+}
+function resultPanel(r) {
+  return `<h3>結果</h3><div class="msg ${r.ok ? 'ok' : 'err'}">${esc(r.text)}</div>
+    ${r.ver ? `<div class="tbl-wrap"><table class="tbl"><tbody><tr><th>TLSのバージョン</th><td>TLS ${r.ver}</td></tr><tr><th>暗号スイート</th><td class="mono">${r.suite}</td></tr><tr><th>前方秘匿性</th><td>${r.fs ? 'あり（ECDHE）' : 'なし（RSA鍵交換）'}</td></tr></tbody></table></div>` : ''}
+    ${r.alert ? `<p>アラート：<strong>${r.alert}</strong>（${ALERTS[r.alert]}）</p>` : ''}
+    <p class="source">根拠：RFC 8446 6.2節（アラートの種類）</p>`;
+}
+function debriefPanel() {
+  const cs = currentCase(), r = state.caseRun;
+  if (!cs || !r?.solved) return INFO.home;
+  const e = cs.explain;
+  return `<h3>解決しました <span class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</span></h3>
+    <p>判定 ${r.reports} 回／ヒント ${r.hints} 個</p>
+    <h3>原因</h3><p>${e.cause}</p><h3>なぜその症状になったか</h3><p>${e.why}</p><h3>対応</h3><p>${e.fix}</p>
+    ${e.caution ? `<div class="note"><strong>実際の対応では：</strong>${e.caution}</div>` : ''}
+    <h3>再発を防ぐには</h3><ul>${e.prevent.map(x => `<li>${x}</li>`).join('')}</ul>
+    <h3>情報処理安全確保支援士の試験との関係</h3><p>${e.exam}</p>
+    ${e.note ? `<div class="note">${e.note}</div>` : ''}
+    <p class="source">根拠：${e.refs}<br>書籍：${BOOK}（章番号は目安・未確認）</p>`;
+}
+function renderInfo() {
+  const s = state.selected;
+  if (s?.kind === 'node' && nodeById(s.id)) {
+    const n = nodeById(s.id);
+    infoBody.innerHTML = `<p><strong>選んでいる機器：${esc(n.name)}</strong>${n.locked ? '（変えられません）' : ''}</p>
+      <button class="btn" id="open-win">設定ウィンドウを開く</button><p class="hint-small">ダブルクリックでも開けます。</p>${INFO[n.kind]}`;
+    $('open-win').onclick = () => openWindow(n.id);
+  } else if (s?.kind === 'msg') {
+    infoBody.innerHTML = msgPanel(s.msg);
+    $('info-close').onclick = () => { state.selected = null; renderInfo(); };
+  } else if (s?.kind === 'result' && state.lastResult) {
+    infoBody.innerHTML = resultPanel(state.lastResult);
+  } else if (s?.kind === 'debrief') {
+    infoBody.innerHTML = debriefPanel();
+  } else {
+    infoBody.innerHTML = state.view === 'free' ? INFO.free : INFO.home;
+  }
+}
+
+/* ===== 設定ウィンドウ ===== */
+const TABS = {
+  client: [['try', '開く'], ['store', 'HSTS・信頼するCA'], ['about', '説明']],
+  server: [['cert', '証明書'], ['tls', 'TLSの設定'], ['http', 'HTTPの設定'], ['about', '説明']],
+  ca: [['issued', '発行した証明書'], ['about', '説明']],
+  attacker: [['atk', '攻撃と盗聴の記録'], ['about', '説明']],
+};
+function openWindow(id, tab) {
+  const n = nodeById(id); if (!n) return;
+  state.selected = { kind: 'node', id };
+  const first = !state.win;
+  state.win = { id, tab: tab || TABS[n.kind][0][0] };
+  render();
+  if (first) placeWindow();
+}
+function closeWindow() { state.win = null; renderWindow(); updateTutorial(); }
+function placeWindow() {
+  if (state.winPos) { win.style.left = state.winPos.x + 'px'; win.style.top = state.winPos.y + 'px'; return; }
+  win.style.left = Math.max(8, window.innerWidth - win.offsetWidth - 16) + 'px';
+  win.style.top = Math.max(8, Math.min(96, window.innerHeight - win.offsetHeight - 8)) + 'px';
+}
+function setMsg(n, kind, text) { state.msg = { id: n.id, kind, text }; }
+const sel = (name, on, yes, no, dis) => `<select id="f-${name}" name="${name}" ${dis}><option value="1" ${on ? 'selected' : ''}>${yes}</option><option value="0" ${on ? '' : 'selected'}>${no}</option></select>`;
+function canRead(rec, atk) {
+  if (rec.plain) return ['読める', '平文'];
+  if (rec.fs) return ['読めない', '前方秘匿性あり：秘密鍵が漏れても読めない'];
+  if (atk.leaked && atk.leaked === rec.key) return ['読める', '漏れた秘密鍵で、鍵交換の中身を取り出せる'];
+  return ['今は読めない', 'RSA鍵交換：秘密鍵が漏れたら読める'];
+}
+
+function winBody(n, tab) {
+  const dis = (state.busy || n.locked) ? 'disabled' : '';
+  let h = state.busy ? '<div class="msg warn">再生中は変更できません。</div>' : '';
+  if (n.locked) h += '<div class="msg warn">この機器は、見られますが変えられません。</div>';
+  if (state.msg?.id === n.id) h += `<div class="msg ${state.msg.kind}">${state.msg.text}</div>`;
+  const bdis = state.busy ? 'disabled' : '';
+  if (tab === 'try') {
+    h += `<h3>Webサイトを開く</h3><form class="cfg-grid" id="visit-form">
+      <label for="f-url">アドレス</label><input id="f-url" name="url" value="${esc(state.form.url ?? state.quick.find(q => q[0] === n.id)?.[1] ?? '')}" ${bdis}>
+      <span></span><div><button class="btn" id="visit-btn" ${bdis}>開く</button></div></form>
+      <h3>今いる場所</h3><div class="cfg-grid"><label for="f-net">ネットワーク</label>
+      <select id="f-net" name="net" ${n.fixedNet || state.busy ? 'disabled' : ''}><option value="home" ${n.net === 'home' ? 'selected' : ''}>自宅・会社のネットワーク</option><option value="cafe" ${n.net === 'cafe' ? 'selected' : ''}>カフェの無料Wi-Fi</option></select></div>
+      ${n.fixedNet ? '<p class="hint-small">この機器の場所は変えられません。</p>' : ''}
+      <div class="note">「https://」を付けずに入力すると、http:// として開きます（単純化）。ブラウザが使えるTLSのバージョン：${n.versions.map(v => 'TLS ' + v).join('、')}。</div>`;
+  } else if (tab === 'store') {
+    const hs = Object.entries(n.hsts || {});
+    h += `<h3>HSTSの記録（必ずHTTPSで開く名前）</h3>` + (hs.length
+      ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>名前</th><th>max-age（秒）</th><th>サブドメインも</th><th></th></tr></thead><tbody>${hs.map(([k, e]) => `<tr><td class="mono">${esc(k)}</td><td>${e.maxAge}</td><td>${e.sub ? 'はい' : 'いいえ'}</td><td><button class="btn sub btn-small" data-del-hsts="${esc(k)}" ${bdis}>消す</button></td></tr>`).join('')}</tbody></table></div>`
+      : '<p>（ありません）</p>') +
+      `<h3>信頼するルート証明書</h3><p class="mono">${n.trust.map(id => esc(state.certs[id]?.subject)).join('<br>')}</p>
+      <h3>覚えている中間証明書</h3><p class="mono">${n.aia.length ? n.aia.map(id => esc(state.certs[id]?.subject)).join('<br>') : '（なし）'}</p>
+      <div class="note">ブラウザの多くは、以前に見た中間証明書を覚えていたり、自動で取り寄せたりして、サーバが送り忘れても補います。プログラムや機器の多くは補いません。</div>`;
+  } else if (tab === 'cert') {
+    const chain = [n.leaf, ...(n.sendInt ? ['int'] : [])];
+    const leaf = state.certs[n.leaf];
+    h += `<h3>サーバが送る証明書（チェーン）</h3>${certTable(chain.map(id => state.certs[id]), n)}
+      <p class="hint-small">CN（コモンネーム）：<span class="mono">${esc(leaf.subject)}</span>／シリアル番号：<span class="mono">${esc(leaf.serial)}</span></p>
+      <form class="cfg-grid" id="chain-form"><label for="f-sendint">中間証明書を一緒に送る</label>${sel('sendint', n.sendInt, '送る', '送らない', dis)}<span></span><div><button class="btn sub" ${dis}>保存</button></div></form>
+      <h3>秘密鍵</h3><p>今の秘密鍵：<span class="mono">${esc(n.key)}</span>（指紋 ${fp(n.key).slice(0, 6)}）</p>
+      <button class="btn sub btn-small" id="newkey-btn" ${dis}>新しい秘密鍵を作る</button>
+      <p class="hint-small">秘密鍵を作り直したら、その鍵で証明書を取り直す必要があります（証明書の公開鍵と組でないと使えない）。</p>
+      <h3>新しい証明書を申請する</h3><form class="cfg-grid" id="issue-form">
+        <label for="f-names">名前（SAN。カンマ区切り）</label><input id="f-names" name="names" value="${esc(leaf.san.join(', '))}" ${dis}>
+        <span></span><div><button class="btn" ${dis}>認証局に申請して、サーバに入れる</button></div></form>
+      <div class="note">今の秘密鍵の公開鍵で申請します。発行される証明書の有効期間は ${jdate(TODAY)}〜${jdate(NEW_NOT_AFTER)}。申請できるのは、このサーバのドメイン（${esc(n.domains.join('、'))}）の名前だけです。</div>`;
+  } else if (tab === 'tls') {
+    h += `<h3>TLSのバージョン</h3><form id="tls-form"><div class="cfg-grid">
+      ${VERSIONS.map(v => `<label for="f-v${v.replace('.', '')}">TLS ${v}${v === '1.0' || v === '1.1' ? '（使用禁止：RFC 8996）' : ''}</label>${sel('v' + v.replace('.', ''), n.versions[v], '有効', '無効', dis)}`).join('')}
+      </div><h3>TLS 1.2 の暗号スイート（上ほど優先）</h3><div class="cfg-grid">
+      ${SUITE12.map((s, i) => `<label for="f-s${i}" class="mono" style="font-size:0.85rem">${s}<br><small style="font-family:inherit">${SUITES[s].note}</small></label>${sel('s' + i, n.suites[s], '有効', '無効', dis)}`).join('')}
+      <span></span><div><button class="btn" ${dis}>保存</button></div></div></form>
+      <div class="note">TLS 1.3 を有効にすると、暗号スイート TLS_AES_128_GCM_SHA256 と、(EC)DHE による鍵交換をいつも使います（TLS 1.3 にはRSA鍵交換がない）。</div>`;
+  } else if (tab === 'http') {
+    const hp = n.http;
+    h += `<h3>HTTPの設定</h3><form class="cfg-grid" id="http-form">
+      <label for="f-redirect">http:// で来たら https:// に転送（301）</label>${sel('redirect', hp.redirect, 'する', 'しない', dis)}
+      <label for="f-hsts">HSTSのヘッダを付ける</label>${sel('hsts', hp.hsts, '付ける', '付けない', dis)}
+      <label for="f-maxage">max-age（秒）</label><input id="f-maxage" name="maxage" value="${hp.maxAge}" inputmode="numeric" ${dis}>
+      <label for="f-sub">includeSubDomains</label>${sel('sub', hp.sub, '付ける', '付けない', dis)}
+      <span></span><div><button class="btn" ${dis}>保存</button></div></form>
+      <p class="hint-small">送られるヘッダ：<span class="mono">${hp.hsts ? `Strict-Transport-Security: max-age=${hp.maxAge}${hp.sub ? '; includeSubDomains' : ''}` : '（なし）'}</span></p>
+      <div class="note">HSTSのヘッダは、HTTPSの応答でだけ意味を持ちます（HTTPの応答に付けても、ブラウザは無視する：RFC 6797 8.1節）。max-age は「必ずHTTPSで開く」を覚えておく秒数です（1年＝31536000）。</div>`;
+  } else if (tab === 'issued') {
+    const list = Object.values(state.certs).filter(x => !x.isCA && x.issuer === CA_INT && x.id !== 'fake');
+    h += `<h3>発行した証明書</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>シリアル番号</th><th>SAN</th><th>有効期間</th><th>状態</th><th></th></tr></thead><tbody>${list.map(x => {
+      const rv = state.revoked.includes(x.id), ex = TODAY > x.notAfter;
+      const using = state.nodes.some(s => s.kind === 'server' && s.leaf === x.id);
+      return `<tr><td class="mono">${esc(x.serial)}</td><td class="mono">${esc(x.san.join(', '))}</td><td>${x.notBefore.slice(0, 10)}〜${x.notAfter.slice(0, 10)}</td><td>${rv ? '<strong style="color:#a61b1b">失効</strong>' : ex ? '期限切れ' : '有効'}${using ? '<br><small>サーバで使用中</small>' : ''}</td><td>${rv ? '' : `<button class="btn sub btn-small" data-revoke="${esc(x.id)}" ${bdis}>失効させる</button>`}</td></tr>`;
+    }).join('')}</tbody></table></div>
+      <div class="note">失効させると、ブラウザはその証明書を受け付けなくなります（この教材では、失効の情報がすぐに届くものとしています）。サーバで使っている証明書を失効させると、そのサーバにもつながらなくなります。</div>`;
+  } else if (tab === 'atk') {
+    h += `<h3>攻撃の種類</h3><div class="cfg-grid"><label for="f-mode">攻撃</label><select id="f-mode" name="mode" ${dis}>
+      <option value="none" ${n.mode === 'none' ? 'selected' : ''}>なし（通った通信を録るだけ）</option>
+      <option value="strip" ${n.mode === 'strip' ? 'selected' : ''}>SSLストリッピング</option>
+      <option value="impersonate" ${n.mode === 'impersonate' ? 'selected' : ''}>なりすまし（${n.fake.cert === 'fake' ? '自分で作った偽の証明書' : '盗んだ秘密鍵と本物の証明書'}）</option></select></div>
+      ${n.leaked ? `<p><strong>手に入れた秘密鍵：</strong><span class="mono">${esc(n.leaked)}</span></p>` : ''}
+      <h3>録った通信</h3>` + (n.captured.length
+      ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>日付</th><th>相手</th><th>中身</th><th>鍵交換</th><th>攻撃者は読めるか</th></tr></thead><tbody>${n.captured.map(r => { const [a, b] = canRead(r, n); return `<tr><td>${r.when}</td><td class="mono">${esc(r.host)}</td><td>${esc(r.what)}</td><td>${r.plain ? '―（平文）' : r.kx}</td><td><strong style="color:${a === '読める' ? '#a61b1b' : '#1d6b3a'}">${a}</strong><br><small>${b}</small></td></tr>`; }).join('')}</tbody></table></div>`
+      : '<p>（まだありません）</p>');
+  } else {
+    h += INFO[n.kind];
+  }
+  return h;
+}
+
+function renderWindow() {
+  const n = state.win && nodeById(state.win.id);
+  if (!n || paneShown()) { win.hidden = true; win.dataset.key = ''; return; }
+  const tabs = TABS[n.kind];
+  if (!tabs.some(([t]) => t === state.win.tab)) state.win.tab = tabs[0][0];
+  const key = `${n.id}|${state.win.tab}`;
+  const same = win.dataset.key === key;
+  const keep = {};
+  if (same) winBodyEl.querySelectorAll('[data-dirty]').forEach(el => { keep[el.name] = el.value; });
+  const scroll = same ? winBodyEl.scrollTop : 0;
+  win.hidden = false; win.dataset.key = key;
+  $('win-title').textContent = `${n.name}（${KINDS[n.kind].label}）`;
+  $('win-tabs').innerHTML = tabs.map(([t, l]) => `<button role="tab" id="tab-${t}" aria-selected="${t === state.win.tab}" data-tab="${t}">${l}</button>`).join('');
+  winBodyEl.innerHTML = winBody(n, state.win.tab);
+  for (const [k, v] of Object.entries(keep)) { const el = winBodyEl.querySelector(`[name="${k}"]`); if (el && !el.disabled) { el.value = v; el.dataset.dirty = '1'; } }
+  winBodyEl.scrollTop = scroll;
+  $('win-tabs').querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { state.win.tab = b.dataset.tab; state.msg = null; renderWindow(); updateTutorial(); }; });
+  bindWindow(n);
+}
+winBodyEl.addEventListener('input', (e) => { if (e.target.name) e.target.dataset.dirty = '1'; });
+winBodyEl.addEventListener('change', (e) => { if (e.target.name) e.target.dataset.dirty = '1'; });
+const clearDirty = () => winBodyEl.querySelectorAll('[data-dirty]').forEach(el => delete el.dataset.dirty);
+$('win-close').onclick = () => closeWindow();
+$('win-min').onclick = () => { const m = !win.classList.contains('min'); win.classList.toggle('min', m); $('win-min').textContent = m ? '広げる' : 'たたむ'; };
+$('win-head').addEventListener('pointerdown', (e) => {
+  if (e.target.closest('button')) return;
+  const head = $('win-head'), r = win.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top;
+  head.setPointerCapture(e.pointerId);
+  const mv = (ev) => { const x = Math.min(Math.max(0, ev.clientX - ox), window.innerWidth - 120), y = Math.min(Math.max(0, ev.clientY - oy), window.innerHeight - 48); win.style.left = x + 'px'; win.style.top = y + 'px'; state.winPos = { x, y }; };
+  const up = () => { head.removeEventListener('pointermove', mv); head.removeEventListener('pointerup', up); };
+  head.addEventListener('pointermove', mv); head.addEventListener('pointerup', up);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.win) closeWindow(); });
+
+// 証明書を発行してサーバに入れる。問題があれば理由を返す
+function issueCert(W, srv, namesText) {
+  const names = [...new Set(String(namesText).split(/[,\s、]+/).map(norm).filter(Boolean))];
+  if (!names.length) return '名前を1つ以上入れてください。';
+  for (const nm of names) {
+    if (!HOST_RE.test(nm)) return `名前「${esc(nm)}」の形が正しくありません。`;
+    const base = nm.startsWith('*.') ? nm.slice(2) : nm;
+    if (!srv.domains.some(d => isSub(base, d))) return `「${esc(nm)}」は、このサーバのドメイン（${esc(srv.domains.join('、'))}）ではないので、ドメインの管理を確かめられず、発行できません。`;
+  }
+  W.certSeq = (W.certSeq || 0) + 1;
+  const id = `leaf-${srv.id}-${W.certSeq}`;
+  W.certs[id] = LEAF(id, names, TODAY, NEW_NOT_AFTER, srv.key, { serial: fp(id + srv.key).toUpperCase() });
+  srv.leaf = id;
+  return null;
+}
+function bindWindow(n) {
+  const vf = $('visit-form');
+  if (vf) vf.onsubmit = (e) => {
+    e.preventDefault(); if (locked()) return;
+    const url = $('f-url').value.trim(); state.form.url = url;
+    if (!parseUrl(url)) { setMsg(n, 'err', 'アドレスの形が正しくありません（例：https://www.sample.example）。'); renderWindow(); return; }
+    state.msg = null; clearDirty();
+    startSim(n.id, url);
+  };
+  const fn = $('f-net');
+  if (fn) fn.onchange = () => { if (locked() || n.fixedNet) return; n.net = fn.value; log(`${n.name} の場所を「${n.net === 'cafe' ? 'カフェの無料Wi-Fi' : '自宅'}」にしました。`); render(); };
+  winBodyEl.querySelectorAll('[data-del-hsts]').forEach(b => { b.onclick = () => { if (locked()) return; delete n.hsts[b.dataset.delHsts]; log(`${n.name}：HSTSの記録（${b.dataset.delHsts}）を消しました。`); render(); }; });
+  const cf = $('chain-form');
+  if (cf) cf.onsubmit = (e) => { e.preventDefault(); if (locked() || n.locked) return; n.sendInt = $('f-sendint').value === '1'; log(`${n.name}：中間証明書を一緒に${n.sendInt ? '送る' : '送らない'}設定にしました。`); setMsg(n, 'ok', '保存しました。'); clearDirty(); render(); };
+  const nk = $('newkey-btn');
+  if (nk) nk.onclick = () => { if (locked() || n.locked) return; state.keySeq++; n.key = `k-${n.id}-new${state.keySeq}`; log(`${n.name}：新しい秘密鍵（${n.key}）を作りました。今の証明書とは組にならないので、証明書を申請し直してください。`); setMsg(n, 'warn', '新しい秘密鍵を作りました。この鍵で証明書を申請し直してください。'); render(); };
+  const isf = $('issue-form');
+  if (isf) isf.onsubmit = (e) => {
+    e.preventDefault(); if (locked() || n.locked) return;
+    const err = issueCert(state, n, $('f-names').value);
+    if (err) { setMsg(n, 'err', err); renderWindow(); return; }
+    const x = state.certs[n.leaf];
+    log(`認証局（CA）：${x.san.join('、')} の証明書（シリアル番号 ${x.serial}、${x.notAfter}まで）を発行し、${n.name} に入れました。`, 'good');
+    setMsg(n, 'ok', '新しい証明書を入れました。'); clearDirty(); render();
+  };
+  const tf = $('tls-form');
+  if (tf) tf.onsubmit = (e) => {
+    e.preventDefault(); if (locked() || n.locked) return;
+    for (const v of VERSIONS) n.versions[v] = $(`f-v${v.replace('.', '')}`).value === '1';
+    SUITE12.forEach((s, i) => { n.suites[s] = $(`f-s${i}`).value === '1'; });
+    log(`${n.name}：TLSの設定を変えました（バージョン：${VERSIONS.filter(v => n.versions[v]).join('、') || 'なし'}／暗号スイート：${SUITE12.filter(s => n.suites[s]).join('、') || 'なし'}）。`);
+    setMsg(n, 'ok', '保存しました。'); clearDirty(); render();
+  };
+  const hf = $('http-form');
+  if (hf) hf.onsubmit = (e) => {
+    e.preventDefault(); if (locked() || n.locked) return;
+    const ma = Number($('f-maxage').value);
+    if (!Number.isInteger(ma) || ma < 0) { setMsg(n, 'err', 'max-age は0以上の整数（秒）で入れてください。'); renderWindow(); return; }
+    Object.assign(n.http, { redirect: $('f-redirect').value === '1', hsts: $('f-hsts').value === '1', maxAge: ma, sub: $('f-sub').value === '1' });
+    log(`${n.name}：HTTPの設定を変えました（転送 ${n.http.redirect ? 'する' : 'しない'}、HSTS ${n.http.hsts ? `max-age=${ma}${n.http.sub ? '; includeSubDomains' : ''}` : 'なし'}）。`);
+    setMsg(n, 'ok', '保存しました。'); clearDirty(); render();
+  };
+  winBodyEl.querySelectorAll('[data-revoke]').forEach(b => { b.onclick = () => {
+    if (locked()) return;
+    const x = state.certs[b.dataset.revoke];
+    state.revoked.push(x.id);
+    log(`認証局（CA）：証明書（シリアル番号 ${x.serial}、${x.san.join('、')}）を失効させ、失効の一覧に載せました。`, 'good');
+    setMsg(n, 'ok', '失効させました。'); render();
+  }; });
+  const fm = $('f-mode');
+  if (fm) fm.onchange = () => { if (locked() || n.locked) return; n.mode = fm.value; log(`${n.name} の攻撃を「${{ none: 'なし', strip: 'SSLストリッピング', impersonate: 'なりすまし' }[n.mode]}」にしました。`); render(); };
+}
+
+/* =====================================================================
+   はじめに・ケース
+   ===================================================================== */
+function renderPane() {
+  const pane = $('pane');
+  if (state.view === 'home') {
+    pane.innerHTML = `
+      <p>HTTPSのしくみ（TLS）を、目で見て確かめる教材です。次の順に進めるのがおすすめです。</p>
+      <div class="cards">
+        <div class="card"><h3>① チュートリアル</h3><p>HTTPSでサイトを開き、ハンドシェイクと証明書の確認を見ます。カフェの攻撃者も試します（約5分）。</p><button class="btn" data-go="tut">チュートリアルを始める</button></div>
+        <div class="card"><h3>② ケースに挑戦</h3><p>架空の会社で起きた証明書やTLSのトラブル、攻撃への対応を行います。全${CASES.length}件。</p><button class="btn" data-go="case">ケース一覧へ</button></div>
+        <div class="card"><h3>③ 自由に試す</h3><p>サーバの設定や攻撃の種類を変えて、結果がどう変わるかを試します。</p><button class="btn sub" data-go="free">作業エリアへ</button></div>
+      </div>
+      ${INFO.home}`;
+    pane.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => (b.dataset.go === 'tut' ? startTutorial() : setView(b.dataset.go)); });
+  } else if (state.view === 'case' && !state.caseId) {
+    pane.innerHTML = `<p>架空の会社から届いた問い合わせをもとに、TLSや証明書の設定を調べて直します。直したら「対応完了を報告」を押すと、自動で判定します。</p>
+      <div class="cards">${CASES.map((c, i) => { const pr = state.progress[c.id]; return `<div class="card ${pr ? 'solved' : ''}">
+        <h3>ケース${i + 1}：${c.company}</h3><p>難しさ <span class="stars">${'★'.repeat(c.level)}${'☆'.repeat(3 - c.level)}</span></p><p>${c.title}</p>
+        ${pr ? `<p class="badge">解決済み（評価 ${'★'.repeat(pr.stars)}）</p>` : ''}<button class="btn" data-case="${c.id}">${pr ? 'もう一度挑戦する' : '挑戦する'}</button></div>`; }).join('')}</div>
+      <p class="fiction">※ケースに出てくる会社・人物・出来事・ドメイン名はすべて架空です。実在の企業・団体とは関係ありません。</p>`;
+    pane.querySelectorAll('[data-case]').forEach(b => { b.onclick = () => startCase(b.dataset.case); });
+  } else pane.innerHTML = '';
+}
+function startCase(id) {
+  if (state.busy) finish();
+  const cs = CASES.find(c => c.id === id);
+  state.tut = null; state.view = 'case'; state.caseId = id;
+  state.caseRun = { hints: 0, reports: 0, solved: false, stars: 0, items: null };
+  loadScenario(cs.scenario());
+  log(`―― ケース${CASES.indexOf(cs) + 1}：${cs.company}「${cs.title}」 ――`, 'head');
+}
+function caseTools() {
+  const visitIn = (W, from, url) => { const s = simulate(W, { from, url }); for (const e of s.effects) applyEffect(W, e); return s.result; };
+  return {
+    world: () => cloneWorld(),
+    visitIn,
+    visit: (from, url) => simulate(cloneWorld(), { from, url }).result,
+    ok: (from, url) => simulate(cloneWorld(), { from, url }).result.ok,
+    node: (id) => nodeById(id),
+  };
+}
+function reportCase() {
+  if (locked()) return;
+  const cs = currentCase(), r = state.caseRun;
+  const items = cs.checks(caseTools());
+  r.reports++; r.items = items;
+  if (items.every(([, v]) => v)) {
+    r.solved = true;
+    r.stars = (r.hints === 0 && r.reports <= 1) ? 3 : (r.hints <= 1 && r.reports <= 3) ? 2 : 1;
+    const prev = state.progress[cs.id];
+    if (!prev || prev.stars < r.stars) { state.progress[cs.id] = { stars: r.stars }; saveProgress(); }
+    log(`ケース解決！ 評価 ${'★'.repeat(r.stars)}（判定 ${r.reports} 回、ヒント ${r.hints} 個）`, 'good');
+    state.selected = { kind: 'debrief' };
+  } else {
+    log(`対応完了を報告しましたが、まだ解決していない点があります（${items.filter(([, v]) => !v).length} 件）。`, 'bad');
+  }
+  render();
+}
+
+/* ===== チュートリアル ===== */
+const TUT = [
+  { text: '作業エリアの <strong>ノートPC</strong> をダブルクリックして、ウィンドウを開きましょう。', target: () => canvas.querySelector('.node[data-id="pc"]'), done: () => state.win?.id === 'pc' },
+  { text: 'アドレスが https://www.sample.example になっていることを確かめて、<strong>「開く」</strong> を押しましょう。', target: () => $('visit-btn'), done: () => state.simCount >= 1 },
+  { text: 'ClientHello → ServerHello＋証明書 → Finished の順に、暗号化の約束をしている様子を見ましょう。その後のデータは緑色（暗号化）です。最後まで再生されると次へ進みます（「最後まで」でも可）。', target: () => $('step-btn'), done: () => state.simCount >= 1 && !state.busy },
+  { text: '<strong>Webサーバ</strong> をダブルクリックして、「証明書」タブを見ましょう。サーバの証明書と中間CAの証明書の2枚を送っています。', target: () => canvas.querySelector('.node[data-id="srv"]'), done: () => state.win?.id === 'srv' && state.win.tab === 'cert' },
+  { text: '<strong>カフェのWi-Fi（攻撃者）</strong> を開いて攻撃を「SSLストリッピング」にし、<strong>ノートPC</strong> の場所を「カフェ」にして、<strong>http://www.sample.example</strong> を開いてみましょう。', target: () => canvas.querySelector('.node[data-id="atk"]'), done: () => state.simCount >= 2 && !state.busy },
+  { text: 'さっきHTTPSで開いたときにHSTSを覚えたので、http:// と入力してもブラウザがHTTPSに切り替え、攻撃は失敗しました。ノートPCの「HSTS・信頼するCA」タブで記録を消して、もう一度試すとどうなるでしょうか。次は <strong>ケース</strong> に挑戦してみましょう。', target: () => null, done: () => false, last: true },
+];
+function startTutorial() {
+  if (state.busy) finish();
+  state.view = 'free'; state.caseId = null;
+  loadScenario(SAMPLE());
+  state.tut = { i: 0 }; state.simCount = 0;
+  log('―― チュートリアル ――', 'head');
+  render();
+}
+function updateTutorial() {
+  const g = $('guide');
+  document.querySelectorAll('.tut-target').forEach(el => el.classList.remove('tut-target'));
+  if (!state.tut || state.view !== 'free') { g.hidden = true; return; }
+  while (!TUT[state.tut.i].last && TUT[state.tut.i].done()) state.tut.i++;
+  const s = TUT[state.tut.i];
+  g.hidden = false;
+  g.innerHTML = `<h3>チュートリアル（${state.tut.i + 1} / ${TUT.length}）</h3><p>${s.text}</p><div class="btn-row">${s.last ? '<button class="btn" id="tut-case">ケースへ進む</button>' : ''}<button class="btn sub btn-small" id="tut-close">チュートリアルを閉じる</button></div>`;
+  $('tut-close').onclick = () => { state.tut = null; updateTutorial(); };
+  const tc = $('tut-case'); if (tc) tc.onclick = () => { state.tut = null; setView('case'); };
+  s.target()?.classList.add('tut-target');
+}
+function setView(v) {
+  if (state.busy) finish();
+  if (v !== 'free') state.tut = null;
+  if (v === 'free' && state.view !== 'free') { state.caseId = null; state.caseRun = null; loadScenario(SAMPLE()); }
+  state.view = v;
+  if (state.selected?.kind === 'debrief') state.selected = null;
+  render();
+}
+document.querySelectorAll('.views button').forEach(b => { b.onclick = () => setView(b.dataset.view); });
+setLogMode('simple');
+loadScenario(SAMPLE());
+
+/* =====================================================================
+   自動テスト（ファイル名の後ろに #selftest を付けて開くと実行される）
+   ===================================================================== */
+function runSelfTest() {
+  const lines = [];
+  const check = (name, cond, extra = '') => lines.push(`${cond ? 'PASS' : 'FAIL'} ${name}${extra ? ' :: ' + extra : ''}`);
+  const sim = (from, url) => simulate(cloneWorld(), { from, url });
+  const go = (from, url) => { const s = sim(from, url); for (const e of s.effects) applyEffect(state, e); return s.result; };
+  const loadCase = (id) => { state.view = 'case'; state.caseId = id; state.caseRun = { hints: 0, reports: 0, solved: false, stars: 0, items: null }; loadScenario(CASES.find(c => c.id === id).scenario()); };
+  const ok = (id) => CASES.find(c => c.id === id).checks(caseTools()).every(([, v]) => v);
+  const N = nodeById;
+  try {
+    state.view = 'free'; loadScenario(SAMPLE());
+    let s = sim('pc', 'https://www.sample.example');
+    check('HTTPSで接続できる（TLS 1.3、前方秘匿性あり）', s.result.ok && s.result.ver === '1.3' && s.result.fs, s.result.text);
+    check('TLS 1.3 のやり取りは6回', s.hops.length === 6, String(s.hops.length));
+    check('最初は ClientHello、次に証明書', s.hops[0].msg.tls === 'ClientHello' && s.hops[1].msg.tls === 'ServerHello' && s.hops[1].msg.chain.length === 2);
+    check('吹き出しの言葉が付く', s.logs.some(l => l.tag === '証明書OK'));
+    let r = go('pc', 'https://www.sample.example');
+    check('HSTSを覚える', !!N('pc').hsts['www.sample.example']);
+    s = sim('pc', 'http://www.sample.example');
+    check('HSTSがあれば http:// でもHTTPを送らない', s.result.ok && s.hops[0].msg.tls === 'ClientHello');
+    N('pc').hsts = {};
+    s = sim('pc', 'www.sample.example');
+    check('https:// なしの入力 → HTTP → 301 → HTTPS', s.result.ok && s.hops[0].msg.http === 'GET' && s.hops[1].msg.http === '301');
+    check('ほかの名前（SANにある）も接続できる', sim('pc', 'https://sample.example').result.ok);
+    check('名前の照合：ワイルドカードは1ラベルだけ', nameMatch('*.a.example', 'www.a.example') && !nameMatch('*.a.example', 'a.example') && !nameMatch('*.a.example', 'x.www.a.example'));
+    check('アドレスの読み取り', parseUrl('https://WWW.Sample.Example/').host === 'www.sample.example' && parseUrl('a.example').scheme === 'http' && !parseUrl('http://'));
+    N('pc').net = 'cafe'; N('atk').mode = 'strip';
+    s = sim('pc', 'http://www.sample.example');
+    check('カフェ＋SSLストリッピング＋HSTSなし → パスワードを盗まれる', s.result.stripped && s.effects.some(e => e.type === 'capture' && e.rec.plain));
+    go('pc', 'https://www.sample.example');
+    check('HSTSを覚えていればストリッピングは失敗', sim('pc', 'http://www.sample.example').result.ok);
+    N('atk').mode = 'impersonate';
+    r = sim('pc', 'https://www.sample.example').result;
+    check('偽の証明書（自己署名）でのなりすまし → unknown_ca', !r.ok && r.alert === 48 && !r.impersonated);
+    N('atk').mode = 'none';
+    s = sim('pc', 'https://www.sample.example');
+    check('盗聴：暗号化された通信を録る（ECDHEなので読めない）', s.result.ok && s.effects.some(e => e.type === 'capture' && e.rec.fs));
+    check('通信は攻撃者を通る', s.hops.some(h => h.to === 'atk'));
+    N('pc').net = 'home';
+    const srv = N('srv');
+    srv.versions['1.3'] = false;
+    r = sim('pc', 'https://www.sample.example').result;
+    check('TLS 1.3 を無効 → TLS 1.2 + ECDHE', r.ok && r.ver === '1.2' && r.suite === 'TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256');
+    check('TLS 1.2 のやり取りは7回', sim('pc', 'https://www.sample.example').hops.length === 7);
+    srv.suites['TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256'] = false; srv.suites['TLS_RSA_WITH_AES_128_GCM_SHA256'] = true;
+    r = sim('pc', 'https://www.sample.example').result;
+    check('RSA鍵交換 → 前方秘匿性なし', r.ok && !r.fs);
+    srv.suites['TLS_RSA_WITH_AES_128_GCM_SHA256'] = false; srv.suites['TLS_RSA_WITH_RC4_128_SHA'] = true;
+    check('RC4だけ → handshake_failure', sim('pc', 'https://www.sample.example').result.alert === 40);
+    srv.versions['1.2'] = false;
+    check('共通のバージョンなし → protocol_version', sim('pc', 'https://www.sample.example').result.alert === 70);
+    loadScenario(SAMPLE());
+    N('srv').sendInt = false;
+    check('中間証明書なし → unknown_ca', sim('pc', 'https://www.sample.example').result.alert === 48);
+    N('srv').sendInt = true;
+    state.certs['leaf-sample'].notAfter = '2026-11-30';
+    check('期限切れ → certificate_expired', sim('pc', 'https://www.sample.example').result.alert === 45);
+    state.certs['leaf-sample'].notAfter = '2027-02-16';
+    state.revoked.push('leaf-sample');
+    check('失効 → certificate_revoked', sim('pc', 'https://www.sample.example').result.alert === 44);
+    state.revoked = [];
+    N('srv').key = 'k-other';
+    check('秘密鍵と証明書が組でない → decrypt_error', sim('pc', 'https://www.sample.example').result.alert === 51);
+    check('別のドメインの証明書は申請できない', !!issueCert(state, N('srv'), 'www.other.example'));
+    check('新しい鍵で申請し直すと接続できる', !issueCert(state, N('srv'), 'www.sample.example') && sim('pc', 'https://www.sample.example').result.ok);
+    check('SANにない名前 → bad_certificate', sim('pc', 'https://sample.example').result.alert === 42);
+    N('srv').http.redirect = false;
+    r = sim('pc', 'http://www.sample.example').result;
+    check('転送しない → 平文でパスワードを送る', !r.ok && r.secure === false);
+
+    // ---- ケース ----
+    loadCase('sazanami');
+    check('ケース1 期限切れで中止', caseTools().visit('guest', 'https://www.sazanami-ryokan.example').alert === 45 && !ok('sazanami'));
+    issueCert(state, N('srv'), 'www.sazanami-ryokan.example');
+    check('ケース1 証明書を取り直すと合格', ok('sazanami'));
+
+    loadCase('ichou');
+    check('ケース2 wwwなしは名前が合わない（CNは使わない）', caseTools().visit('phone', 'https://ichou-eye.example').alert === 42 && caseTools().visit('phone', 'https://www.ichou-eye.example').ok);
+    check('ケース2 直す前は不合格', !ok('ichou'));
+    issueCert(state, N('srv'), 'ichou-eye.example');
+    check('ケース2 wwwなしだけの証明書だと www が壊れて不合格', !ok('ichou'));
+    issueCert(state, N('srv'), '*.ichou-eye.example');
+    check('ケース2 ワイルドカードだけでも不合格', !ok('ichou'));
+    issueCert(state, N('srv'), 'ichou-eye.example, www.ichou-eye.example');
+    check('ケース2 両方の名前を入れると合格', ok('ichou'));
+
+    loadCase('kurumi');
+    check('ケース3 社内ブラウザはOK、取引先は unknown_ca', caseTools().visit('staff', 'https://order.kurumi-seika.example').ok && caseTools().visit('partner', 'https://order.kurumi-seika.example').alert === 48);
+    check('ケース3 直す前は不合格', !ok('kurumi'));
+    N('srv').sendInt = true;
+    check('ケース3 中間証明書を送ると合格', ok('kurumi'));
+
+    loadCase('nanohana');
+    check('ケース4 protocol_version で中止', caseTools().visit('pc', 'https://portal.nanohana-denki.example').alert === 70 && !ok('nanohana'));
+    N('srv').versions['1.2'] = true;
+    check('ケース4 1.2を足すだけでは不合格（RSA鍵交換・古い設定のまま）', caseTools().visit('pc', 'https://portal.nanohana-denki.example').ok && !ok('nanohana'));
+    Object.assign(N('srv').versions, { '1.0': false, '1.1': false, '1.3': true });
+    check('ケース4 RC4が残ると不合格', !ok('nanohana'));
+    N('srv').suites['TLS_RSA_WITH_RC4_128_SHA'] = false;
+    check('ケース4 古いものを無効にし1.3を有効にすると合格', ok('nanohana'));
+    loadCase('nanohana');
+    Object.assign(N('srv').versions, { '1.0': false, '1.1': false, '1.2': true });
+    Object.assign(N('srv').suites, { 'TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256': true, 'TLS_RSA_WITH_AES_128_GCM_SHA256': false, 'TLS_RSA_WITH_RC4_128_SHA': false });
+    check('ケース4 1.2＋ECDHEだけでも合格', ok('nanohana'));
+
+    loadCase('kohaku');
+    r = caseTools().visit('owner', 'admin.kohaku-shop.example');
+    check('ケース5 カフェでストリッピングされる', r.stripped);
+    check('ケース5 直す前は不合格', !ok('kohaku'));
+    N('srv').http.hsts = true;
+    check('ケース5 HSTSを有効にすると合格', ok('kohaku'));
+    N('srv').http.redirect = false;
+    check('ケース5 転送をやめると不合格（HSTSを受け取れない）', !ok('kohaku'));
+    N('srv').http.redirect = true; N('srv').http.maxAge = 0;
+    check('ケース5 max-age=0 では不合格', !ok('kohaku'));
+
+    loadCase('mizunara');
+    r = caseTools().visit('cafe', 'https://www.mizunara-hoken.example');
+    check('ケース6 漏れた鍵でなりすましが成功してしまう', r.impersonated);
+    check('ケース6 録られた過去の通信は漏れた鍵で読める', canRead(N('atk').captured[0], N('atk'))[0] === '読める');
+    check('ケース6 直す前は不合格', !ok('mizunara'));
+    N('srv').key = 'k-mzn-new';
+    check('ケース6 鍵だけ変えて証明書がそのままだと接続できない', caseTools().visit('cust', 'https://www.mizunara-hoken.example').alert === 51);
+    issueCert(state, N('srv'), 'www.mizunara-hoken.example');
+    Object.assign(N('srv').versions, { '1.3': true });
+    Object.assign(N('srv').suites, { 'TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256': true, 'TLS_RSA_WITH_AES_128_GCM_SHA256': false });
+    check('ケース6 失効させないと、古い証明書でなりすませて不合格', caseTools().visit('cafe', 'https://www.mizunara-hoken.example').impersonated && !ok('mizunara'));
+    state.revoked.push('leaf-mzn');
+    check('ケース6 失効させると、なりすましが certificate_revoked で失敗', caseTools().visit('cafe', 'https://www.mizunara-hoken.example').alert === 44);
+    check('ケース6 すべて直すと合格', ok('mizunara'));
+    N('srv').suites['TLS_RSA_WITH_AES_128_GCM_SHA256'] = true;
+    check('ケース6 RSA鍵交換を残すと不合格', !ok('mizunara'));
+
+    // ---- 画面の操作 ----
+    setView('home');
+    check('はじめに画面が出る', !$('pane').hidden && $('pane').textContent.includes('チュートリアル'));
+    startTutorial();
+    check('チュートリアル1', $('guide').textContent.includes('1 / 6') && !!document.querySelector('.tut-target'));
+    openWindow('pc');
+    check('チュートリアル2', $('guide').textContent.includes('2 / 6') && $('f-url').value === 'https://www.sample.example');
+    $('visit-btn').click();
+    check('再生が始まりチュートリアル3', state.busy && $('guide').textContent.includes('3 / 6'));
+    check('吹き出しが出る', bubbles.children.length > 0);
+    $('end-btn').click();
+    check('最後まで → 結果が出てチュートリアル4', !state.busy && infoBody.textContent.includes('成功') && $('guide').textContent.includes('4 / 6'));
+    check('かんたん表示の記録', logList.querySelectorAll('.simple-only').length === 6);
+    openWindow('srv', 'cert');
+    check('証明書の表が出てチュートリアル5', winBodyEl.textContent.includes(CA_INT) && $('guide').textContent.includes('5 / 6'));
+    openWindow('atk'); $('f-mode').value = 'strip'; $('f-mode').dispatchEvent(new Event('change'));
+    openWindow('pc'); $('f-net').value = 'cafe'; $('f-net').dispatchEvent(new Event('change'));
+    check('攻撃と場所を変えられる', N('atk').mode === 'strip' && N('pc').net === 'cafe');
+    $('f-url').value = 'http://www.sample.example'; $('visit-btn').click(); $('end-btn').click();
+    check('HSTSで攻撃が失敗しチュートリアル6', state.lastResult.ok && $('guide').textContent.includes('6 / 6'));
+    logList.querySelector('.simple-only .see').click();
+    check('「中身」でClientHelloが見える', infoBody.textContent.includes('supported_versions'));
+    openWindow('pc', 'store');
+    winBodyEl.querySelector('[data-del-hsts]').click();
+    check('HSTSの記録を消せる', !Object.keys(N('pc').hsts).length);
+    openWindow('srv', 'http');
+    $('f-hsts').value = '0'; $('http-form').requestSubmit();
+    check('HTTPの設定を保存できる', N('srv').http.hsts === false);
+    closeWindow();
+    setView('case');
+    check('ケース一覧が出る', $('pane').querySelectorAll('[data-case]').length === CASES.length);
+    $('pane').querySelector('[data-case="mizunara"]').click();
+    check('問い合わせが出る', $('tools').textContent.includes('前田さん'));
+    $('report-btn').click();
+    check('直す前の報告は不合格', !state.caseRun.solved);
+    openWindow('srv', 'cert');
+    $('newkey-btn').click();
+    $('issue-form').requestSubmit();
+    openWindow('srv', 'tls');
+    $('f-v13').value = '1'; $('f-s0').value = '1'; $('f-s1').value = '0'; $('tls-form').requestSubmit();
+    openWindow('ca');
+    winBodyEl.querySelector('[data-revoke="leaf-mzn"]').click();
+    $('report-btn').click();
+    check('画面の操作で直して報告すると解決', state.caseRun.solved && infoBody.textContent.includes('原因'), JSON.stringify(state.caseRun.items));
+    setView('free');
+  } catch (err) {
+    check('自動テストの途中でエラー', false, String(err && err.stack || err));
+  }
+  state.progress = loadProgress();
+  setView('home');
+  const fail = lines.filter(l => l.startsWith('FAIL')).length;
+  document.title = fail ? `SELFTEST FAIL ${fail}` : 'SELFTEST PASS';
+  const pre = document.createElement('pre'); pre.id = 'selftest-out'; pre.textContent = lines.join('\n'); document.body.appendChild(pre);
+}
+if (location.hash === '#selftest') runSelfTest();
+</script>
+</body>
+</html>

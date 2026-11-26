@@ -1,0 +1,1652 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>メール認証 シミュレーター</title>
+<style>
+  /* 文字と背景のコントラストは WCAG AA（4.5:1）以上になる組み合わせだけを使う */
+  :root {
+    --bg: #f4f6f8; --surface: #ffffff; --text: #111111; --muted: #3d4650; --line: #5b6670;
+    --accent: #0a4a8a; --accent-bg: #e3eefa; --grid: #d5dbe1;
+    --note-bg: #fff6d6; --note-line: #8a6d00;
+    --select: #d35400; --good: #1d6b3a; --danger: #a61b1b;
+    --radius: 8px;
+    font-size: 18px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: "Yu Gothic UI", "Hiragino Sans", "Meiryo", system-ui, sans-serif; line-height: 1.7; }
+  code, .mono { font-family: "Consolas", "Menlo", "BIZ UDGothic", monospace; }
+
+  header { background: var(--accent); color: #fff; padding: 0.8rem 1.25rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1.5rem; }
+  header h1 { margin: 0; font-size: 1.6rem; line-height: 1.3; }
+  header p { margin: 0.2rem 0 0; }
+  .views { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .views button { font: inherit; font-weight: bold; padding: 0.4rem 1rem; border: 2px solid #fff; border-radius: 999px; background: transparent; color: #fff; cursor: pointer; }
+  .views button[aria-pressed="true"] { background: #fff; color: var(--accent); }
+
+  .layout { display: grid; grid-template-columns: 20rem 1fr 24rem; grid-template-areas: "tools work info" "log log log"; gap: 1rem; padding: 1rem 1.25rem; }
+  .layout.no-tools { grid-template-columns: 1fr 24rem; grid-template-areas: "work info" "log log"; }
+  @media (max-width: 1600px) {
+    .layout:not(.no-tools) { grid-template-columns: 20rem 1fr; grid-template-areas: "tools work" "tools info" "log log"; }
+    .layout:not(.no-tools) .info { max-height: 40rem; }
+  }
+  @media (max-width: 1100px) {
+    .layout, .layout.no-tools, .layout:not(.no-tools) { grid-template-columns: 1fr; grid-template-areas: "tools" "work" "info" "log"; }
+  }
+  .panel { background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius); padding: 1rem; min-width: 0; }
+  .panel h2 { margin: 0 0 0.6rem; font-size: 1.25rem; color: var(--accent); border-bottom: 2px solid var(--accent-bg); padding-bottom: 0.3rem; }
+  .tools { grid-area: tools; overflow-y: auto; }
+  .tools h3 { font-size: 1.05rem; margin: 1.1rem 0 0.4rem; }
+  .info { grid-area: info; overflow-y: auto; }
+  .info h3 { font-size: 1.1rem; margin: 1.1rem 0 0.3rem; }
+  .info p, .info ul { margin: 0.3rem 0; }
+  .info ul { padding-left: 1.2rem; }
+
+  .btn { font: inherit; padding: 0.4rem 0.9rem; border: 2px solid var(--accent); border-radius: var(--radius); background: var(--accent); color: #fff; font-weight: bold; cursor: pointer; }
+  .btn.sub { background: var(--surface); color: var(--accent); }
+  .btn:disabled { background: #eceff2; border-color: var(--line); color: var(--muted); cursor: not-allowed; }
+  .btn-small { font-size: 0.9rem; padding: 0.15rem 0.6rem; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.6rem 0; align-items: center; }
+
+  .ticket { border: 2px solid var(--line); border-radius: var(--radius); padding: 0.6rem 0.8rem; background: #fbfcfd; }
+  .ticket .from { font-size: 0.9rem; color: var(--muted); margin: 0 0 0.3rem; }
+  .ticket p { margin: 0.3rem 0; }
+  .ticket ul { margin: 0.2rem 0; padding-left: 1.2rem; }
+  .stars { color: #8a4b00; font-weight: bold; letter-spacing: 0.1em; }
+  .fiction { font-size: 0.85rem; color: var(--muted); }
+  .checklist { list-style: none; padding: 0; margin: 0.4rem 0; }
+  .checklist .ok { color: var(--good); font-weight: bold; }
+  .checklist .ng { color: var(--danger); font-weight: bold; }
+  .hint-box { background: var(--note-bg); border-left: 6px solid var(--note-line); padding: 0.4rem 0.7rem; margin: 0.4rem 0; border-radius: 4px; }
+  .hint-small { font-size: 0.9rem; color: var(--muted); margin: 0.3rem 0 0.6rem; }
+  .clock { background: var(--accent-bg); border-radius: var(--radius); padding: 0.4rem 0.6rem; }
+
+  .work { grid-area: work; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+  .work-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 1rem 1rem 0; }
+  .work-head h2 { margin: 0; border: none; padding: 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 0.4rem; font-size: 0.85rem; margin: 0.4rem 1rem 0; align-items: center; }
+  .legend .chip { color: #fff; border-radius: 6px; padding: 0 0.5rem; font-weight: bold; }
+  .player { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; background: var(--accent-bg); border-radius: var(--radius); padding: 0.3rem 0.6rem; }
+  .player select { font: inherit; padding: 0.2rem; }
+  .guide { margin: 0.6rem 1rem 0; border: 3px solid var(--select); border-radius: var(--radius); padding: 0.6rem 0.9rem; background: #fff4ec; }
+  .guide h3 { margin: 0 0 0.2rem; font-size: 1.05rem; }
+  .guide p { margin: 0.2rem 0; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(211, 84, 0, 0.7); } 50% { box-shadow: 0 0 0 10px rgba(211, 84, 0, 0); } }
+  .tut-target { outline: 5px solid var(--select) !important; outline-offset: 3px; animation: pulse 1.4s infinite; }
+
+  .canvas-wrap { position: relative; flex: 1; min-height: 34rem; margin: 0.6rem 1rem 1rem; border: 2px dashed var(--line); border-radius: var(--radius); overflow: auto; background: #fbfcfd; }
+  .canvas { position: relative; width: 1120px; height: 660px; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 40px 40px; }
+  .links, .packets { position: absolute; left: 0; top: 0; width: 1120px; height: 660px; pointer-events: none; }
+  .links line { stroke: #8a8f95; stroke-width: 3; stroke-dasharray: 6 6; }
+  .packets { z-index: 5; }
+  .packets text { fill: #fff; font-size: 15px; font-weight: bold; }
+  .bubbles { position: absolute; left: 0; top: 0; width: 1120px; height: 660px; pointer-events: none; z-index: 7; }
+  .bubble { position: absolute; transform: translate(-50%, -100%); background: #fff; border: 2px solid var(--accent); color: var(--accent); border-radius: 8px; padding: 0.05rem 0.5rem; font-size: 0.85rem; font-weight: bold; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
+  .bubble.bad { border-color: var(--danger); color: var(--danger); }
+  .bubble.good { border-color: var(--good); color: var(--good); }
+
+  .node { position: absolute; z-index: 1; width: 170px; height: 104px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--surface); border: 3px solid var(--line); border-radius: var(--radius); cursor: pointer; font-weight: bold; font-size: 0.95rem; line-height: 1.25; text-align: center; padding: 0 0.3rem; user-select: none; }
+  .node .sub { font-size: 0.78rem; font-weight: normal; color: var(--muted); }
+  .node.selected { outline: 5px solid var(--select); outline-offset: 2px; }
+  .node.active { box-shadow: 0 0 0 7px rgba(211, 84, 0, 0.35); }
+
+  .pane { margin: 0.6rem 1rem 1rem; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+  .card { border: 2px solid var(--line); border-radius: var(--radius); padding: 0.9rem 1rem; display: flex; flex-direction: column; gap: 0.4rem; }
+  .card h3 { margin: 0; font-size: 1.15rem; color: var(--accent); }
+  .card p { margin: 0; }
+  .card .btn { align-self: flex-start; margin-top: auto; }
+  .card.solved { border-color: var(--good); }
+  .badge { font-size: 0.85rem; font-weight: bold; color: var(--good); }
+
+  .msg { border-radius: 6px; padding: 0.4rem 0.7rem; margin: 0.5rem 0; }
+  .msg.ok { background: #e6f4ea; border-left: 6px solid var(--good); }
+  .msg.warn { background: var(--note-bg); border-left: 6px solid var(--note-line); }
+  .msg.err { background: #fbeaea; border-left: 6px solid var(--danger); }
+  .tbl-wrap { overflow-x: auto; }
+  .tbl { border-collapse: collapse; width: 100%; font-size: 0.95rem; margin: 0.3rem 0; }
+  .tbl th, .tbl td { border: 1px solid var(--line); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  .tbl th { background: var(--accent-bg); white-space: nowrap; }
+  .tbl tr.ro td { color: var(--muted); }
+  .note { background: var(--note-bg); border-left: 6px solid var(--note-line); padding: 0.6rem 0.8rem; border-radius: 4px; margin-top: 0.8rem; }
+  .source { font-size: 0.9rem; color: var(--muted); border-top: 1px solid var(--grid); margin-top: 1rem; padding-top: 0.6rem; }
+  .layer { margin-top: 0.8rem; }
+  .layer h4 { margin: 0 0 0.2rem; font-size: 1rem; color: var(--accent); }
+
+  .log { grid-area: log; }
+  .log-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .log-head h2 { flex: 1; }
+  .log ol { margin: 0; padding-left: 0; list-style: none; max-height: 16rem; overflow-y: auto; }
+  .log li { padding: 0.15rem 0.3rem; border-bottom: 1px solid #eef0f2; }
+  .log li.placeholder, .log li.muted { color: var(--muted); }
+  .log li.head { font-weight: bold; border-top: 2px solid var(--accent); margin-top: 0.4rem; padding-top: 0.4rem; color: var(--accent); }
+  .log li.good { color: var(--good); font-weight: bold; }
+  .log li.bad { color: var(--danger); font-weight: bold; }
+  .log li.summary { font-size: 1.1rem; }
+  .log .tick { display: inline-block; min-width: 3.6rem; font-size: 0.85rem; color: var(--muted); font-weight: normal; }
+  .log .see { margin-left: 0.4rem; }
+  #log.simple .detail-only { display: none; }
+  #log:not(.simple) .simple-only { display: none; }
+
+  .win { position: fixed; z-index: 200; left: 2rem; top: 6rem; width: min(900px, 96vw); height: min(640px, 86vh); min-width: 340px; min-height: 280px; display: flex; flex-direction: column; background: var(--surface); border: 3px solid var(--accent); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(0,0,0,0.3); resize: both; overflow: hidden; }
+  .win-head { display: flex; align-items: center; gap: 0.8rem; background: var(--accent); color: #fff; padding: 0.5rem 0.6rem 0.5rem 1rem; cursor: move; touch-action: none; user-select: none; }
+  .win-head h2 { flex: 1; margin: 0; font-size: 1.25rem; color: #fff; border: none; padding: 0; }
+  .win-head small { font-size: 0.85rem; }
+  .win-close { font: inherit; font-weight: bold; padding: 0.2rem 0.8rem; border: 2px solid #fff; border-radius: var(--radius); background: transparent; color: #fff; cursor: pointer; }
+  .win-tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0.6rem 1rem 0; border-bottom: 3px solid var(--accent); background: var(--accent-bg); }
+  .win-tabs button { font: inherit; font-weight: bold; padding: 0.45rem 1.1rem; border: 2px solid var(--accent); border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; background: var(--surface); color: var(--accent); cursor: pointer; }
+  .win-tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
+  .win-body { flex: 1; overflow: auto; padding: 1rem 1.25rem 1.5rem; }
+  .win-body h3 { font-size: 1.1rem; margin: 1.2rem 0 0.4rem; }
+  .win-body h3:first-child { margin-top: 0; }
+  .win.min { height: auto !important; min-height: 0; resize: none; }
+  .win.min .win-tabs, .win.min .win-body, .win.min .win-head small { display: none; }
+  .cfg-grid { display: grid; grid-template-columns: minmax(9rem, 14rem) minmax(0, 24rem); gap: 0.6rem 1rem; align-items: center; }
+  .cfg-grid label, .cfg-grid .lbl { font-weight: bold; }
+  .cfg-grid input, .cfg-grid select { font: inherit; padding: 0.35rem 0.6rem; border: 2px solid var(--line); border-radius: 6px; width: 100%; background: var(--surface); color: var(--text); }
+  .cfg-grid input:disabled, .cfg-grid select:disabled { background: #eceff2; }
+  :focus-visible { outline: 4px solid var(--select); outline-offset: 2px; }
+  @media (max-width: 700px) { .win { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; resize: none; } .cfg-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>メール認証 シミュレーター（SPF・DKIM・DMARC）</h1>
+    <p>届いたメールが本当にその会社から来たのかを、受信側のサーバがどう確かめるかを見てみよう</p>
+  </div>
+  <nav class="views" aria-label="表示の切り替え">
+    <button data-view="home" aria-pressed="true">はじめに</button>
+    <button data-view="case" aria-pressed="false">ケース</button>
+    <button data-view="free" aria-pressed="false">自由に試す</button>
+  </nav>
+</header>
+
+<main class="layout" id="layout">
+  <section class="panel tools" id="tools" aria-label="左の欄"></section>
+
+  <section class="panel work" aria-labelledby="work-title">
+    <div class="work-head">
+      <h2 id="work-title">作業エリア</h2>
+      <div class="player" id="player" hidden>
+        <span id="tick-count"></span>
+        <button class="btn btn-small" id="play-btn">一時停止</button>
+        <button class="btn sub btn-small" id="step-btn">1コマ進む</button>
+        <button class="btn sub btn-small" id="end-btn">最後まで</button>
+        <label>速さ
+          <select id="speed">
+            <option value="1800">ゆっくり</option>
+            <option value="1000" selected>ふつう</option>
+            <option value="450">はやい</option>
+            <option value="150">とてもはやい</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="legend" id="legend">
+      <span>色の見方：</span>
+      <span class="chip" style="background:#6a1b9a">メール</span>
+      <span class="chip" style="background:#0a4a8a">DNSの問い合わせ</span>
+      <span class="chip" style="background:#1d6b3a">DNSの答え・受信箱</span>
+      <span class="chip" style="background:#8a4b00">迷惑メール</span>
+      <span class="chip" style="background:#a61b1b">拒否</span>
+      <span>／機器をダブルクリックで設定を開く</span>
+    </div>
+    <div class="guide" id="guide" hidden></div>
+    <div class="canvas-wrap" id="canvas-wrap">
+      <div class="canvas" id="canvas">
+        <svg class="links" id="links" aria-hidden="true"></svg>
+        <svg class="packets" id="packets" aria-hidden="true"></svg>
+        <div class="bubbles" id="bubbles" aria-hidden="true"></div>
+      </div>
+    </div>
+    <div class="pane" id="pane" hidden></div>
+  </section>
+
+  <aside class="panel info" aria-labelledby="info-title">
+    <h2 id="info-title">説明</h2>
+    <div id="info-body"></div>
+  </aside>
+
+  <section class="panel log" aria-labelledby="log-title">
+    <div class="log-head">
+      <h2 id="log-title">記録</h2>
+      <button class="btn sub btn-small" id="log-mode">くわしく表示にする</button>
+      <button class="btn sub btn-small" id="log-clear">記録を消す</button>
+    </div>
+    <ol id="log" class="simple" aria-live="polite"><li class="placeholder">ここに、行った操作や、受信側のサーバが確かめた順番が記録されます。</li></ol>
+  </section>
+</main>
+
+<div class="win" id="win" role="dialog" aria-labelledby="win-title" hidden>
+  <div class="win-head" id="win-head">
+    <h2 id="win-title"></h2>
+    <small>ここをドラッグで移動／右下の角で大きさを変更</small>
+    <button class="win-close" id="win-min">たたむ</button>
+    <button class="win-close" id="win-close">閉じる</button>
+  </div>
+  <div class="win-tabs" id="win-tabs" role="tablist"></div>
+  <div class="win-body" id="win-body"></div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   このプログラムの仕組み（かんたんな説明）
+   1. 送信側のサーバ、受信側のサーバ、DNS（TXTレコードなど）の内容は state に記録する
+   2. 「送る」を押すと、simulate() が、受信側のサーバの確かめ方（SPF → DKIM → DMARC）を
+      最後まで計算する。DNSへの問い合わせも1つずつ記録する
+   3. 計算結果を1コマずつ再生する
+   4. ケースの判定でも simulate() を使い、正しいメールが届き、なりすましが止まるかを確かめる
+   ===================================================================== */
+const BOOK = '『マスタリングTCP/IP 入門編 第6版』（オーム社、2019年）';
+const NW = 170, NH = 104;
+const PROGRESS_KEY = 'netsec-sim-mail-progress-v1';
+const RECV_HOST = 'mx.recv.example';
+
+const ICON = {
+  server: (c) => `<svg width="40" height="40" viewBox="0 0 40 44" aria-hidden="true"><rect x="3" y="2" width="34" height="12" rx="2" fill="none" stroke="${c}" stroke-width="3.5"/><rect x="3" y="16" width="34" height="12" rx="2" fill="none" stroke="${c}" stroke-width="3.5"/><rect x="3" y="30" width="34" height="12" rx="2" fill="none" stroke="${c}" stroke-width="3.5"/><circle cx="30" cy="8" r="2.5" fill="${c}"/><circle cx="30" cy="22" r="2.5" fill="${c}"/><circle cx="30" cy="36" r="2.5" fill="${c}"/></svg>`,
+  mail: (c) => `<svg width="44" height="34" viewBox="0 0 48 36" aria-hidden="true"><rect x="3" y="3" width="42" height="30" rx="3" fill="none" stroke="${c}" stroke-width="4"/><path d="M4 5 L24 21 L44 5" fill="none" stroke="${c}" stroke-width="4"/></svg>`,
+  globe: (c) => `<svg width="40" height="40" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" fill="none" stroke="${c}" stroke-width="4"/><ellipse cx="22" cy="22" rx="8" ry="18" fill="none" stroke="${c}" stroke-width="3"/><path d="M4 22 H40" stroke="${c}" stroke-width="3"/></svg>`,
+  box: (c) => `<svg width="44" height="38" viewBox="0 0 48 40" aria-hidden="true"><path d="M4 18 L12 4 H36 L44 18 V36 H4 Z" fill="none" stroke="${c}" stroke-width="4" stroke-linejoin="round"/><path d="M4 18 H16 L19 24 H29 L32 18 H44" fill="none" stroke="${c}" stroke-width="3.5"/></svg>`,
+};
+const KINDS = {
+  server:   { label: '送信側のメールサーバ', color: '#0a4a8a', icon: ICON.mail },
+  service:  { label: 'メールの配信サービス', color: '#5c4400', icon: ICON.mail },
+  list:     { label: 'メーリングリストのサーバ', color: '#1d6b3a', icon: ICON.mail },
+  attacker: { label: '攻撃者のサーバ', color: '#a61b1b', icon: ICON.globe },
+  receiver: { label: '受信側のメールサーバ', color: '#7a1f6e', icon: ICON.server },
+  dns:      { label: 'DNS', color: '#1d6b3a', icon: ICON.server },
+  mailbox:  { label: '受信者のメールボックス', color: '#3d4650', icon: ICON.box },
+};
+
+/* ===== 道具 ===== */
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/\.$/, '');
+const isSub = (name, zone) => name === zone || name.endsWith('.' + zone);
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function ipToInt(s) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(s ?? '').trim());
+  if (!m) return null;
+  const p = m.slice(1).map(Number);
+  if (p.some(x => x > 255)) return null;
+  return ((p[0] * 16777216) + (p[1] << 16) + (p[2] << 8) + p[3]) >>> 0;
+}
+function inCidr(ip, cidr) {
+  const [n, l] = cidr.split('/'); const len = Number(l ?? 32);
+  if (ipToInt(n) === null || !(len >= 0 && len <= 32)) return false;
+  const mask = len === 0 ? 0 : (0xFFFFFFFF << (32 - len)) >>> 0;
+  return ((ipToInt(ip) & mask) >>> 0) === ((ipToInt(n) & mask) >>> 0);
+}
+const domainOf = (addr) => norm(String(addr).split('@').pop());
+// 組織ドメイン：本来は Public Suffix List で決める。この教材では「最後の2ラベル」とする
+const orgDomain = (d) => d.split('.').slice(-2).join('.');
+// 本物の暗号ではない、短い「指紋」（FNV-1a 32ビット）。見た目を本物に近づけるためだけに使う
+function fp(s) { let h = 0x811c9dc5; for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); }
+const pubKey = (id) => 'MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQ' + (fp('pub' + id) + fp('k' + id)).toUpperCase();
+const dkimTxt = (id) => `v=DKIM1; k=rsa; p=${pubKey(id)}`;
+
+/* =====================================================================
+   説明パネルの文章（根拠つき）
+   ===================================================================== */
+const INFO = {
+  home: `
+    <h3>この教材について</h3>
+    <p>メールの送り主（From）は、手紙の差出人のように、だれでも好きに書けてしまいます。そこで受信側のサーバは、DNSに公開された情報を使って、<strong>SPF・DKIM・DMARC</strong> の3つで「本当にそのドメインから来たメールか」を確かめます。</p>
+    <ul>
+      <li><strong>SPF</strong>：送ってきたサーバのIPアドレスが、そのドメインの「送ってよいサーバの一覧」に入っているか</li>
+      <li><strong>DKIM</strong>：メールに付いた電子署名を、DNSに公開された公開鍵で確かめる。途中で書き換えられていないか</li>
+      <li><strong>DMARC</strong>：SPFかDKIMのどちらかが、画面に表示される送り主（From）のドメインと「一致して」合格したか。だめなときにどうしてほしいか（受け取る／迷惑メールへ／拒否）</li>
+    </ul>
+    <div class="note"><strong>注意：</strong>ブラウザの中だけで動く疑似シミュレーションです。本物のメールは送りません。電子署名は本物の暗号ではなく、見た目だけをまねた短い値です。名前は説明用の「.example」（RFC 2606）、アドレスは説明用のもの（RFC 5737）を使います。</div>
+    <p class="source">根拠：RFC 7208（SPF）、RFC 6376（DKIM）、RFC 7489（DMARC）、RFC 8601（Authentication-Results）、RFC 5321（SMTP）、RFC 5322（メールの形式）<br>用語：${BOOK}（電子メールは8章。SPF・DKIM・DMARCは書籍の範囲外の可能性があり、未確認）</p>`,
+  free: `
+    <h3>自由に試す</h3>
+    <ul>
+      <li>左の「メールを送る」から、いろいろなメールを送ってみる</li>
+      <li>DNSをダブルクリックして、SPF・DKIM・DMARCのレコードを書き換え、結果がどう変わるかを見る</li>
+      <li>送信側のサーバやメーリングリストの設定（DKIM署名、件名の書き換えなど）を変えてみる</li>
+    </ul>
+    <div class="note"><strong>注意：</strong>ブラウザの中だけで動く疑似シミュレーションです。</div>`,
+  server: `
+    <h3>送信側のメールサーバ</h3>
+    <p>メールを送るとき、SMTPで2つの送り主を伝えます。</p>
+    <ul>
+      <li><strong>エンベロープの送り主（MAIL FROM）</strong>：配送のための送り主。届かなかったときの知らせ（エラーメール）の返送先。SPFはこちらのドメインを調べる</li>
+      <li><strong>ヘッダの送り主（From）</strong>：メールソフトの画面に表示される送り主。DMARCはこちらのドメインを守る</li>
+    </ul>
+    <p>DKIMを使うときは、秘密鍵でメールに署名し、<strong>DKIM-Signature</strong> ヘッダを付けます。<strong>d=</strong> は署名したドメイン、<strong>s=</strong>（セレクタ）は「どの鍵か」を表し、公開鍵は <code>セレクタ._domainkey.ドメイン</code> のTXTレコードに公開します。</p>
+    <p class="source">根拠：RFC 5321 3.3節（MAIL FROM）、RFC 5322 3.6.2節（From）、RFC 6376 3.5節（DKIM-Signature）、3.6.2.1節（公開鍵の置き場所）</p>`,
+  service: `
+    <h3>メールの配信サービス</h3>
+    <p>メールマガジンなどを、自社の代わりに送ってくれる外部のサービスです。自社のドメインのメールとして正しく認証させるには、次のどちらか（または両方）が必要です。</p>
+    <ul>
+      <li><strong>SPF</strong>：サービスのサーバを、自社のSPFレコードに入れる（例：include:_spf.サービス）。エンベロープの送り主が自社のドメインのときに有効</li>
+      <li><strong>DKIM</strong>：サービスに自社のドメインで署名してもらい（d=自社ドメイン）、その公開鍵を自社のDNSに公開する</li>
+    </ul>
+    <p>何もしないと、サービスは自分のドメインで送り・署名するので、SPFもDKIMも「合格」はしても、Fromのドメインと一致しません（DMARCでは不合格）。</p>
+    <p class="source">根拠：RFC 7489 3.1節（識別子の一致）</p>`,
+  list: `
+    <h3>メーリングリストのサーバ</h3>
+    <p>届いたメールを、会員全員に配り直すサーバです。多くの場合、エンベロープの送り主を自分のドメインに変えて送り直します（エラーメールを自分で受け取るため）。</p>
+    <p>件名に [リスト名] を付けたり、本文の最後に案内（フッタ）を足したりすると、元のDKIM署名が合わなくなります。そのため、DMARCで「拒否」を宣言しているドメインの人の投稿が、届かなくなることがあります。</p>
+    <p>対策：件名や本文を変えない／Fromをメーリングリストのアドレスに書き換える／ARC（RFC 8617）で、途中の認証結果を引き継ぐ。</p>
+    <p class="source">根拠：RFC 7489 付録（メーリングリストとの相性）、RFC 7960（DMARCと間接的なメールの流れの問題）、RFC 8617（ARC）</p>`,
+  attacker: `
+    <h3>攻撃者のサーバ</h3>
+    <p>他社になりすましたメール（フィッシングメールなど）を送るサーバです。Fromには好きなアドレスを書けますが、他社の秘密鍵は持っていないのでDKIMの署名はできず、IPアドレスも他社のSPFには入っていません。</p>`,
+  receiver: `
+    <h3>受信側のメールサーバ</h3>
+    <p>届いたメールを、次の順で確かめます。</p>
+    <ol>
+      <li><strong>SPF</strong>：MAIL FROMのドメインのTXTレコード（v=spf1 …）を調べ、送ってきたIPアドレスが許されているか確かめる。結果は pass／fail／softfail／neutral／none／permerror など</li>
+      <li><strong>DKIM</strong>：DKIM-Signatureの d= と s= から公開鍵を調べ、署名と本文の指紋（ハッシュ）を確かめる</li>
+      <li><strong>DMARC</strong>：Fromのドメインの <code>_dmarc</code> のTXTレコードを調べる。SPFかDKIMのどちらかが「合格」かつ「Fromのドメインと一致（アライメント）」なら合格。不合格なら、p= の指示（none／quarantine／reject）に従う</li>
+    </ol>
+    <p>結果は <strong>Authentication-Results</strong> ヘッダに書き込まれます。</p>
+    <div class="note"><strong>単純化：</strong>DMARCのレコードがないときは、受信側の独自の判断（迷惑メールの判定など）は行わず、受信箱に入れます。pct=、rua=（集計レポートの送り先）は表示のみで、レポートの送信はしません。組織ドメインは「最後の2つのラベル」としています（本来は Public Suffix List を使う）。SPFの「何も見つからないDNSの問い合わせは2回まで」という制限、IPv6、ptr、マクロは再現していません。</div>
+    <p class="source">根拠：RFC 7208 4節（check_host()）、4.5節（レコードが2つ以上なら permerror）、4.6.4節（DNSの問い合わせは10回まで）、5.2節（include）、RFC 6376 6節（署名の確かめ方）、RFC 7489 3.1節（一致）、6.3節（タグ）、6.6節（受信側の手順）、RFC 8601</p>`,
+  dns: `
+    <h3>DNS（TXTレコード）</h3>
+    <p>SPF・DKIM・DMARCの情報は、どれもドメインの持ち主がDNSのTXTレコードとして公開します。</p>
+    <ul>
+      <li><strong>SPF</strong>：ドメイン名そのものに <code>v=spf1 ip4:… include:… -all</code>。1つのドメインに1つだけ</li>
+      <li><strong>DKIM</strong>：<code>セレクタ._domainkey.ドメイン</code> に <code>v=DKIM1; k=rsa; p=公開鍵</code></li>
+      <li><strong>DMARC</strong>：<code>_dmarc.ドメイン</code> に <code>v=DMARC1; p=reject; rua=mailto:…</code></li>
+    </ul>
+    <p>SPFの末尾の all の前の記号：<strong>-</strong>（fail：一覧にないサーバは不合格）、<strong>~</strong>（softfail：不合格寄り）、<strong>?</strong>（neutral：何とも言えない）、<strong>+</strong>（pass：だれでも合格。使ってはいけない）。</p>
+    <div class="note"><strong>単純化：</strong>DNSのしくみ（ルートからたどる名前解決）はテーマ2で扱ったので、ここでは1つの「DNS」にまとめています。</div>
+    <p class="source">根拠：RFC 7208 3節・4.6.2節、RFC 6376 3.6.1節、RFC 7489 6.1節・6.3節</p>`,
+  mailbox: `
+    <h3>受信者のメールボックス</h3>
+    <p>受信側のサーバが受け取ったメールは、受信箱か迷惑メールのフォルダに入ります。受け取りを拒否したメールは、送信側のサーバにエラー（550など）が返ります。</p>`,
+};
+
+/* =====================================================================
+   DNSの共通部分（サービス事業者などのレコード）
+   ===================================================================== */
+const SVC_DNS = [
+  ['_spf.haishin.example', 'TXT', 'v=spf1 ip4:203.0.113.10 ip4:203.0.113.11 -all'],
+  ['hs._domainkey.haishin.example', 'TXT', dkimTxt('haishin-own')],
+  ['_spf.cloudmail.example', 'TXT', 'v=spf1 include:_spf1.cloudmail.example include:_spf2.cloudmail.example include:_spf3.cloudmail.example -all'],
+  ['_spf1.cloudmail.example', 'TXT', 'v=spf1 ip4:203.0.113.20 -all'],
+  ['_spf2.cloudmail.example', 'TXT', 'v=spf1 ip4:203.0.113.21 -all'],
+  ['_spf3.cloudmail.example', 'TXT', 'v=spf1 ip4:203.0.113.22 -all'],
+  ['bounce.cloudmail.example', 'TXT', 'v=spf1 include:_spf.cloudmail.example -all'],
+  ['bounce.haishin.example', 'TXT', 'v=spf1 include:_spf.haishin.example -all'],
+  ['cm._domainkey.cloudmail.example', 'TXT', dkimTxt('cloudmail-own')],
+  ['gakkai.example', 'TXT', 'v=spf1 ip4:203.0.113.40 -all'],
+  ['ml._domainkey.gakkai.example', 'TXT', dkimTxt('gakkai-ml')],
+  ['_dmarc.gakkai.example', 'TXT', 'v=DMARC1; p=none'],
+];
+const D = (rows) => rows.map(([name, type, value]) => ({ name: norm(name), type, value }));
+const recvNodes = (x = 600) => [
+  { id: 'recv', kind: 'receiver', name: '受信側のメールサーバ', host: RECV_HOST, x, y: 200 },
+  { id: 'dns', kind: 'dns', name: 'DNS', host: '（TXTレコードなど）', x: x + 300, y: 20 },
+  { id: 'box', kind: 'mailbox', name: '受信者のメールボックス', host: 'user@recv.example', x: x + 300, y: 380 },
+];
+const svcNode = (o) => ({ kind: 'service', domain: 'haishin.example', ip: '203.0.113.10', ownReturnPath: false, ownDkim: false, selector: 'hs1', dkimKey: 'svc-default', ...o });
+
+/* =====================================================================
+   自由に試す
+   ===================================================================== */
+const SAMPLE = () => ({
+  editable: ['sample.example'],
+  nodes: [
+    { id: 'own', kind: 'server', name: 'sample社のメールサーバ', domain: 'sample.example', ip: '198.51.100.25', x: 40, y: 0,
+      dkim: { on: true, d: 'sample.example', s: 's2026', key: 'sample-2026' }, keys: ['sample-2026', 'sample-2027'] },
+    svcNode({ id: 'svc', name: '配信サービス（haishin）', x: 40, y: 150, ownReturnPath: false, ownDkim: true, dkimKey: 'sample-hs1' }),
+    { id: 'ml', kind: 'list', name: '学会のメーリングリスト', domain: 'gakkai.example', ip: '203.0.113.40', x: 40, y: 300, tag: true, footer: true, rewriteFrom: false, dkim: { d: 'gakkai.example', s: 'ml', key: 'gakkai-ml' } },
+    { id: 'atk', kind: 'attacker', name: '攻撃者のサーバ', ip: '192.0.2.66', x: 40, y: 450, locked: true },
+    ...recvNodes(),
+  ],
+  dns: D([
+    ['sample.example', 'TXT', 'v=spf1 ip4:198.51.100.25 -all'],
+    ['s2026._domainkey.sample.example', 'TXT', dkimTxt('sample-2026')],
+    ['hs1._domainkey.sample.example', 'TXT', dkimTxt('sample-hs1')],
+    ['_dmarc.sample.example', 'TXT', 'v=DMARC1; p=quarantine; rua=mailto:dmarc-report@sample.example'],
+    ...SVC_DNS,
+  ]),
+  msgs: [
+    { id: 'm1', label: '社員の通常のメール', server: 'own', mailFrom: 'sato@sample.example', from: 'sato@sample.example', subject: '打ち合わせの日程', body: '来週の打ち合わせは火曜日でお願いします。' },
+    { id: 'm2', label: 'メールマガジン（配信サービス）', server: 'svc', mailFrom: 'news@sample.example', from: 'news@sample.example', subject: '今月のお知らせ', body: '今月の新製品をご紹介します。' },
+    { id: 'm3', label: 'メーリングリストへの投稿', server: 'own', via: 'ml', mailFrom: 'sato@sample.example', from: 'sato@sample.example', subject: '研究会の資料', body: '資料を共有します。' },
+    { id: 'm4', label: 'なりすましメール（攻撃者）', server: 'atk', mailFrom: 'support@sample.example', from: 'support@sample.example', subject: '【重要】アカウントの確認', body: '下のリンクからパスワードを入力してください。', spoof: true },
+  ],
+  links: [['own', 'recv'], ['svc', 'recv'], ['ml', 'recv'], ['own', 'ml'], ['atk', 'recv'], ['recv', 'dns'], ['recv', 'box']],
+});
+
+/* =====================================================================
+   ケース
+   ===================================================================== */
+const spoofMsg = (dom, extra = {}) => ({ id: 'spoof', label: 'なりすましメール（攻撃者）', server: 'atk', mailFrom: `support@${dom}`, from: `support@${dom}`, subject: '【重要】お支払い情報の確認', body: 'お支払い情報を更新してください。', spoof: true, ...extra });
+const atkNode = (y = 450) => ({ id: 'atk', kind: 'attacker', name: '攻撃者のサーバ', ip: '192.0.2.66', x: 40, y, locked: true });
+const okFolder = (c, id) => c.deliver(id) === 'inbox';
+const blocked = (c, id) => ['spam', 'reject'].includes(c.deliver(id));
+
+const CASES = [
+  {
+    id: 'komorebi', level: 1, company: 'こもれび書房',
+    title: 'メールマガジンが、読者の迷惑メールに入ってしまう',
+    ticket: { from: '販売促進担当 村上さん', body: [
+      '先月から、メールマガジンを外部の配信サービス（haishin）から送り始めました。送り主は news@komorebi-shobo.example です。',
+      '読者から「迷惑メールのフォルダに入っていた」という声が多く届いています。',
+      '社員がふだん送るメールは、問題なく届いているようです。',
+    ] },
+    hints: [
+      'メールマガジンを送り、受信側のサーバがSPFで何を調べたかを見ましょう。送ってきたサーバのIPアドレスは、SPFレコードに入っていますか。',
+      '配信サービスのウィンドウに、自社のDNSに追加すべき設定が書いてあります。',
+      'komorebi-shobo.example のSPFレコードを「v=spf1 ip4:198.51.100.25 include:_spf.haishin.example -all」に直します（または、配信サービスで自社ドメインのDKIM署名を有効にして、公開鍵をDNSに登録します）。',
+    ],
+    scenario: () => ({
+      editable: ['komorebi-shobo.example'],
+      nodes: [
+        { id: 'own', kind: 'server', name: 'こもれび書房のメールサーバ', domain: 'komorebi-shobo.example', ip: '198.51.100.25', x: 40, y: 50, dkim: { on: false, d: 'komorebi-shobo.example', s: 'mail', key: 'komorebi-own' }, keys: ['komorebi-own'] },
+        svcNode({ id: 'svc', name: '配信サービス（haishin）', x: 40, y: 250, ownReturnPath: true, dkimKey: 'komorebi-hs1' }),
+        atkNode(),
+        ...recvNodes(),
+      ],
+      dns: D([
+        ['komorebi-shobo.example', 'TXT', 'v=spf1 ip4:198.51.100.25 -all'],
+        ['_dmarc.komorebi-shobo.example', 'TXT', 'v=DMARC1; p=quarantine; rua=mailto:dmarc@komorebi-shobo.example'],
+        ...SVC_DNS,
+      ]),
+      msgs: [
+        { id: 'news', label: 'メールマガジン（配信サービス）', server: 'svc', mailFrom: 'news@komorebi-shobo.example', from: 'news@komorebi-shobo.example', subject: '今月の新刊のお知らせ', body: '今月の新刊を5冊ご紹介します。' },
+        { id: 'staff', label: '社員の通常のメール', server: 'own', mailFrom: 'murakami@komorebi-shobo.example', from: 'murakami@komorebi-shobo.example', subject: '見積書の送付', body: '見積書をお送りします。' },
+        spoofMsg('komorebi-shobo.example'),
+      ],
+      links: [['own', 'recv'], ['svc', 'recv'], ['atk', 'recv'], ['recv', 'dns'], ['recv', 'box']],
+    }),
+    checks: (c) => [
+      ['メールマガジンが受信箱に届く', okFolder(c, 'news')],
+      ['社員の通常のメールが受信箱に届く', okFolder(c, 'staff')],
+      ['なりすましメールは受信箱に入らない', blocked(c, 'spoof')],
+    ],
+    explain: {
+      cause: '配信サービスのサーバ（203.0.113.10）が、自社のSPFレコードに入っていませんでした。',
+      why: '配信サービスは、エンベロープの送り主を news@komorebi-shobo.example にして送っています。受信側はそのドメインのSPFレコードを見て、203.0.113.10 が一覧にないので fail と判定しました。DKIMの署名もないため、DMARCで不合格になり、p=quarantine の指示どおり迷惑メールのフォルダに入れました。',
+      fix: 'SPFレコードに include:_spf.haishin.example を加える。または、配信サービスで自社ドメインのDKIM署名を有効にし、公開鍵を自社のDNSに登録する（両方行うのが望ましい）。',
+      prevent: ['メールを送る外部サービスを使い始めるときは、SPFとDKIMの設定を手順に入れる', 'DMARCの集計レポート（rua）を受け取り、認証に失敗している送信元がないかを定期的に見る', '「+all」や広すぎるIPアドレスの範囲を入れて、なりすましまで通してしまわないようにする'],
+      exam: 'SPF・DKIM・DMARCの役割の違い、どの送り主（エンベロープとヘッダ）を調べるかは、情報処理安全確保支援士の午前・午後の両方で頻出です。',
+      refs: 'RFC 7208 4節・5.2節（include）、RFC 7489 6.6節',
+    },
+  },
+  {
+    id: 'mitsuba', level: 2, company: 'みつば会計事務所',
+    title: '先週から、事務所のメールが取引先に届かない',
+    ticket: { from: '所長 小川さん', body: [
+      '先週、一部の職員がクラウドのメールサービス（cloudmail）を使い始めました。その時、業者の案内に従ってDNSにレコードを1つ追加しました。',
+      'それ以来、事務所のメールサーバから送ったメールも、クラウドのメールサービスから送ったメールも、取引先に届かず「拒否された」というエラーが返ってきます。',
+    ] },
+    hints: [
+      'どちらかのメールを送り、SPFの結果を見ましょう。「permerror」は「SPFレコードの書き方に問題があって判定できない」という意味です。',
+      'DNSで、mitsuba-kaikei.example のTXTレコードを見ましょう。「v=spf1」で始まるレコードはいくつありますか。',
+      '2つのSPFレコードを1つにまとめます：「v=spf1 ip4:198.51.100.25 include:_spf.cloudmail.example -all」。古い2つは削除します。',
+    ],
+    scenario: () => ({
+      editable: ['mitsuba-kaikei.example'],
+      nodes: [
+        { id: 'own', kind: 'server', name: '事務所のメールサーバ', domain: 'mitsuba-kaikei.example', ip: '198.51.100.25', x: 40, y: 50, dkim: { on: false, d: 'mitsuba-kaikei.example', s: 'mail', key: 'mitsuba-own' }, keys: ['mitsuba-own'] },
+        svcNode({ id: 'cm', name: 'クラウドメール（cloudmail）', domain: 'cloudmail.example', ip: '203.0.113.21', x: 40, y: 250, ownReturnPath: true, selector: 'cm1', dkimKey: 'mitsuba-cm1' }),
+        atkNode(),
+        ...recvNodes(),
+      ],
+      dns: D([
+        ['mitsuba-kaikei.example', 'TXT', 'v=spf1 ip4:198.51.100.25 -all'],
+        ['mitsuba-kaikei.example', 'TXT', 'v=spf1 include:_spf.cloudmail.example -all'],
+        ['_dmarc.mitsuba-kaikei.example', 'TXT', 'v=DMARC1; p=reject; rua=mailto:dmarc@mitsuba-kaikei.example'],
+        ...SVC_DNS,
+      ]),
+      msgs: [
+        { id: 'own', label: '事務所のサーバからのメール', server: 'own', mailFrom: 'ogawa@mitsuba-kaikei.example', from: 'ogawa@mitsuba-kaikei.example', subject: '決算書類について', body: '決算書類の件でご連絡します。' },
+        { id: 'cloud', label: 'クラウドメールからのメール', server: 'cm', mailFrom: 'kato@mitsuba-kaikei.example', from: 'kato@mitsuba-kaikei.example', subject: '請求書の送付', body: '請求書をお送りします。' },
+        spoofMsg('mitsuba-kaikei.example'),
+      ],
+      links: [['own', 'recv'], ['cm', 'recv'], ['atk', 'recv'], ['recv', 'dns'], ['recv', 'box']],
+    }),
+    checks: (c) => [
+      ['事務所のサーバからのメールが受信箱に届く', okFolder(c, 'own')],
+      ['クラウドメールからのメールが受信箱に届く', okFolder(c, 'cloud')],
+      ['なりすましメールは受信箱に入らない', blocked(c, 'spoof')],
+    ],
+    explain: {
+      cause: 'mitsuba-kaikei.example に、「v=spf1」で始まるTXTレコードが2つありました。',
+      why: 'SPFでは、1つのドメインにSPFレコードが2つ以上あると、どちらを使うか決められないため「permerror（恒久的なエラー）」になります。SPFが合格しない上、DKIMの署名もなかったので、DMARCで不合格となり、p=reject の指示どおり受け取りを拒否されました。',
+      fix: '2つのレコードを、「v=spf1 ip4:198.51.100.25 include:_spf.cloudmail.example -all」の1つにまとめる。',
+      prevent: ['SPFレコードを追加・変更するときは、既存のレコードに「書き足す」形にする', '変更後に、SPFの確認ツールなどで構文と結果を確かめる', 'DKIMも設定し、SPFだけに頼らない（片方が失敗してもDMARCが合格できる）'],
+      exam: 'SPFレコードの書き方（ip4、include、-all と ~all の違い）や、permerror の原因は、午後問題の設問で問われることがあります。',
+      refs: 'RFC 7208 3.2節・4.5節（複数のレコードは permerror）、RFC 7489 6.6節',
+    },
+  },
+  {
+    id: 'hinata', level: 2, company: 'ひなたクリニック',
+    title: '鍵を新しくしてから、病院のメールが拒否される',
+    ticket: { from: '事務長 中島さん', body: [
+      'クリニックのメールは、クラウドのメールサービス（cloudmail）から送っています。',
+      '今月、セキュリティのため、クラウドメールの管理画面で「DKIMの鍵を新しくする」を実行しました（新しいセレクタ：s202611）。',
+      'その日から、患者さんや取引先へのメールが「拒否された」というエラーで戻ってきます。',
+    ] },
+    hints: [
+      'メールを送り、DKIMの結果を見ましょう。受信側は、どの名前のTXTレコードを調べに行きましたか。',
+      'DNSにある hinata-clinic.example のDKIMのレコード（○○._domainkey）のセレクタは何でしょうか。クラウドメールのウィンドウには、新しい公開鍵が表示されています。',
+      'クラウドメールのウィンドウで「このレコードをDNSの追加欄に入れる」を押し、s202611._domainkey.hinata-clinic.example のTXTレコードを登録します。',
+    ],
+    scenario: () => ({
+      editable: ['hinata-clinic.example'],
+      nodes: [
+        svcNode({ id: 'cm', name: 'クラウドメール（cloudmail）', domain: 'cloudmail.example', ip: '203.0.113.21', x: 40, y: 50, ownReturnPath: false, ownDkim: true, selector: 's202611', dkimKey: 'hinata-2026', fixedSelector: true }),
+        atkNode(300),
+        ...recvNodes(),
+      ],
+      dns: D([
+        ['hinata-clinic.example', 'TXT', 'v=spf1 include:_spf.cloudmail.example -all'],
+        ['s202505._domainkey.hinata-clinic.example', 'TXT', dkimTxt('hinata-2025')],
+        ['_dmarc.hinata-clinic.example', 'TXT', 'v=DMARC1; p=reject; rua=mailto:dmarc@hinata-clinic.example'],
+        ...SVC_DNS,
+      ]),
+      msgs: [
+        { id: 'staff', label: 'クリニックからのメール', server: 'cm', mailFrom: 'info@hinata-clinic.example', from: 'info@hinata-clinic.example', subject: '予約の確認', body: 'ご予約を承りました。' },
+        spoofMsg('hinata-clinic.example'),
+      ],
+      links: [['cm', 'recv'], ['atk', 'recv'], ['recv', 'dns'], ['recv', 'box']],
+    }),
+    checks: (c) => [
+      ['クリニックからのメールが受信箱に届く', okFolder(c, 'staff')],
+      ['なりすましメールは受信箱に入らない', blocked(c, 'spoof')],
+    ],
+    explain: {
+      cause: 'クラウドメールの鍵を新しくした（セレクタ s202611）のに、その公開鍵を自社のDNSに登録していませんでした。DNSには古いセレクタ s202505 の公開鍵しかありませんでした。',
+      why: '受信側は、DKIM-Signature の s=s202611 と d=hinata-clinic.example から、s202611._domainkey.hinata-clinic.example の公開鍵を調べますが、見つからないため署名を確かめられません（permerror）。クラウドメールは、エンベロープの送り主にサービス自身のドメイン（bounce.cloudmail.example）を使うので、SPFは合格してもFromのドメインと一致しません。そのため、DMARCを合格させていたのはDKIMだけで、それが失敗したことで p=reject の指示どおり拒否されました。',
+      fix: '新しいセレクタの公開鍵（s202611._domainkey.hinata-clinic.example）をDNSに登録する。',
+      prevent: ['鍵の切り替えは「新しい公開鍵を先にDNSに公開 → 署名を新しい鍵に切り替え → しばらくしてから古い公開鍵を削除」の順で行う', '切り替え後に、テストメールでDKIMの結果を確かめる', 'DMARCの集計レポートで、DKIMの失敗が急に増えていないかを見る'],
+      exam: 'DKIMの公開鍵の置き場所（セレクタ._domainkey）と、鍵の切り替え（ローテーション）の手順は、DKIMの運用の基本です。',
+      refs: 'RFC 6376 3.1節（セレクタ）、3.6.2.1節、6.1.2節（公開鍵が得られないとき）、RFC 7489 3.1節',
+    },
+  },
+  {
+    id: 'hotaru', level: 2, company: '日本ほたる学会 事務局',
+    title: 'ある大学の会員の投稿だけ、メーリングリストで届かない',
+    ticket: { from: '学会事務局 松井さん', body: [
+      '学会のメーリングリスト（ml@gakkai.example）を運用しています。投稿は、件名に [hotaru-ml] を付け、本文の最後に退会方法の案内を足して、会員全員に配り直しています。',
+      '最近、ほたる大学（hotaru-u.example）の先生の投稿だけが、多くの会員に届かないと言われました。ほかの会員の投稿は届いています。',
+      'ほたる大学のDNSは、学会側からは変えられません。',
+    ] },
+    hints: [
+      'ほたる大学の先生の投稿を送り、受信側のDKIMとDMARCの結果を見ましょう。ほたる大学のDMARCのポリシー（p=）は何でしょうか。',
+      'DKIMの署名は、件名と本文の「指紋」を含みます。メーリングリストが件名や本文を変えると、どうなるでしょうか。',
+      'メーリングリストのサーバの設定で、件名へのタグと本文の案内をやめる（またはFromをメーリングリストのアドレスに書き換える）。',
+    ],
+    scenario: () => ({
+      editable: ['gakkai.example'],
+      nodes: [
+        { id: 'hotaru', kind: 'server', name: 'ほたる大学のメールサーバ', domain: 'hotaru-u.example', ip: '198.51.100.25', x: 40, y: 30, locked: true, dkim: { on: true, d: 'hotaru-u.example', s: 'mail2026', key: 'hotaru-2026' }, keys: ['hotaru-2026'] },
+        { id: 'sakura', kind: 'server', name: 'さくら研究所のメールサーバ', domain: 'sakura-lab.example', ip: '198.51.100.125', x: 40, y: 400, locked: true, dkim: { on: false, d: 'sakura-lab.example', s: 'mail', key: 'sakura' }, keys: ['sakura'] },
+        { id: 'ml', kind: 'list', name: '学会のメーリングリスト', domain: 'gakkai.example', ip: '203.0.113.40', x: 300, y: 200, tag: true, footer: true, rewriteFrom: false, dkim: { d: 'gakkai.example', s: 'ml', key: 'gakkai-ml' } },
+        ...recvNodes(620),
+      ],
+      dns: D([
+        ['hotaru-u.example', 'TXT', 'v=spf1 ip4:198.51.100.25 -all'],
+        ['mail2026._domainkey.hotaru-u.example', 'TXT', dkimTxt('hotaru-2026')],
+        ['_dmarc.hotaru-u.example', 'TXT', 'v=DMARC1; p=reject'],
+        ['sakura-lab.example', 'TXT', 'v=spf1 ip4:198.51.100.125 ~all'],
+        ...SVC_DNS,
+      ]),
+      msgs: [
+        { id: 'post1', label: 'ほたる大学の先生の投稿', server: 'hotaru', via: 'ml', mailFrom: 'prof.kimura@hotaru-u.example', from: 'prof.kimura@hotaru-u.example', subject: '次回の研究会について', body: '次回の研究会は6月に開きます。' },
+        { id: 'post2', label: 'さくら研究所の会員の投稿', server: 'sakura', via: 'ml', mailFrom: 'ueda@sakura-lab.example', from: 'ueda@sakura-lab.example', subject: '観察記録の共有', body: '今年の観察記録を共有します。' },
+      ],
+      links: [['hotaru', 'ml'], ['sakura', 'ml'], ['ml', 'recv'], ['recv', 'dns'], ['recv', 'box']],
+    }),
+    checks: (c) => [
+      ['ほたる大学の先生の投稿が、会員の受信箱に届く', okFolder(c, 'post1')],
+      ['さくら研究所の会員の投稿が、会員の受信箱に届く', okFolder(c, 'post2')],
+    ],
+    explain: {
+      cause: 'メーリングリストが件名にタグを付け、本文に案内を足していたため、ほたる大学のDKIM署名が合わなくなっていました。ほたる大学はDMARCで p=reject を宣言しています。',
+      why: 'メーリングリストは、エンベロープの送り主を自分のドメイン（gakkai.example）に変えて送り直すので、SPFはFromのドメイン（hotaru-u.example）と一致しません。残るDKIMも、署名した後で件名と本文が変わったため不合格になりました。その結果DMARCが不合格となり、受信側は p=reject の指示どおり拒否しました。さくら研究所はDMARCを公開していないので、同じように認証に失敗しても受け取られていました。',
+      fix: '件名へのタグと本文への案内をやめて、元の署名が保たれるようにする。または、Fromをメーリングリストのアドレス（ml@gakkai.example）に書き換え、学会自身のDKIM署名で合格させる。',
+      prevent: ['メーリングリストのソフトウェアの「DMARC対策」の設定（Fromの書き換えなど）を使う', 'ARC（RFC 8617）に対応し、途中の認証結果を受信側に引き継ぐ', 'DMARCで reject を使う組織は、メーリングリストなどの間接的な流れへの影響を確かめてから厳しくする'],
+      exam: 'DMARCとメーリングリスト・転送の相性の問題は、「SPFは転送に弱く、DKIMは改変に弱い」という理解とあわせて問われます。',
+      refs: 'RFC 7489（DMARC）、RFC 7960（間接的なメールの流れの問題）、RFC 8617（ARC）、RFC 6376 3.5節（h=、bh=）',
+    },
+  },
+  {
+    id: 'nagisa', level: 3, company: 'なぎさ通販',
+    title: '自社をかたるフィッシングメールが、お客様の受信箱に届いている',
+    ticket: { from: '情報システム担当 岡田さん', body: [
+      'お客様から「なぎさ通販（support@nagisa-tsuhan.example）から、支払い情報の更新を求めるメールが来た」という問い合わせが相次いでいます。当社は送っていません。',
+      '当社はDMARCをまだ設定していません。SPFは設定済みです。',
+      'メールマガジンは配信サービス（haishin）から、通常の業務メールは自社のメールサーバから送っています。この2つは止めないでください。',
+    ] },
+    hints: [
+      'なりすましメールを送り、SPF・DKIM・DMARCの結果を見ましょう。受信側は、なぜ受信箱に入れたのでしょうか。',
+      'DMARCで「拒否（reject）」を宣言すると、なりすましは止まります。ただし、その前に、メールマガジンがDMARCに合格するか（SPFかDKIMが、Fromのドメインと一致して合格するか）を確かめましょう。',
+      '配信サービスで「自社ドメインでDKIM署名する」を有効にし、表示された公開鍵をDNSに登録します。そのあと、_dmarc.nagisa-tsuhan.example に「v=DMARC1; p=reject」を登録します。',
+    ],
+    scenario: () => ({
+      editable: ['nagisa-tsuhan.example'],
+      nodes: [
+        { id: 'own', kind: 'server', name: 'なぎさ通販のメールサーバ', domain: 'nagisa-tsuhan.example', ip: '198.51.100.25', x: 40, y: 30, dkim: { on: false, d: 'nagisa-tsuhan.example', s: 'mail', key: 'nagisa-own' }, keys: ['nagisa-own'] },
+        svcNode({ id: 'svc', name: '配信サービス（haishin）', x: 40, y: 220, ownReturnPath: false, ownDkim: false, dkimKey: 'nagisa-hs1' }),
+        atkNode(410),
+        ...recvNodes(),
+      ],
+      dns: D([
+        ['nagisa-tsuhan.example', 'TXT', 'v=spf1 ip4:198.51.100.25 ~all'],
+        ...SVC_DNS,
+      ]),
+      msgs: [
+        spoofMsg('nagisa-tsuhan.example', { label: 'フィッシングメール（攻撃者）' }),
+        { id: 'news', label: 'メールマガジン（配信サービス）', server: 'svc', mailFrom: 'news@nagisa-tsuhan.example', from: 'news@nagisa-tsuhan.example', subject: '週末セールのお知らせ', body: '週末セールを開催します。' },
+        { id: 'staff', label: '業務メール（自社サーバ）', server: 'own', mailFrom: 'okada@nagisa-tsuhan.example', from: 'okada@nagisa-tsuhan.example', subject: '発送のご連絡', body: 'ご注文の商品を発送しました。' },
+      ],
+      links: [['own', 'recv'], ['svc', 'recv'], ['atk', 'recv'], ['recv', 'dns'], ['recv', 'box']],
+    }),
+    checks: (c) => [
+      ['フィッシングメールが受信箱に入らない', blocked(c, 'spoof')],
+      ['メールマガジンが受信箱に届く', okFolder(c, 'news')],
+      ['業務メールが受信箱に届く', okFolder(c, 'staff')],
+    ],
+    explain: {
+      cause: 'DMARCを設定していなかったため、受信側は、SPFやDKIMに失敗したメールをどう扱えばよいか分からず、受信箱に入れていました。',
+      why: 'なりすましメールは、攻撃者のサーバ（192.0.2.66）から送られ、SPFは softfail（~all）、DKIMの署名はありません。それでもDMARCのポリシーがなければ、受信側は自分の判断で扱うしかありません。一方で、すぐに p=reject を設定すると、配信サービスのメールマガジンも拒否されます。配信サービスは自分のドメインで送り・署名するため、SPFもDKIMもFromのドメイン（nagisa-tsuhan.example）と一致しないからです。',
+      fix: '配信サービスで自社ドメインのDKIM署名を有効にし、公開鍵をDNSに登録する。そのうえで、DMARCレコード「v=DMARC1; p=reject」（段階的に進めるなら p=quarantine）を公開する。',
+      caution: '実際には、いきなり reject にせず、p=none で集計レポート（rua）を受け取り、正しいメールがすべて合格することを確かめてから、quarantine → reject と段階的に強めます。お客様への注意の呼びかけも行います。',
+      prevent: ['自社のドメインから送るすべての経路（自社サーバ、配信サービス、各種クラウドサービス）を洗い出す', 'すべての経路でDKIM署名を行い、DMARCは集計レポートを見ながら reject まで進める', 'メールを送らないドメイン（サブドメインを含む）にも「v=spf1 -all」と「p=reject」を設定する', 'BIMI などで、正しいメールを見分けやすくする方法もある'],
+      exam: 'なりすましメール対策としてのDMARC、アライメント（識別子の一致）、ポリシーの段階的な導入は、情報処理安全確保支援士の試験で繰り返し出題されます。',
+      refs: 'RFC 7489 3.1節（一致）、6.3節（p=）、6.6.3節（ポリシーの探し方）、RFC 6376',
+    },
+  },
+  {
+    id: 'kogane', level: 3, company: 'こがね商事',
+    title: '一部の経路からのメールだけ、拒否される',
+    ticket: { from: '総務 山下さん', body: [
+      '取引先から「こがね商事の営業システム（CRM）から来るメールと、社員のメールが届かない」と言われました。メールマガジンとクラウドメールからのメールは届いているようです。',
+      '現在メールを送っている経路は、自社のメールサーバ、クラウドメール（cloudmail）、配信サービス（haishin）、営業システム（crm）の4つです。',
+      '数年前まで使っていた「oldsvc1」と「oldsvc2」という配信サービスは、すでに解約しています。',
+    ] },
+    hints: [
+      '届かない経路のメールを送り、SPFの結果と、その理由を見ましょう。',
+      'SPFでは、DNSを引く必要がある項目（include、a、mx など）は、合わせて10回までと決められています。今のSPFレコードでは、何回目で判定されていますか。',
+      'SPFレコードから、解約済みの include:_spf.oldsvc1.example と include:spf.oldsvc2.example を取り除きます。',
+    ],
+    scenario: () => ({
+      editable: ['kogane-shoji.example'],
+      nodes: [
+        { id: 'own', kind: 'server', name: 'こがね商事のメールサーバ', domain: 'kogane-shoji.example', ip: '198.51.100.25', x: 40, y: 0, dkim: { on: false, d: 'kogane-shoji.example', s: 'mail', key: 'kogane-own' }, keys: ['kogane-own'] },
+        svcNode({ id: 'cm', name: 'クラウドメール（cloudmail）', domain: 'cloudmail.example', ip: '203.0.113.22', x: 40, y: 130, ownReturnPath: true, selector: 'cm1', dkimKey: 'kogane-cm1' }),
+        svcNode({ id: 'svc', name: '配信サービス（haishin）', x: 40, y: 260, ownReturnPath: true, dkimKey: 'kogane-hs1' }),
+        svcNode({ id: 'crm', name: '営業システム（crm）', domain: 'crm.example', ip: '203.0.113.30', x: 40, y: 390, ownReturnPath: true, selector: 'crm1', dkimKey: 'kogane-crm1' }),
+        atkNode(520),
+        ...recvNodes(),
+      ],
+      dns: D([
+        ['kogane-shoji.example', 'TXT', 'v=spf1 include:_spf.cloudmail.example include:_spf.oldsvc1.example include:_spf.haishin.example include:spf.oldsvc2.example include:_spf.crm.example a mx ip4:198.51.100.25 -all'],
+        ['kogane-shoji.example', 'A', '198.51.100.80'],
+        ['kogane-shoji.example', 'MX', '10 mail.kogane-shoji.example'],
+        ['mail.kogane-shoji.example', 'A', '198.51.100.25'],
+        ['_dmarc.kogane-shoji.example', 'TXT', 'v=DMARC1; p=reject; rua=mailto:dmarc@kogane-shoji.example'],
+        ['_spf.oldsvc1.example', 'TXT', 'v=spf1 include:a._spf.oldsvc1.example include:b._spf.oldsvc1.example -all'],
+        ['a._spf.oldsvc1.example', 'TXT', 'v=spf1 ip4:192.0.2.100 -all'],
+        ['b._spf.oldsvc1.example', 'TXT', 'v=spf1 ip4:192.0.2.101 -all'],
+        ['spf.oldsvc2.example', 'TXT', 'v=spf1 a:out.oldsvc2.example -all'],
+        ['out.oldsvc2.example', 'A', '192.0.2.110'],
+        ['_spf.crm.example', 'TXT', 'v=spf1 ip4:203.0.113.30 -all'],
+        ...SVC_DNS,
+      ]),
+      msgs: [
+        { id: 'cloud', label: 'クラウドメールからのメール', server: 'cm', mailFrom: 'yamashita@kogane-shoji.example', from: 'yamashita@kogane-shoji.example', subject: '会議の議事録', body: '議事録を共有します。' },
+        { id: 'news', label: 'メールマガジン（配信サービス）', server: 'svc', mailFrom: 'news@kogane-shoji.example', from: 'news@kogane-shoji.example', subject: '新商品のご案内', body: '新商品をご案内します。' },
+        { id: 'crm', label: '営業システムからのメール', server: 'crm', mailFrom: 'sales@kogane-shoji.example', from: 'sales@kogane-shoji.example', subject: 'お見積もり', body: 'お見積もりをお送りします。' },
+        { id: 'staff', label: '自社サーバからのメール', server: 'own', mailFrom: 'soumu@kogane-shoji.example', from: 'soumu@kogane-shoji.example', subject: '請求書', body: '請求書をお送りします。' },
+        spoofMsg('kogane-shoji.example'),
+      ],
+      links: [['own', 'recv'], ['cm', 'recv'], ['svc', 'recv'], ['crm', 'recv'], ['atk', 'recv'], ['recv', 'dns'], ['recv', 'box']],
+    }),
+    checks: (c) => [
+      ['クラウドメールからのメールが受信箱に届く', okFolder(c, 'cloud')],
+      ['メールマガジンが受信箱に届く', okFolder(c, 'news')],
+      ['営業システムからのメールが受信箱に届く', okFolder(c, 'crm')],
+      ['自社サーバからのメールが受信箱に届く', okFolder(c, 'staff')],
+      ['なりすましメールは受信箱に入らない', blocked(c, 'spoof')],
+    ],
+    explain: {
+      cause: 'SPFレコードに include などが多すぎて、評価の途中でDNSを引く回数が10回を超えていました。解約済みのサービス（oldsvc1、oldsvc2）の include が残っていたことが原因です。',
+      why: 'SPFは、レコードを左から順に評価します。include、a、mx のようにDNSを引く項目は、include の先の分も含めて合わせて10回までで、超えた時点で permerror になります。クラウドメール（4回目まで）と配信サービス（8回目）は、上限の前に一致したので合格しました。営業システムは11回目で上限を超え、自社サーバはさらにその後ろだったので、どちらも permerror になり、DMARCで拒否されました。',
+      fix: '解約済みの include:_spf.oldsvc1.example と include:spf.oldsvc2.example を取り除く（評価に必要なDNSの回数が8回になる）。',
+      prevent: ['使わなくなった送信経路は、SPFレコードからも取り除く（棚卸し）', 'include の先がさらに include していないかを含めて、DNSを引く回数を数える', 'すべての経路でDKIM署名も行い、SPFだけに頼らない'],
+      exam: 'SPFの「DNSの問い合わせは10回まで」という制限は、SPFの設計（DNSへの負荷を抑える）とあわせて理解しておきたい点です。',
+      refs: 'RFC 7208 4.6.4節（DNSの問い合わせの上限）、5.2節（include）、RFC 7489',
+    },
+  },
+];
+
+/* =====================================================================
+   状態
+   ===================================================================== */
+const state = {
+  nodes: [], dns: [], msgs: [], editable: [], links: [],
+  selected: null, busy: false, view: 'home', caseId: null, caseRun: null, tut: null,
+  win: null, winPos: null, logMode: 'simple', msg: null, form: {}, simCount: 0, history: [], lastResult: null,
+  progress: loadProgress(),
+};
+function loadProgress() { try { return JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}'); } catch (e) { return {}; } }
+function saveProgress() { try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(state.progress)); } catch (e) { /* 保存できなくても動く */ } }
+const $ = (id) => document.getElementById(id);
+const canvas = $('canvas'), linksSvg = $('links'), packets = $('packets'), bubbles = $('bubbles');
+const infoBody = $('info-body'), logList = $('log'), win = $('win'), winBodyEl = $('win-body');
+const nodeById = (id) => state.nodes.find(n => n.id === id);
+const inCase = () => state.view === 'case' && state.caseId !== null;
+const currentCase = () => CASES.find(c => c.id === state.caseId);
+
+function loadScenario(scn) {
+  state.nodes = clone(scn.nodes); state.dns = clone(scn.dns); state.msgs = clone(scn.msgs);
+  state.editable = scn.editable || []; state.links = scn.links || [];
+  state.selected = null; state.win = null; state.msg = null; state.form = {}; state.history = []; state.lastResult = null;
+  render();
+}
+
+/* =====================================================================
+   シミュレーション本体（受信側のサーバの確かめ方）
+   ===================================================================== */
+const SPF_WORD = { pass: '合格（pass）', fail: '不合格（fail）', softfail: '不合格寄り（softfail）', neutral: '何とも言えない（neutral）', none: 'SPFなし（none）', permerror: 'エラー（permerror）', temperror: '一時的なエラー（temperror）' };
+
+function simulate(W, action) {
+  const out = { hops: [], logs: [], maxT: 0, result: {}, notes: [] };
+  let t = 0;
+  const N = (id) => W.nodes.find(n => n.id === id);
+  const L = (text, cls = '', nodeId = null, tag = null) => { out.logs.push({ t, text, cls, nodeId, tag }); out.maxT = Math.max(out.maxT, t); };
+  const hop = (from, to, msg) => { t++; out.hops.push({ t, from, to, msg: clone(msg) }); out.maxT = Math.max(out.maxT, t); };
+  const lookup = (name, type) => {
+    name = norm(name);
+    const vals = W.dns.filter(r => r.name === name && r.type === type).map(r => r.value);
+    hop('recv', 'dns', { dnsq: true, name, type });
+    hop('dns', 'recv', { dnsa: true, name, type, values: vals });
+    L(`DNS：${name} の ${type} レコードは ${vals.length ? vals.map(v => `「${v}」`).join('、') : 'ありません'}。`, '', 'dns', vals.length ? `${type}を答える` : 'ない');
+    return vals;
+  };
+
+  // ---- メールを組み立てる（送信側） ----
+  const m = clone(W.msgs.find(x => x.id === action.msg));
+  const src = N(m.server);
+  const mail = { mailFrom: m.mailFrom, from: m.from, to: 'user@recv.example', subject: m.subject, body: m.body, sigs: [], replyTo: null };
+  const sign = (d, s, key, by) => {
+    const h = ['from', 'to', 'subject'];
+    const hh = fp(h.map(k => mail[k]).join('\n'));
+    const bh = fp(mail.body);
+    mail.sigs.unshift({ d, s, key, h, hh, bh, b: fp(key + hh + bh), by });
+  };
+  if (src.kind === 'service') {
+    if (!src.ownReturnPath) mail.mailFrom = `bounce-${fp(m.id).slice(0, 6)}@bounce.${src.domain}`;
+    if (src.ownDkim) sign(domainOf(m.from), src.selector, src.dkimKey, src.name);
+    else sign(src.domain, src.domain.startsWith('cloudmail') ? 'cm' : 'hs', src.domain.startsWith('cloudmail') ? 'cloudmail-own' : 'haishin-own', src.name);
+  } else if (src.kind === 'server' && src.dkim?.on) {
+    sign(src.dkim.d, src.dkim.s, src.dkim.key, src.name);
+  }
+  const how = [`MAIL FROM：${mail.mailFrom}`, `From：${mail.from}`, mail.sigs.length ? `DKIM署名（d=${mail.sigs[0].d}、s=${mail.sigs[0].s}）を付ける` : 'DKIM署名なし'];
+  L(`${src.name}：メール「${m.subject}」を送ります。${how.join('／')}。`, '', src.id, mail.sigs.length ? '署名して送る' : '送る');
+  let ip = src.ip, lastId = src.id;
+  if (m.via) {
+    const ml = N(m.via);
+    hop(src.id, ml.id, { smtp: true, mail: clone(mail) });
+    const changes = [];
+    if (ml.tag) { mail.subject = `[${ml.domain.split('.')[0]}-ml] ${mail.subject}`; changes.push('件名にタグを付けた'); }
+    if (ml.footer) { mail.body = `${mail.body}\n--\n退会は ml-request@${ml.domain} へ`; changes.push('本文の最後に案内を足した'); }
+    if (ml.rewriteFrom) { mail.replyTo = mail.from; mail.from = `ml@${ml.domain}`; changes.push(`Fromを ml@${ml.domain} に書き換えた（元の送り主はReply-Toへ）`); }
+    mail.mailFrom = `ml-bounces@${ml.domain}`;
+    changes.push(`MAIL FROM を ml-bounces@${ml.domain} にした`);
+    sign(ml.dkim.d, ml.dkim.s, ml.dkim.key, ml.name);
+    changes.push(`自分のDKIM署名（d=${ml.dkim.d}）を足した`);
+    L(`${ml.name}：投稿を受け取り、会員に配り直します。${changes.join('、')}。`, '', ml.id, ml.tag || ml.footer ? '件名・本文を変えて配る' : '配り直す');
+    ip = ml.ip; lastId = ml.id;
+  }
+  hop(lastId, 'recv', { smtp: true, mail: clone(mail) });
+  L(`受信側のメールサーバ：${ip} からメールを受け取りました。これから送り主が本物かを確かめます。`, '', 'recv', '確かめる');
+
+  // ---- SPF（RFC 7208） ----
+  const spfDomain = domainOf(mail.mailFrom);
+  const ctx = { lookups: 0 };
+  function checkHost(dom, depth) {
+    if (depth > 10) return { r: 'permerror', why: 'include が深すぎる' };
+    const recs = lookup(dom, 'TXT').filter(v => /^v=spf1(\s|$)/i.test(v));
+    if (!recs.length) return { r: 'none', why: `${dom} にSPFレコードがない` };
+    if (recs.length > 1) return { r: 'permerror', why: `${dom} にSPFレコード（v=spf1）が ${recs.length} つある（1つでなければならない）` };
+    const terms = recs[0].trim().split(/\s+/).slice(1);
+    let redirect = null;
+    for (const term of terms) {
+      const mod = /^(redirect|exp)=(.+)$/i.exec(term);
+      if (mod) { if (mod[1].toLowerCase() === 'redirect') redirect = norm(mod[2]); continue; }
+      const mm = /^([+\-~?]?)(all|include|a|mx|ip4|ip6|exists|ptr)(?::([^/\s]+))?(?:\/(\d+))?$/i.exec(term);
+      if (!mm) return { r: 'permerror', why: `分からない書き方「${term}」がある` };
+      const q = mm[1] || '+', mech = mm[2].toLowerCase(), arg = mm[3] ? norm(mm[3]) : null, len = mm[4];
+      if (['include', 'a', 'mx', 'exists', 'ptr'].includes(mech)) {
+        ctx.lookups++;
+        L(`受信側：「${term}」はDNSを引く項目です（ここまでで ${ctx.lookups} 回目。上限は10回）。`, ctx.lookups > 10 ? 'bad' : '', 'recv', `DNS ${ctx.lookups}回目`);
+        if (ctx.lookups > 10) return { r: 'permerror', why: 'DNSを引く項目（include、a、mx など）が10回を超えた' };
+      }
+      let match = false;
+      if (mech === 'all') match = true;
+      else if (mech === 'ip4') match = inCidr(ip, `${arg}/${len ?? 32}`);
+      else if (mech === 'a') match = lookup(arg || dom, 'A').some(a => inCidr(ip, `${a}/${len ?? 32}`));
+      else if (mech === 'mx') {
+        for (const v of lookup(arg || dom, 'MX')) { const h = String(v).split(/\s+/)[1]; if (h && lookup(h, 'A').some(a => inCidr(ip, `${a}/${len ?? 32}`))) { match = true; break; } }
+      } else if (mech === 'include') {
+        if (!arg) return { r: 'permerror', why: 'include の先が書かれていない' };
+        L(`受信側：include の先（${arg}）のSPFを調べます。`, '', 'recv', 'includeの先を調べる');
+        const sub = checkHost(arg, depth + 1);
+        if (sub.r === 'permerror' || sub.r === 'none') return { r: 'permerror', why: sub.r === 'none' ? `include の先（${arg}）にSPFレコードがない` : sub.why };
+        if (sub.r === 'temperror') return sub;
+        match = sub.r === 'pass';
+      } else if (mech === 'exists') match = lookup(arg, 'A').length > 0;
+      if (match) {
+        const r = { '+': 'pass', '-': 'fail', '~': 'softfail', '?': 'neutral' }[q];
+        return { r, why: `「${term}」に当てはまった（${dom} のレコード）` };
+      }
+    }
+    if (redirect) {
+      ctx.lookups++;
+      if (ctx.lookups > 10) return { r: 'permerror', why: 'DNSを引く項目が10回を超えた' };
+      const sub = checkHost(redirect, depth + 1);
+      return sub.r === 'none' ? { r: 'permerror', why: `redirect の先（${redirect}）にSPFレコードがない` } : sub;
+    }
+    return { r: 'neutral', why: 'どの項目にも当てはまらなかった' };
+  }
+  L(`受信側：【SPF】エンベロープの送り主（MAIL FROM）のドメイン ${spfDomain} のSPFレコードを調べ、送ってきたIPアドレス ${ip} が許されているかを確かめます。`, '', 'recv', 'SPFを確かめる');
+  const spf = checkHost(spfDomain, 0);
+  L(`受信側：SPFの結果は ${SPF_WORD[spf.r]}。理由：${spf.why}。`, spf.r === 'pass' ? 'good' : 'bad', 'recv', `SPF ${spf.r}`);
+
+  // ---- DKIM（RFC 6376） ----
+  const dkim = [];
+  if (!mail.sigs.length) L('受信側：【DKIM】DKIM-Signature（署名）が付いていません（none）。', 'bad', 'recv', 'DKIM 署名なし');
+  for (const s of mail.sigs) {
+    L(`受信側：【DKIM】署名（d=${s.d}、s=${s.s}）を確かめます。公開鍵を ${s.s}._domainkey.${s.d} から取り出します。`, '', 'recv', 'DKIMを確かめる');
+    const txt = lookup(`${s.s}._domainkey.${s.d}`, 'TXT').find(v => /^v=DKIM1/i.test(v) || /(^|;)\s*p=/.test(v));
+    let r, why;
+    if (!txt) { r = 'permerror'; why = '公開鍵が見つからない'; }
+    else {
+      const p = (/(?:^|;)\s*p=([^;]*)/.exec(txt) || [])[1]?.trim() ?? null;
+      const bh = fp(mail.body), hh = fp(s.h.map(k => mail[k]).join('\n'));
+      if (p === null) { r = 'permerror'; why = '公開鍵のレコードに p= がない'; }
+      else if (p === '') { r = 'fail'; why = '公開鍵が取り消されている（p= が空）'; }
+      else if (p !== pubKey(s.key)) { r = 'fail'; why = '署名した秘密鍵と、DNSの公開鍵が組にならない（署名が合わない）'; }
+      else if (bh !== s.bh) { r = 'fail'; why = `本文の指紋（bh=）が合わない：署名の後で本文が変わった（署名時 ${s.bh} → 今 ${bh}）`; }
+      else if (hh !== s.hh) { r = 'fail'; why = '署名したヘッダ（From、To、Subject）の内容が、署名の後で変わった'; }
+      else { r = 'pass'; why = '公開鍵で署名を確かめられ、本文と署名したヘッダも変わっていない'; }
+    }
+    dkim.push({ d: s.d, s: s.s, r, why });
+    L(`受信側：DKIM（d=${s.d}）の結果は ${r}。理由：${why}。`, r === 'pass' ? 'good' : 'bad', 'recv', `DKIM ${r}`);
+  }
+
+  // ---- DMARC（RFC 7489） ----
+  const fromDom = domainOf(mail.from), org = orgDomain(fromDom);
+  L(`受信側：【DMARC】画面に表示される送り主（From）のドメイン ${fromDom} の、DMARCのレコードを調べます。`, '', 'recv', 'DMARCを確かめる');
+  const parseDmarc = (vals) => {
+    const v = vals.find(x => /^v=DMARC1\s*(;|$)/.test(x.trim()));
+    if (!v) return null;
+    const tags = {};
+    for (const part of v.split(';')) { const [k, ...rest] = part.split('='); if (k && rest.length) tags[k.trim().toLowerCase()] = rest.join('=').trim(); }
+    return tags;
+  };
+  let rec = parseDmarc(lookup(`_dmarc.${fromDom}`, 'TXT')), viaOrg = false;
+  if (!rec && org !== fromDom) { rec = parseDmarc(lookup(`_dmarc.${org}`, 'TXT')); viaOrg = !!rec; }
+  const aligned = (a, b, mode) => (mode === 's' ? a === b : orgDomain(a) === orgDomain(b));
+  let dmarc, disposition;
+  const spfAligned = spf.r === 'pass' && rec && aligned(spfDomain, fromDom, rec.aspf);
+  const dkimAligned = rec && dkim.find(x => x.r === 'pass' && aligned(x.d, fromDom, rec.adkim));
+  if (!rec) {
+    dmarc = { r: 'none', why: `${fromDom} にDMARCのレコードがない` };
+    disposition = 'inbox';
+    L(`受信側：DMARCのレコードがないので、DMARCの判定はできません（none）。この教材の受信側は、受信箱に入れます。`, 'bad', 'recv', 'DMARCなし');
+  } else {
+    const okSpf = spf.r === 'pass' ? (spfAligned ? `SPFは合格で、MAIL FROMのドメイン（${spfDomain}）がFromと一致` : `SPFは合格だが、MAIL FROMのドメイン（${spfDomain}）がFrom（${fromDom}）と一致しない`) : 'SPFは合格していない';
+    const okDkim = dkim.length ? (dkimAligned ? `DKIMは d=${dkimAligned.d} で合格し、Fromと一致` : `DKIMは${dkim.some(x => x.r === 'pass') ? `合格したが d=（${dkim.filter(x => x.r === 'pass').map(x => x.d).join('、')}）がFromと一致しない` : '合格していない'}`) : 'DKIMの署名がない';
+    let p = (rec.p || 'none').toLowerCase();
+    if (viaOrg && rec.sp) p = rec.sp.toLowerCase();
+    if (!['none', 'quarantine', 'reject'].includes(p)) p = 'none';
+    if (spfAligned || dkimAligned) {
+      dmarc = { r: 'pass', why: `${okSpf}。${okDkim}`, p };
+      disposition = 'inbox';
+      L(`受信側：DMARCは合格（pass）。${okSpf}。${okDkim}。`, 'good', 'recv', 'DMARC pass');
+    } else {
+      dmarc = { r: 'fail', why: `${okSpf}。${okDkim}`, p };
+      disposition = p === 'reject' ? 'reject' : p === 'quarantine' ? 'spam' : 'inbox';
+      L(`受信側：DMARCは不合格（fail）。${okSpf}。${okDkim}。ポリシーは p=${p}（${{ none: '何もしない：監視だけ', quarantine: '隔離：迷惑メールへ', reject: '拒否' }[p]}）なので、${{ inbox: '受信箱に入れます', spam: '迷惑メールのフォルダに入れます', reject: '受け取りを拒否します' }[disposition]}。`, 'bad', 'recv', `DMARC fail → ${p}`);
+    }
+  }
+  const ar = `Authentication-Results: ${RECV_HOST}; spf=${spf.r} smtp.mailfrom=${spfDomain}; ${dkim.length ? dkim.map(x => `dkim=${x.r} header.d=${x.d}`).join('; ') : 'dkim=none'}; dmarc=${dmarc.r}${dmarc.p ? ` (p=${dmarc.p})` : ''} header.from=${fromDom}`;
+  if (disposition === 'reject') {
+    hop('recv', lastId, { reject: true });
+    L(`${N(lastId).name}：「550 拒否されました」という応答を受け取りました。送り主にエラーのメールを返します。`, 'bad', lastId, '拒否された');
+  } else {
+    hop('recv', 'box', { deliver: disposition });
+    L(`受信者のメールボックス：${disposition === 'inbox' ? '受信箱' : '迷惑メールのフォルダ'}にメールが入りました。`, disposition === 'inbox' && !m.spoof ? 'good' : 'bad', 'box', disposition === 'inbox' ? '受信箱へ' : '迷惑メールへ');
+  }
+  const word = { inbox: '受信箱に届きました', spam: '迷惑メールのフォルダに入りました', reject: '受け取りを拒否されました' }[disposition];
+  out.result = { msg: m, mail, spf, dkim, dmarc, disposition, ar, ok: m.spoof ? disposition !== 'inbox' : disposition === 'inbox',
+    text: `${m.spoof ? '' : ''}「${m.label}」は${word}（SPF=${spf.r}、DKIM=${dkim.length ? dkim.map(x => x.r).join('/') : 'none'}、DMARC=${dmarc.r}）。${m.spoof && disposition === 'inbox' ? 'なりすましメールが受信箱に入ってしまいました！' : ''}` };
+  out.maxT = t + 1;
+  out.logs.push({ t: out.maxT, text: out.result.text, cls: (out.result.ok ? 'good' : 'bad') + ' summary', nodeId: null, tag: null });
+  return out;
+}
+
+/* =====================================================================
+   記録・再生（テーマ2と同じしくみ）
+   ===================================================================== */
+function addLogLine(li) { logList.querySelector('.placeholder')?.remove(); logList.appendChild(li); logList.scrollTop = logList.scrollHeight; }
+function log(text, cls = '') { const li = document.createElement('li'); if (cls) li.className = cls; li.textContent = text; addLogLine(li); }
+const BOTH = ['good', 'bad', 'head', 'summary'];
+function logSim(e) {
+  const li = document.createElement('li');
+  const cl = e.cls.split(' ').filter(Boolean);
+  if (!cl.some(c => BOTH.includes(c))) cl.push('detail-only');
+  li.className = cl.join(' ');
+  const tk = document.createElement('span'); tk.className = 'tick'; tk.textContent = cl.includes('head') ? '' : `コマ${e.t}`;
+  li.appendChild(tk); li.appendChild(document.createTextNode(e.text));
+  addLogLine(li);
+}
+function msgLabel(m) {
+  if (m.smtp) return { text: 'メール', color: '#6a1b9a', long: `メール（MAIL FROM ${m.mail.mailFrom}／From ${m.mail.from}／件名「${m.mail.subject}」）` };
+  if (m.dnsq) return { text: `${m.type}?`, color: '#0a4a8a', long: `DNSの問い合わせ（${m.name} の ${m.type}）` };
+  if (m.dnsa) return { text: m.values.length ? '答え' : 'なし', color: m.values.length ? '#1d6b3a' : '#3d4650', long: `DNSの答え（${m.values.length ? m.values.join(' ／ ') : 'レコードなし'}）` };
+  if (m.reject) return { text: '550 拒否', color: '#a61b1b', long: '受け取りを拒否（550）' };
+  if (m.deliver === 'inbox') return { text: '受信箱', color: '#1d6b3a', long: '受信箱に入れる' };
+  return { text: '迷惑メール', color: '#8a4b00', long: '迷惑メールのフォルダに入れる' };
+}
+function logHops(t, hops) {
+  for (const h of hops) {
+    const li = document.createElement('li');
+    li.className = 'simple-only';
+    const tk = document.createElement('span'); tk.className = 'tick'; tk.textContent = `コマ${t}`;
+    li.appendChild(tk);
+    li.appendChild(document.createTextNode(`${nodeById(h.from)?.name} → ${nodeById(h.to)?.name}：${msgLabel(h.msg).long}`));
+    if (h.msg.smtp) {
+      const b = document.createElement('button');
+      b.className = 'btn sub btn-small see'; b.textContent = '中身';
+      b.onclick = () => { state.selected = { kind: 'mail', mail: h.msg.mail }; renderInfo(); };
+      li.appendChild(b);
+    }
+    addLogLine(li);
+  }
+}
+$('log-clear').onclick = () => { logList.innerHTML = '<li class="placeholder">ここに、行った操作や、受信側のサーバが確かめた順番が記録されます。</li>'; };
+function setLogMode(m) { state.logMode = m; logList.classList.toggle('simple', m === 'simple'); $('log-mode').textContent = m === 'simple' ? 'くわしく表示にする' : 'かんたん表示にする'; }
+$('log-mode').onclick = () => setLogMode(state.logMode === 'simple' ? 'detail' : 'simple');
+function locked() { if (!state.busy) return false; log('再生中は変更できません。再生が終わるか「最後まで」を押してから操作してください。', 'muted'); return true; }
+
+const player = { sim: null, tick: 0, progress: 0, playing: false, stepOnce: false, last: 0 };
+const cloneWorld = () => clone({ nodes: state.nodes, dns: state.dns, msgs: state.msgs });
+function startSim(msgId) {
+  if (state.busy) return;
+  const sim = simulate(cloneWorld(), { msg: msgId });
+  logSim({ t: 0, text: `―― 「${sim.result.msg.label}」を送る ――`, cls: 'head' });
+  state.busy = true; state.simCount++;
+  Object.assign(player, { sim, tick: 0, progress: 0, playing: true, stepOnce: false, last: 0 });
+  $('player').hidden = false;
+  render(); showTick(0);
+  requestAnimationFrame(loop);
+}
+function showTick(t) {
+  const sim = player.sim;
+  for (const l of sim.logs) if (l.t === t) logSim(l);
+  logHops(t, sim.hops.filter(h => h.t === t));
+  renderBubbles(sim.logs.filter(l => l.t === t && l.tag && l.nodeId));
+  updatePlayerUI();
+}
+function renderBubbles(list) {
+  bubbles.innerHTML = '';
+  canvas.querySelectorAll('.node.active').forEach(el => el.classList.remove('active'));
+  const mp = new Map();
+  for (const e of list) {
+    if (!mp.has(e.nodeId)) mp.set(e.nodeId, { tags: [], cls: '' });
+    const b = mp.get(e.nodeId);
+    if (!b.tags.includes(e.tag)) b.tags.push(e.tag);
+    if (e.cls.includes('bad')) b.cls = 'bad'; else if (e.cls.includes('good') && b.cls !== 'bad') b.cls = 'good';
+  }
+  for (const [id, b] of mp) {
+    const n = nodeById(id); if (!n) continue;
+    const div = document.createElement('div');
+    div.className = `bubble ${b.cls}`;
+    div.style.left = (n.x + NW / 2) + 'px';
+    div.style.top = (n.y < 40 ? n.y + NH + 30 : n.y - 6) + 'px';
+    div.textContent = b.tags.slice(-2).join('／');
+    bubbles.appendChild(div);
+    canvas.querySelector(`.node[data-id="${id}"]`)?.classList.add('active');
+  }
+}
+function loop(ts) {
+  if (!player.sim) return;
+  const dt = player.last ? ts - player.last : 0;
+  player.last = ts;
+  if (player.playing) {
+    player.progress += dt / Number($('speed').value);
+    if (player.progress >= 1) {
+      player.progress = 0; player.tick++;
+      if (player.tick > player.sim.maxT) { finish(); return; }
+      showTick(player.tick);
+      if (player.stepOnce) { player.playing = false; player.stepOnce = false; updatePlayerUI(); }
+    }
+  }
+  drawPackets();
+  requestAnimationFrame(loop);
+}
+function finish() {
+  if (!player.sim) return;
+  for (let t = player.tick + 1; t <= player.sim.maxT; t++) showTick(t);
+  const r = player.sim.result;
+  state.history.unshift({ label: r.msg.label, subject: r.mail.subject, from: r.mail.from, disposition: r.disposition, ar: r.ar, spoof: !!r.msg.spoof });
+  state.lastResult = r;
+  player.sim = null; state.busy = false;
+  packets.innerHTML = ''; bubbles.innerHTML = '';
+  $('player').hidden = true;
+  state.selected = { kind: 'result' };
+  render();
+}
+function updatePlayerUI() {
+  if (!player.sim) return;
+  $('tick-count').textContent = `コマ ${player.tick} / ${player.sim.maxT}`;
+  $('play-btn').textContent = player.playing ? '一時停止' : '再生';
+  $('step-btn').disabled = player.playing;
+}
+$('play-btn').onclick = () => { player.playing = !player.playing; player.stepOnce = false; updatePlayerUI(); };
+$('step-btn').onclick = () => { if (!player.playing) { player.playing = true; player.stepOnce = true; updatePlayerUI(); } };
+$('end-btn').onclick = () => finish();
+function drawPackets() {
+  packets.innerHTML = '';
+  if (!player.sim) return;
+  const k = Math.min(1, player.progress);
+  for (const h of player.sim.hops) {
+    if (h.t !== player.tick + 1) continue;
+    const a = nodeById(h.from), b = nodeById(h.to);
+    if (!a || !b) continue;
+    const x = a.x + NW / 2 + (b.x - a.x) * k, y = a.y + NH / 2 + (b.y - a.y) * k;
+    const { text, color } = msgLabel(h.msg);
+    const w = text.length * 15 + 18;
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.innerHTML = `<rect x="${x - w / 2}" y="${y - 15}" width="${w}" height="30" rx="8" fill="${color}" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y + 5}" text-anchor="middle">${esc(text)}</text>`;
+    packets.appendChild(g);
+  }
+}
+
+/* =====================================================================
+   画面を描く
+   ===================================================================== */
+function render() { renderLayout(); renderNodes(); renderLinks(); renderTools(); renderInfo(); renderWindow(); renderPane(); updateTutorial(); }
+const paneShown = () => state.view === 'home' || (state.view === 'case' && !state.caseId);
+function renderLayout() {
+  const v = state.view, ps = paneShown();
+  $('layout').classList.toggle('no-tools', ps);
+  $('tools').hidden = ps; $('canvas-wrap').hidden = ps; $('legend').hidden = ps; $('pane').hidden = !ps;
+  $('work-title').textContent = v === 'home' ? 'はじめに' : v === 'case' ? (inCase() ? `ケース${CASES.indexOf(currentCase()) + 1}：${currentCase().company}` : 'ケース一覧') : '作業エリア';
+  document.querySelectorAll('.views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v ? 'true' : 'false'));
+}
+function renderNodes() {
+  canvas.querySelectorAll('.node').forEach(el => el.remove());
+  for (const n of state.nodes) {
+    const k = KINDS[n.kind];
+    const el = document.createElement('div');
+    el.className = 'node' + (state.selected?.kind === 'node' && state.selected.id === n.id ? ' selected' : '');
+    el.dataset.id = n.id;
+    el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; el.style.borderColor = k.color;
+    if (n.locked) el.style.borderStyle = 'dashed';
+    el.tabIndex = 0; el.setAttribute('role', 'button');
+    const sub = n.host || n.ip || '';
+    el.setAttribute('aria-label', `${n.name}。${sub}`);
+    el.innerHTML = k.icon(k.color) + `<span>${esc(n.name)}</span><span class="sub">${esc(sub)}</span>`;
+    el.addEventListener('click', () => { state.selected = { kind: 'node', id: n.id }; renderNodes(); renderInfo(); });
+    el.addEventListener('dblclick', () => openWindow(n.id));
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openWindow(n.id); } });
+    canvas.appendChild(el);
+  }
+}
+function renderLinks() {
+  linksSvg.innerHTML = state.links.map(([a, b]) => {
+    const A = nodeById(a), B = nodeById(b);
+    return A && B ? `<line x1="${A.x + NW / 2}" y1="${A.y + NH / 2}" x2="${B.x + NW / 2}" y2="${B.y + NH / 2}"/>` : '';
+  }).join('');
+}
+function sendList() {
+  const dis = state.busy ? 'disabled' : '';
+  return `<h3>メールを送る</h3><ul style="list-style:none;padding:0;margin:0;display:grid;gap:0.4rem">${state.msgs.map(m => `<li><button class="btn ${m.spoof ? 'sub' : ''}" style="width:100%;text-align:left" data-send="${m.id}" ${dis}>${esc(m.label)}</button></li>`).join('')}</ul>`;
+}
+function renderTools() {
+  const t = $('tools');
+  if (paneShown()) { t.innerHTML = ''; return; }
+  const dis = state.busy ? 'disabled' : '';
+  if (!inCase()) {
+    t.innerHTML = `<h2>操作</h2><p>左のボタンでメールを送り、受信側のサーバの確かめ方を見ましょう。機器をダブルクリックすると、設定を変えられます。</p>
+      ${sendList()}
+      <h3>練習用の設定</h3><div class="btn-row"><button class="btn sub" id="reset-btn" ${dis}>最初の状態に戻す</button><button class="btn" id="tut-btn" ${dis}>チュートリアル</button></div>`;
+    $('reset-btn').onclick = () => { state.tut = null; loadScenario(SAMPLE()); log('練習用の設定を最初の状態に戻しました。', 'head'); };
+    $('tut-btn').onclick = () => startTutorial();
+  } else {
+    const cs = currentCase(), r = state.caseRun, idx = CASES.indexOf(cs);
+    t.innerHTML = `<h2>ケース${idx + 1}</h2>
+      <p><strong>${cs.company}</strong><br>難しさ <span class="stars">${'★'.repeat(cs.level)}${'☆'.repeat(3 - cs.level)}</span></p>
+      <div class="ticket"><p class="from">問い合わせ：${cs.ticket.from}</p>${cs.ticket.body.map(p => `<p>${p}</p>`).join('')}</div>
+      <h3>あなたの仕事</h3>
+      <p>原因を調べて直し、正しいメールは受信箱に届き、なりすましは止まるようにしてください。直したら「対応完了を報告」を押します。</p>
+      <p class="hint-small">できること：自社（${esc(state.editable.join('、'))}）のDNSレコードを変える／送信側・メーリングリストの設定を変える。点線の枠の機器は変えられません。</p>
+      ${sendList()}
+      <div class="btn-row"><button class="btn" id="report-btn" ${dis}>対応完了を報告</button></div>
+      ${r.items ? `<h3>判定の結果${r.solved ? '：解決！' : ''}</h3><ul class="checklist">${r.items.map(([l, v]) => `<li><span class="${v ? 'ok' : 'ng'}">${v ? '○' : '✕'}</span> ${l}</li>`).join('')}</ul>` : ''}
+      ${r.solved ? `<div class="msg ok"><strong>解決しました ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</strong><br>説明の欄に解説があります。<button class="btn sub btn-small" id="debrief-btn">解説を見る</button></div>` : ''}
+      <h3>ヒント（${r.hints} / 3）</h3>
+      ${cs.hints.slice(0, r.hints).map((h, i) => `<div class="hint-box"><strong>ヒント${i + 1}：</strong>${h}</div>`).join('')}
+      ${r.hints < 3 ? `<button class="btn sub btn-small" id="hint-btn">ヒント${r.hints + 1}を見る</button>` : ''}
+      <div class="btn-row"><button class="btn sub btn-small" id="case-reset" ${dis}>最初からやり直す</button><button class="btn sub btn-small" id="case-list" ${dis}>ケース一覧へ戻る</button></div>
+      <p class="fiction">※会社・人物・出来事・ドメイン名は架空です。実在の企業・団体とは関係ありません。</p>`;
+    $('report-btn').onclick = () => reportCase();
+    const hb = $('hint-btn'); if (hb) hb.onclick = () => { r.hints++; log(`ヒント${r.hints}を見ました。`, 'muted'); renderTools(); };
+    const db = $('debrief-btn'); if (db) db.onclick = () => { state.selected = { kind: 'debrief' }; renderInfo(); };
+    $('case-reset').onclick = () => startCase(cs.id);
+    $('case-list').onclick = () => { state.caseId = null; state.selected = null; render(); };
+  }
+  t.querySelectorAll('[data-send]').forEach(b => { b.onclick = () => startSim(b.dataset.send); });
+}
+
+/* ===== 説明パネル ===== */
+function mailPanel(mail) {
+  const row = (k, v) => `<tr><th>${k}</th><td class="mono">${v}</td></tr>`;
+  return `<p><strong>メールの中身</strong></p>
+    <div class="layer"><h4>エンベロープ（SMTPのやり取り）</h4><div class="tbl-wrap"><table class="tbl"><tbody>${row('MAIL FROM', esc(mail.mailFrom) + '<br><small>SPFはこのドメインを調べる</small>')}${row('RCPT TO', esc(mail.to))}</tbody></table></div></div>
+    <div class="layer"><h4>ヘッダ</h4><div class="tbl-wrap"><table class="tbl"><tbody>
+      ${row('From', esc(mail.from) + '<br><small>画面に表示される送り主。DMARCはこのドメインを守る</small>')}
+      ${mail.replyTo ? row('Reply-To', esc(mail.replyTo)) : ''}
+      ${row('To', esc(mail.to))}${row('Subject', esc(mail.subject))}
+      ${mail.sigs.map(s => row('DKIM-Signature', esc(`v=1; a=rsa-sha256; c=relaxed/relaxed; d=${s.d}; s=${s.s}; h=from:to:subject; bh=${s.bh}; b=${s.b}`) + `<br><small>${esc(s.by)} が署名</small>`)).join('')}
+    </tbody></table></div></div>
+    <div class="layer"><h4>本文</h4><p class="mono" style="white-space:pre-wrap">${esc(mail.body)}</p></div>
+    <div class="note"><strong>単純化：</strong>bh=（本文の指紋）と b=（署名）は本物の暗号ではなく、見た目をまねた短い値です。実際の bh= はSHA-256のハッシュをBase64で書いたもの、b= はRSAなどの署名です。</div>
+    <p class="source">根拠：RFC 5321 3.3節、RFC 5322 3.6節、RFC 6376 3.5節</p>
+    <button class="btn sub" id="info-close">閉じる</button>`;
+}
+function resultPanel(r) {
+  const word = { inbox: '受信箱', spam: '迷惑メールのフォルダ', reject: '受け取り拒否' }[r.disposition];
+  return `<h3>結果：${word}</h3>
+    <p>「${esc(r.msg.label)}」</p>
+    <div class="tbl-wrap"><table class="tbl"><tbody>
+      <tr><th>SPF</th><td><strong>${r.spf.r}</strong><br><small>${esc(r.spf.why)}</small></td></tr>
+      <tr><th>DKIM</th><td>${r.dkim.length ? r.dkim.map(x => `<strong>${x.r}</strong>（d=${esc(x.d)}）<br><small>${esc(x.why)}</small>`).join('<br>') : '<strong>none</strong><br><small>署名がない</small>'}</td></tr>
+      <tr><th>DMARC</th><td><strong>${r.dmarc.r}</strong>${r.dmarc.p ? `（p=${r.dmarc.p}）` : ''}<br><small>${esc(r.dmarc.why)}</small></td></tr>
+    </tbody></table></div>
+    <h3>受信側が付けたヘッダ</h3><p class="mono" style="font-size:0.85rem;word-break:break-all">${esc(r.ar)}</p>
+    <p class="source">根拠：RFC 8601（Authentication-Results）</p>
+    <button class="btn sub" id="see-mail">メールの中身を見る</button>`;
+}
+function debriefPanel() {
+  const cs = currentCase(), r = state.caseRun;
+  if (!cs || !r?.solved) return INFO.home;
+  const e = cs.explain;
+  return `<h3>解決しました <span class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</span></h3>
+    <p>判定 ${r.reports} 回／ヒント ${r.hints} 個</p>
+    <h3>原因</h3><p>${e.cause}</p><h3>なぜその症状になったか</h3><p>${e.why}</p><h3>対応</h3><p>${e.fix}</p>
+    ${e.caution ? `<div class="note"><strong>実際の対応では：</strong>${e.caution}</div>` : ''}
+    <h3>再発を防ぐには</h3><ul>${e.prevent.map(x => `<li>${x}</li>`).join('')}</ul>
+    <h3>情報処理安全確保支援士の試験との関係</h3><p>${e.exam}</p>
+    <p class="source">根拠：${e.refs}</p>`;
+}
+function renderInfo() {
+  const s = state.selected;
+  if (s?.kind === 'node' && nodeById(s.id)) {
+    const n = nodeById(s.id);
+    infoBody.innerHTML = `<p><strong>選んでいる機器：${esc(n.name)}</strong>${n.locked ? '（変えられません）' : ''}</p>
+      ${n.ip ? `<p>IPアドレス：<span class="mono">${esc(n.ip)}</span>${n.domain ? `<br>ドメイン：<span class="mono">${esc(n.domain)}</span>` : ''}</p>` : ''}
+      <button class="btn" id="open-win">設定ウィンドウを開く</button><p class="hint-small">ダブルクリックでも開けます。</p>${INFO[n.kind]}`;
+    $('open-win').onclick = () => openWindow(n.id);
+  } else if (s?.kind === 'mail') {
+    infoBody.innerHTML = mailPanel(s.mail);
+    $('info-close').onclick = () => { state.selected = null; renderInfo(); };
+  } else if (s?.kind === 'result' && state.lastResult) {
+    infoBody.innerHTML = resultPanel(state.lastResult);
+    $('see-mail').onclick = () => { state.selected = { kind: 'mail', mail: state.lastResult.mail }; renderInfo(); };
+  } else if (s?.kind === 'debrief') {
+    infoBody.innerHTML = debriefPanel();
+  } else {
+    infoBody.innerHTML = state.view === 'free' ? INFO.free : INFO.home;
+  }
+}
+
+/* ===== 設定ウィンドウ ===== */
+const TABS = {
+  server: [['settings', '送信の設定'], ['about', '説明']],
+  service: [['settings', '送信の設定'], ['about', '説明']],
+  list: [['settings', '配り直しの設定'], ['about', '説明']],
+  attacker: [['about', '説明']],
+  receiver: [['last', '最後に受け取ったメール'], ['about', '説明']],
+  dns: [['records', 'レコード'], ['about', '説明']],
+  mailbox: [['box', 'メールボックス'], ['about', '説明']],
+};
+function openWindow(id, tab) {
+  const n = nodeById(id); if (!n) return;
+  state.selected = { kind: 'node', id };
+  const first = !state.win;
+  state.win = { id, tab: tab || TABS[n.kind][0][0], edit: null };
+  render();
+  if (first) placeWindow();
+}
+function closeWindow() { state.win = null; renderWindow(); updateTutorial(); }
+function placeWindow() {
+  if (state.winPos) { win.style.left = state.winPos.x + 'px'; win.style.top = state.winPos.y + 'px'; return; }
+  win.style.left = Math.max(8, window.innerWidth - win.offsetWidth - 16) + 'px';
+  win.style.top = Math.max(8, Math.min(96, window.innerHeight - win.offsetHeight - 8)) + 'px';
+}
+function setMsg(n, kind, text) { state.msg = { id: n.id, kind, text }; }
+const editableName = (name) => state.editable.some(d => isSub(name, d));
+
+function winBody(n, tab) {
+  const dis = (state.busy || n.locked) ? 'disabled' : '';
+  let h = state.busy ? '<div class="msg warn">再生中は変更できません。</div>' : '';
+  if (n.locked) h += '<div class="msg warn">この機器は社外のものなので、設定は見られますが変えられません。</div>';
+  if (state.msg?.id === n.id) h += `<div class="msg ${state.msg.kind}">${state.msg.text}</div>`;
+  if (tab === 'settings' && n.kind === 'server') {
+    const k = n.dkim;
+    h += `<h3>送信の設定</h3><form class="cfg-grid" id="cfg-form">
+      <span class="lbl">IPアドレス</span><code>${esc(n.ip)}</code>
+      <label for="f-on">DKIMで署名する</label><select id="f-on" name="on" ${dis}><option value="1" ${k.on ? 'selected' : ''}>する</option><option value="0" ${k.on ? '' : 'selected'}>しない</option></select>
+      <label for="f-sel">セレクタ（s=）</label><input id="f-sel" name="sel" value="${esc(k.s)}" ${dis}>
+      <label for="f-key">署名に使う秘密鍵</label><select id="f-key" name="key" ${dis}>${n.keys.map(x => `<option value="${x}" ${x === k.key ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+      <span></span><div><button class="btn" ${dis}>保存</button></div></form>
+      ${dnsHint(`${k.s}._domainkey.${k.d}`, dkimTxt(k.key), dis)}`;
+  } else if (tab === 'settings' && n.kind === 'service') {
+    const company = state.editable[0] || 'sample.example';
+    h += `<h3>送信の設定（サービスの管理画面）</h3><form class="cfg-grid" id="cfg-form">
+      <span class="lbl">サーバのIPアドレス</span><code>${esc(n.ip)}</code>
+      <label for="f-rp">エンベロープの送り主（MAIL FROM）</label><select id="f-rp" name="rp" ${dis}><option value="1" ${n.ownReturnPath ? 'selected' : ''}>お客様のドメインを使う</option><option value="0" ${n.ownReturnPath ? '' : 'selected'}>サービスのドメイン（bounce.${esc(n.domain)}）を使う</option></select>
+      <label for="f-dk">DKIM署名のドメイン</label><select id="f-dk" name="dk" ${dis}><option value="1" ${n.ownDkim ? 'selected' : ''}>お客様のドメインで署名する</option><option value="0" ${n.ownDkim ? '' : 'selected'}>サービスのドメイン（${esc(n.domain)}）で署名する</option></select>
+      <span class="lbl">セレクタ</span><code>${esc(n.selector)}</code>
+      <span></span><div><button class="btn" ${dis}>保存</button></div></form>
+      <h3>お客様のDNSに必要な設定</h3>
+      <p>SPF：お客様のSPFレコードに <code>include:${n.domain === 'haishin.example' ? '_spf.haishin.example' : n.domain === 'cloudmail.example' ? '_spf.cloudmail.example' : '_spf.' + esc(n.domain)}</code> を加えてください（エンベロープの送り主にお客様のドメインを使う場合）。</p>
+      ${dnsHint(`${n.selector}._domainkey.${company}`, dkimTxt(n.dkimKey), dis, 'お客様のドメインで署名する場合は、次の公開鍵をDNSに登録してください。')}`;
+  } else if (tab === 'settings' && n.kind === 'list') {
+    h += `<h3>配り直しの設定</h3><form class="cfg-grid" id="cfg-form">
+      <label for="f-tag">件名の先頭に [${esc(n.domain.split('.')[0])}-ml] を付ける</label><select id="f-tag" name="tag" ${dis}><option value="1" ${n.tag ? 'selected' : ''}>付ける</option><option value="0" ${n.tag ? '' : 'selected'}>付けない</option></select>
+      <label for="f-foot">本文の最後に退会の案内を足す</label><select id="f-foot" name="foot" ${dis}><option value="1" ${n.footer ? 'selected' : ''}>足す</option><option value="0" ${n.footer ? '' : 'selected'}>足さない</option></select>
+      <label for="f-rw">Fromをメーリングリストのアドレスに書き換える</label><select id="f-rw" name="rw" ${dis}><option value="1" ${n.rewriteFrom ? 'selected' : ''}>書き換える</option><option value="0" ${n.rewriteFrom ? '' : 'selected'}>書き換えない</option></select>
+      <span></span><div><button class="btn" ${dis}>保存</button></div></form>
+      <div class="note">エンベロープの送り主は、いつも ml-bounces@${esc(n.domain)} に変えて送り直します。署名は、元の署名を残したまま、自分の署名（d=${esc(n.dkim.d)}）を足します。</div>`;
+  } else if (tab === 'records') {
+    const bdis = state.busy ? 'disabled' : '';
+    const rows = state.dns.map((r, i) => ({ r, i })).sort((a, b) => (editableName(b.r.name) - editableName(a.r.name)));
+    h += `<h3>DNSのレコード</h3><p>変えられるのは、自社のドメイン（${esc(state.editable.join('、'))}）の行だけです。</p>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>名前</th><th>種類</th><th>値</th><th></th></tr></thead><tbody>${rows.map(({ r, i }) => `<tr class="${editableName(r.name) ? '' : 'ro'}"><td class="mono">${esc(r.name)}</td><td>${r.type}</td><td class="mono" style="word-break:break-all">${esc(r.value)}</td><td style="white-space:nowrap">${editableName(r.name) ? `<button class="btn sub btn-small" data-edit-rr="${i}" ${bdis}>編集</button> <button class="btn sub btn-small" data-del-rr="${i}" ${bdis}>削除</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+    const e = state.win.edit !== null ? state.dns[state.win.edit] : (state.form.prefill || null);
+    h += `<h3>${state.win.edit !== null ? 'レコードを編集' : 'レコードを追加'}</h3><form class="cfg-grid" id="rr-form">
+      <label for="f-rname">名前</label><input id="f-rname" name="rname" value="${esc(e?.name ?? '')}" placeholder="例：_dmarc.${esc(state.editable[0] || '')}" ${bdis}>
+      <label for="f-rtype">種類</label><select id="f-rtype" name="rtype" ${bdis}>${['TXT', 'A', 'MX'].map(t => `<option ${e?.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <label for="f-rvalue">値</label><input id="f-rvalue" name="rvalue" value="${esc(e?.value ?? '')}" placeholder="例：v=DMARC1; p=reject" ${bdis}>
+      <span></span><div class="btn-row"><button class="btn" ${bdis}>${state.win.edit !== null ? 'この内容で更新' : '追加'}</button>${state.win.edit !== null || state.form.prefill ? '<button type="button" class="btn sub" id="rr-cancel">やめる</button>' : ''}</div></form>
+      <div class="note"><strong>書き方の例：</strong><br>SPF：名前 <code>${esc(state.editable[0] || 'example.example')}</code>、値 <code>v=spf1 ip4:198.51.100.25 include:_spf.haishin.example -all</code><br>DMARC：名前 <code>_dmarc.${esc(state.editable[0] || 'example.example')}</code>、値 <code>v=DMARC1; p=reject; rua=mailto:…</code><br>DKIM：名前 <code>セレクタ._domainkey.${esc(state.editable[0] || 'example.example')}</code>、値 <code>v=DKIM1; k=rsa; p=…</code></div>`;
+  } else if (tab === 'last') {
+    h += state.lastResult ? resultPanel(state.lastResult).replace('<button class="btn sub" id="see-mail">メールの中身を見る</button>', '') : '<p>（まだメールを受け取っていません）</p>';
+  } else if (tab === 'box') {
+    h += `<h3>メールボックス（新しい順）</h3>` + (state.history.length
+      ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>場所</th><th>From</th><th>件名</th></tr></thead><tbody>${state.history.map(x => `<tr><td><strong>${{ inbox: '受信箱', spam: '迷惑メール', reject: '（拒否された）' }[x.disposition]}</strong>${x.spoof && x.disposition === 'inbox' ? '<br><small style="color:#a61b1b">なりすまし！</small>' : ''}</td><td class="mono">${esc(x.from)}</td><td>${esc(x.subject)}</td></tr>`).join('')}</tbody></table></div>`
+      : '<p>（まだありません）</p>');
+  } else {
+    h += INFO[n.kind];
+  }
+  return h;
+}
+function dnsHint(name, value, dis, lead = 'この鍵で署名するには、次の公開鍵をDNSに登録しておく必要があります。') {
+  const can = editableName(norm(name));
+  return `<h3>公開鍵（DNSに登録するレコード）</h3><p>${lead}</p>
+    <div class="tbl-wrap"><table class="tbl"><tbody><tr><th>名前</th><td class="mono">${esc(name)}</td></tr><tr><th>種類</th><td>TXT</td></tr><tr><th>値</th><td class="mono" style="word-break:break-all">${esc(value)}</td></tr></tbody></table></div>
+    ${can ? `<button class="btn sub btn-small" id="prefill-btn" data-name="${esc(name)}" data-value="${esc(value)}" ${state.busy ? 'disabled' : ''}>このレコードをDNSの追加欄に入れる</button>` : ''}`;
+}
+
+function renderWindow() {
+  const n = state.win && nodeById(state.win.id);
+  if (!n || paneShown()) { win.hidden = true; win.dataset.key = ''; return; }
+  const tabs = TABS[n.kind];
+  if (!tabs.some(([t]) => t === state.win.tab)) state.win.tab = tabs[0][0];
+  const key = `${n.id}|${state.win.tab}`;
+  const same = win.dataset.key === key;
+  const keep = {};
+  if (same) winBodyEl.querySelectorAll('[data-dirty]').forEach(el => { keep[el.name] = el.value; });
+  const scroll = same ? winBodyEl.scrollTop : 0;
+  win.hidden = false; win.dataset.key = key;
+  $('win-title').textContent = `${n.name}（${KINDS[n.kind].label}）`;
+  $('win-tabs').innerHTML = tabs.map(([t, l]) => `<button role="tab" id="tab-${t}" aria-selected="${t === state.win.tab}" data-tab="${t}">${l}</button>`).join('');
+  winBodyEl.innerHTML = winBody(n, state.win.tab);
+  for (const [k, v] of Object.entries(keep)) { const el = winBodyEl.querySelector(`[name="${k}"]`); if (el && !el.disabled) { el.value = v; el.dataset.dirty = '1'; } }
+  winBodyEl.scrollTop = scroll;
+  $('win-tabs').querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { state.win.tab = b.dataset.tab; state.win.edit = null; state.msg = null; renderWindow(); updateTutorial(); }; });
+  bindWindow(n);
+}
+winBodyEl.addEventListener('input', (e) => { if (e.target.name) e.target.dataset.dirty = '1'; });
+winBodyEl.addEventListener('change', (e) => { if (e.target.name) e.target.dataset.dirty = '1'; });
+const clearDirty = () => winBodyEl.querySelectorAll('[data-dirty]').forEach(el => delete el.dataset.dirty);
+$('win-close').onclick = () => closeWindow();
+$('win-min').onclick = () => { const m = !win.classList.contains('min'); win.classList.toggle('min', m); $('win-min').textContent = m ? '広げる' : 'たたむ'; };
+$('win-head').addEventListener('pointerdown', (e) => {
+  if (e.target.closest('button')) return;
+  const head = $('win-head'), r = win.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top;
+  head.setPointerCapture(e.pointerId);
+  const mv = (ev) => { const x = Math.min(Math.max(0, ev.clientX - ox), window.innerWidth - 120), y = Math.min(Math.max(0, ev.clientY - oy), window.innerHeight - 48); win.style.left = x + 'px'; win.style.top = y + 'px'; state.winPos = { x, y }; };
+  const up = () => { head.removeEventListener('pointermove', mv); head.removeEventListener('pointerup', up); };
+  head.addEventListener('pointermove', mv); head.addEventListener('pointerup', up);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.win) closeWindow(); });
+
+function bindWindow(n) {
+  const f = $('cfg-form');
+  if (f) f.onsubmit = (e) => {
+    e.preventDefault(); if (locked() || n.locked) return;
+    const fd = new FormData(f);
+    if (n.kind === 'server') {
+      const s = String(fd.get('sel')).trim().toLowerCase();
+      if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(s)) { setMsg(n, 'err', 'セレクタは英数字とハイフンで入れてください。'); renderWindow(); return; }
+      n.dkim.on = fd.get('on') === '1'; n.dkim.s = s; n.dkim.key = String(fd.get('key'));
+      log(`${n.name}：DKIM署名を${n.dkim.on ? `する（s=${s}、鍵 ${n.dkim.key}）` : 'しない'}に設定しました。`);
+    } else if (n.kind === 'service') {
+      n.ownReturnPath = fd.get('rp') === '1'; n.ownDkim = fd.get('dk') === '1';
+      log(`${n.name}：MAIL FROMは${n.ownReturnPath ? 'お客様のドメイン' : 'サービスのドメイン'}、DKIM署名は${n.ownDkim ? 'お客様のドメイン' : 'サービスのドメイン'}に設定しました。`);
+    } else if (n.kind === 'list') {
+      n.tag = fd.get('tag') === '1'; n.footer = fd.get('foot') === '1'; n.rewriteFrom = fd.get('rw') === '1';
+      log(`${n.name}：件名のタグ ${n.tag ? 'あり' : 'なし'}、本文の案内 ${n.footer ? 'あり' : 'なし'}、Fromの書き換え ${n.rewriteFrom ? 'あり' : 'なし'} に設定しました。`);
+    }
+    setMsg(n, 'ok', '保存しました。'); clearDirty(); render();
+  };
+  const pf = $('prefill-btn');
+  if (pf) pf.onclick = () => { state.form.prefill = { name: pf.dataset.name, type: 'TXT', value: pf.dataset.value }; state.msg = null; openWindow('dns', 'records'); };
+  winBodyEl.querySelectorAll('[data-del-rr]').forEach(b => { b.onclick = () => {
+    if (locked()) return;
+    const r = state.dns.splice(Number(b.dataset.delRr), 1)[0];
+    state.win.edit = null;
+    log(`DNS：${r.name} の ${r.type} レコード「${r.value}」を削除しました。`);
+    setMsg(n, 'ok', 'レコードを削除しました。'); render();
+  }; });
+  winBodyEl.querySelectorAll('[data-edit-rr]').forEach(b => { b.onclick = () => { state.win.edit = Number(b.dataset.editRr); state.form.prefill = null; clearDirty(); renderWindow(); $('f-rvalue')?.focus(); }; });
+  const cc = $('rr-cancel'); if (cc) cc.onclick = () => { state.win.edit = null; state.form.prefill = null; clearDirty(); renderWindow(); };
+  const rf = $('rr-form');
+  if (rf) rf.onsubmit = (e) => {
+    e.preventDefault(); if (locked()) return;
+    const fd = new FormData(rf);
+    const err = saveRecord(String(fd.get('rname')), String(fd.get('rtype')), String(fd.get('rvalue')), state.win.edit);
+    if (err) { setMsg(n, 'err', err); renderWindow(); return; }
+    const was = state.win.edit;
+    state.win.edit = null; state.form.prefill = null; clearDirty();
+    const r = was !== null ? state.dns[was] : state.dns[state.dns.length - 1];
+    log(`DNS：${r.name} の ${r.type} レコードを${was !== null ? '更新' : '追加'}しました：「${r.value}」`);
+    setMsg(n, 'ok', was !== null ? 'レコードを更新しました。' : 'レコードを追加しました。'); render();
+  };
+}
+function saveRecord(name, type, value, editIdx) {
+  name = norm(name); value = String(value).trim();
+  if (!/^[a-z0-9_]([a-z0-9_-]*[a-z0-9])?(\.[a-z0-9_]([a-z0-9_-]*[a-z0-9])?)*$/.test(name)) return '名前の形が正しくありません（例：_dmarc.sample.example）。';
+  if (!editableName(name)) return `変えられるのは、自社のドメイン（${esc(state.editable.join('、'))}）の名前だけです。`;
+  if (!value) return '値を入れてください。';
+  if (type === 'A' && ipToInt(value) === null) return 'Aレコードの値は、IPアドレスで入れてください。';
+  if (type === 'MX' && !/^\d{1,5}\s+\S+$/.test(value)) return 'MXレコードの値は「優先度 ホスト名」で入れてください。';
+  const rec = { name, type, value };
+  if (editIdx !== null && editIdx !== undefined) state.dns[editIdx] = rec; else state.dns.push(rec);
+  return null;
+}
+
+/* =====================================================================
+   はじめに・ケース
+   ===================================================================== */
+function renderPane() {
+  const pane = $('pane');
+  if (state.view === 'home') {
+    pane.innerHTML = `
+      <p>メールの送り主が本物かを、受信側のサーバがどう確かめるかを見る教材です。次の順に進めるのがおすすめです。</p>
+      <div class="cards">
+        <div class="card"><h3>① チュートリアル</h3><p>ふつうのメールと、なりすましメールを送り比べ、SPF・DKIM・DMARCの結果の読み方を覚えます（約5分）。</p><button class="btn" data-go="tut">チュートリアルを始める</button></div>
+        <div class="card"><h3>② ケースに挑戦</h3><p>架空の会社で起きたメールのトラブルやなりすましを、調べて直します。全${CASES.length}件。</p><button class="btn" data-go="case">ケース一覧へ</button></div>
+        <div class="card"><h3>③ 自由に試す</h3><p>DNSのレコードや送信側の設定を変えて、結果がどう変わるかを試します。</p><button class="btn sub" data-go="free">作業エリアへ</button></div>
+      </div>
+      ${INFO.home}`;
+    pane.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => (b.dataset.go === 'tut' ? startTutorial() : setView(b.dataset.go)); });
+  } else if (state.view === 'case' && !state.caseId) {
+    pane.innerHTML = `<p>架空の会社から届いた問い合わせをもとに、メールの認証の設定を調べて直します。直したら「対応完了を報告」を押すと、自動で判定します。</p>
+      <div class="cards">${CASES.map((c, i) => { const pr = state.progress[c.id]; return `<div class="card ${pr ? 'solved' : ''}">
+        <h3>ケース${i + 1}：${c.company}</h3><p>難しさ <span class="stars">${'★'.repeat(c.level)}${'☆'.repeat(3 - c.level)}</span></p><p>${c.title}</p>
+        ${pr ? `<p class="badge">解決済み（評価 ${'★'.repeat(pr.stars)}）</p>` : ''}<button class="btn" data-case="${c.id}">${pr ? 'もう一度挑戦する' : '挑戦する'}</button></div>`; }).join('')}</div>
+      <p class="fiction">※ケースに出てくる会社・団体・人物・出来事・ドメイン名はすべて架空です。実在の企業・団体とは関係ありません。</p>`;
+    pane.querySelectorAll('[data-case]').forEach(b => { b.onclick = () => startCase(b.dataset.case); });
+  } else pane.innerHTML = '';
+}
+function startCase(id) {
+  if (state.busy) finish();
+  const cs = CASES.find(c => c.id === id);
+  state.tut = null; state.view = 'case'; state.caseId = id;
+  state.caseRun = { hints: 0, reports: 0, solved: false, stars: 0, items: null };
+  loadScenario(cs.scenario());
+  log(`―― ケース${CASES.indexOf(cs) + 1}：${cs.company}「${cs.title}」 ――`, 'head');
+}
+function caseTools() {
+  return { deliver: (id) => simulate(cloneWorld(), { msg: id }).result.disposition };
+}
+function reportCase() {
+  if (locked()) return;
+  const cs = currentCase(), r = state.caseRun;
+  const items = cs.checks(caseTools());
+  r.reports++; r.items = items;
+  if (items.every(([, v]) => v)) {
+    r.solved = true;
+    r.stars = (r.hints === 0 && r.reports <= 1) ? 3 : (r.hints <= 1 && r.reports <= 3) ? 2 : 1;
+    const prev = state.progress[cs.id];
+    if (!prev || prev.stars < r.stars) { state.progress[cs.id] = { stars: r.stars }; saveProgress(); }
+    log(`ケース解決！ 評価 ${'★'.repeat(r.stars)}（判定 ${r.reports} 回、ヒント ${r.hints} 個）`, 'good');
+    state.selected = { kind: 'debrief' };
+  } else {
+    log(`対応完了を報告しましたが、まだ解決していない点があります（${items.filter(([, v]) => !v).length} 件）。`, 'bad');
+  }
+  render();
+}
+
+/* ===== チュートリアル ===== */
+const TUT = [
+  { text: '左の「メールを送る」から、<strong>「社員の通常のメール」</strong> を押しましょう。', target: () => document.querySelector('[data-send="m1"]'), done: () => state.simCount >= 1 },
+  { text: '受信側のサーバが、DNSに <strong>SPF → DKIM → DMARC</strong> の順に問い合わせる様子を見ましょう。最後まで再生されると次へ進みます（「最後まで」でも可）。', target: () => $('step-btn'), done: () => state.simCount >= 1 && !state.busy },
+  { text: '説明の欄に結果が出ました。3つとも pass で、受信箱に届いています。次は <strong>「なりすましメール（攻撃者）」</strong> を送りましょう。', target: () => document.querySelector('[data-send="m4"]'), done: () => state.simCount >= 2 && !state.busy },
+  { text: 'なりすましは、SPFが fail、DKIMの署名もなく、DMARCで不合格になり、p=quarantine の指示で迷惑メールに入りました。<strong>DNS</strong> をダブルクリックして、sample.example のレコードを見ましょう。', target: () => canvas.querySelector('.node[data-id="dns"]'), done: () => state.win?.id === 'dns' },
+  { text: 'SPF（v=spf1 …）、DKIMの公開鍵（s2026._domainkey …）、DMARC（_dmarc …）が並んでいます。_dmarc の値を <strong>p=reject</strong> に変えて、もう一度なりすましメールを送ると、どうなるでしょうか。', target: () => document.querySelector('[data-send="m4"]'), done: () => state.simCount >= 3 && !state.busy },
+  { text: 'チュートリアルはここまでです。「メーリングリストへの投稿」も送ってみましょう（件名や本文が変わると、DKIMはどうなる？）。次は <strong>ケース</strong> に挑戦してみましょう。', target: () => null, done: () => false, last: true },
+];
+function startTutorial() {
+  if (state.busy) finish();
+  state.view = 'free'; state.caseId = null;
+  loadScenario(SAMPLE());
+  state.tut = { i: 0 }; state.simCount = 0;
+  log('―― チュートリアル ――', 'head');
+  render();
+}
+function updateTutorial() {
+  const g = $('guide');
+  document.querySelectorAll('.tut-target').forEach(el => el.classList.remove('tut-target'));
+  if (!state.tut || state.view !== 'free') { g.hidden = true; return; }
+  while (!TUT[state.tut.i].last && TUT[state.tut.i].done()) state.tut.i++;
+  const s = TUT[state.tut.i];
+  g.hidden = false;
+  g.innerHTML = `<h3>チュートリアル（${state.tut.i + 1} / ${TUT.length}）</h3><p>${s.text}</p><div class="btn-row">${s.last ? '<button class="btn" id="tut-case">ケースへ進む</button>' : ''}<button class="btn sub btn-small" id="tut-close">チュートリアルを閉じる</button></div>`;
+  $('tut-close').onclick = () => { state.tut = null; updateTutorial(); };
+  const tc = $('tut-case'); if (tc) tc.onclick = () => { state.tut = null; setView('case'); };
+  s.target()?.classList.add('tut-target');
+}
+function setView(v) {
+  if (state.busy) finish();
+  if (v !== 'free') state.tut = null;
+  if (v === 'free' && state.view !== 'free') { state.caseId = null; state.caseRun = null; loadScenario(SAMPLE()); }
+  state.view = v;
+  if (state.selected?.kind === 'debrief') state.selected = null;
+  render();
+}
+document.querySelectorAll('.views button').forEach(b => { b.onclick = () => setView(b.dataset.view); });
+setLogMode('simple');
+loadScenario(SAMPLE());
+
+/* =====================================================================
+   自動テスト（ファイル名の後ろに #selftest を付けて開くと実行される）
+   ===================================================================== */
+function runSelfTest() {
+  const lines = [];
+  const check = (name, cond, extra = '') => lines.push(`${cond ? 'PASS' : 'FAIL'} ${name}${extra ? ' :: ' + extra : ''}`);
+  const send = (id) => simulate(cloneWorld(), { msg: id }).result;
+  const loadCase = (id) => { state.view = 'case'; state.caseId = id; state.caseRun = { hints: 0, reports: 0, solved: false, stars: 0, items: null }; loadScenario(CASES.find(c => c.id === id).scenario()); };
+  const ok = (id) => CASES.find(c => c.id === id).checks(caseTools()).every(([, v]) => v);
+  const setTxt = (name, re, value) => { const r = state.dns.find(x => x.name === name && x.type === 'TXT' && re.test(x.value)); if (r) r.value = value; else state.dns.push({ name, type: 'TXT', value }); };
+  try {
+    state.view = 'free'; loadScenario(SAMPLE());
+    let r = send('m1');
+    check('通常のメール：SPF・DKIM・DMARC すべて pass で受信箱', r.spf.r === 'pass' && r.dkim[0].r === 'pass' && r.dmarc.r === 'pass' && r.disposition === 'inbox', r.ar);
+    r = send('m4');
+    check('なりすまし：SPF fail、DKIMなし、DMARC fail → 迷惑メール（quarantine）', r.spf.r === 'fail' && !r.dkim.length && r.dmarc.r === 'fail' && r.disposition === 'spam', r.ar);
+    r = send('m2');
+    check('配信サービス：SPFは合格だが一致しない、DKIMで一致して合格', r.spf.r === 'pass' && r.dkim[0].r === 'pass' && r.dmarc.r === 'pass' && r.dmarc.why.includes('一致しない'), r.dmarc.why);
+    r = send('m3');
+    check('メーリングリスト：本文が変わり元の署名は fail', r.dkim.find(x => x.d === 'sample.example')?.r === 'fail' && r.dkim.find(x => x.d === 'gakkai.example')?.r === 'pass');
+    check('メーリングリスト：DMARC fail（p=quarantine）→ 迷惑メール', r.dmarc.r === 'fail' && r.disposition === 'spam');
+    setTxt('_dmarc.sample.example', /DMARC1/, 'v=DMARC1; p=reject');
+    check('p=reject ならなりすましは拒否', send('m4').disposition === 'reject');
+    setTxt('_dmarc.sample.example', /DMARC1/, 'v=DMARC1; p=none');
+    check('p=none なら受信箱（監視だけ）', send('m4').disposition === 'inbox' && send('m4').dmarc.r === 'fail');
+    state.dns = state.dns.filter(x => x.name !== '_dmarc.sample.example');
+    check('DMARCなしなら none', send('m4').dmarc.r === 'none');
+    loadScenario(SAMPLE());
+    setTxt('sample.example', /spf1/, 'v=spf1 ip4:198.51.100.0/24 -all');
+    check('ip4 の範囲指定', send('m1').spf.r === 'pass');
+    setTxt('sample.example', /spf1/, 'v=spf1 ~all');
+    check('~all は softfail', send('m1').spf.r === 'softfail');
+    setTxt('sample.example', /spf1/, 'v=spf1 redirect=_spf.haishin.example');
+    check('redirect は先の結果を使う', send('m1').spf.r === 'fail');
+    setTxt('sample.example', /spf1/, 'v=spf1 include:nothing.example -all');
+    check('include の先にSPFがなければ permerror', send('m1').spf.r === 'permerror');
+    setTxt('sample.example', /spf1/, 'v=spf1 ipv4:198.51.100.25 -all');
+    check('書き間違い（ipv4）は permerror', send('m1').spf.r === 'permerror');
+    setTxt('sample.example', /spf1/, 'v=spf1 ip4:198.51.100.25 -all');
+    state.dns.find(x => x.name === 's2026._domainkey.sample.example').value = 'v=DKIM1; k=rsa; p=';
+    check('公開鍵が空なら（取り消し）DKIM fail', send('m1').dkim[0].r === 'fail');
+    state.dns = state.dns.filter(x => x.name !== 's2026._domainkey.sample.example');
+    check('公開鍵がなければ DKIM permerror', send('m1').dkim[0].r === 'permerror');
+    loadScenario(SAMPLE());
+    setTxt('_dmarc.sample.example', /DMARC1/, 'v=DMARC1; p=reject; aspf=s; adkim=s');
+    check('strict でも同じドメインなら合格', send('m1').dmarc.r === 'pass');
+    check('組織ドメイン：最後の2ラベル', orgDomain('news.sample.example') === 'sample.example');
+    check('指紋は同じ入力で同じ、違う入力で違う', fp('a') === fp('a') && fp('a') !== fp('b'));
+
+    // ---- ケース ----
+    loadCase('komorebi');
+    check('ケース1 メルマガは SPF fail で迷惑メール', send('news').spf.r === 'fail' && send('news').disposition === 'spam');
+    check('ケース1 直す前は不合格', !ok('komorebi'));
+    setTxt('komorebi-shobo.example', /spf1/, 'v=spf1 +all');
+    check('ケース1 +all はなりすましまで通すので不合格', !ok('komorebi'));
+    setTxt('komorebi-shobo.example', /spf1/, 'v=spf1 ip4:198.51.100.25 include:_spf.haishin.example -all');
+    check('ケース1 include を足すと合格', ok('komorebi'));
+    loadCase('komorebi');
+    state.nodes.find(n => n.id === 'svc').ownDkim = true;
+    state.dns.push({ name: 'hs1._domainkey.komorebi-shobo.example', type: 'TXT', value: dkimTxt('komorebi-hs1') });
+    check('ケース1 DKIMで直しても合格', ok('komorebi'));
+
+    loadCase('mitsuba');
+    check('ケース2 SPFレコード2つで permerror → 拒否', send('own').spf.r === 'permerror' && send('own').disposition === 'reject');
+    check('ケース2 直す前は不合格', !ok('mitsuba'));
+    state.dns = state.dns.filter(x => !(x.name === 'mitsuba-kaikei.example' && x.value.includes('cloudmail')));
+    check('ケース2 片方を消すだけでは不合格', !ok('mitsuba'));
+    setTxt('mitsuba-kaikei.example', /spf1/, 'v=spf1 ip4:198.51.100.25 include:_spf.cloudmail.example -all');
+    check('ケース2 1つにまとめると合格', ok('mitsuba'));
+
+    loadCase('hinata');
+    check('ケース3 新しいセレクタの公開鍵がなく permerror → 拒否', send('staff').dkim[0].r === 'permerror' && send('staff').disposition === 'reject');
+    check('ケース3 直す前は不合格', !ok('hinata'));
+    state.dns.push({ name: 's202611._domainkey.hinata-clinic.example', type: 'TXT', value: dkimTxt('hinata-2025') });
+    check('ケース3 古い鍵を新しい名前で登録しても fail', send('staff').dkim[0].r === 'fail' && !ok('hinata'));
+    state.dns.find(x => x.name === 's202611._domainkey.hinata-clinic.example').value = dkimTxt('hinata-2026');
+    check('ケース3 新しい公開鍵を登録すると合格', ok('hinata'));
+    state.dns = state.dns.filter(x => x.name !== '_dmarc.hinata-clinic.example');
+    check('ケース3 DMARCを消すと、なりすましが届いて不合格', !ok('hinata'));
+
+    loadCase('hotaru');
+    r = send('post1');
+    check('ケース4 リストの改変で元の署名が fail、p=reject で拒否', r.dkim.find(x => x.d === 'hotaru-u.example').r === 'fail' && r.disposition === 'reject');
+    check('ケース4 DMARCを公開していない会員の投稿は届く', send('post2').disposition === 'inbox');
+    check('ケース4 直す前は不合格', !ok('hotaru'));
+    Object.assign(state.nodes.find(n => n.id === 'ml'), { tag: false });
+    check('ケース4 件名のタグだけやめても不合格（本文が変わる）', !ok('hotaru'));
+    Object.assign(state.nodes.find(n => n.id === 'ml'), { footer: false });
+    check('ケース4 件名も本文も変えなければ合格', ok('hotaru'));
+    loadCase('hotaru');
+    Object.assign(state.nodes.find(n => n.id === 'ml'), { rewriteFrom: true });
+    check('ケース4 Fromを書き換えても合格', ok('hotaru') && send('post1').dmarc.r === 'pass');
+
+    loadCase('nagisa');
+    check('ケース5 DMARCがなく、なりすましが受信箱へ', send('spoof').disposition === 'inbox');
+    check('ケース5 直す前は不合格', !ok('nagisa'));
+    state.dns.push({ name: '_dmarc.nagisa-tsuhan.example', type: 'TXT', value: 'v=DMARC1; p=reject' });
+    check('ケース5 DMARCだけだとメルマガも拒否されて不合格', send('news').disposition === 'reject' && !ok('nagisa'));
+    state.nodes.find(n => n.id === 'svc').ownDkim = true;
+    check('ケース5 署名だけ切り替えて公開鍵がないと不合格', !ok('nagisa'));
+    state.dns.push({ name: 'hs1._domainkey.nagisa-tsuhan.example', type: 'TXT', value: dkimTxt('nagisa-hs1') });
+    check('ケース5 公開鍵も登録すると合格', ok('nagisa'));
+    state.dns.find(x => x.name === '_dmarc.nagisa-tsuhan.example').value = 'v=DMARC1; p=none';
+    check('ケース5 p=none ではなりすましが届いて不合格', !ok('nagisa'));
+
+    loadCase('kogane');
+    check('ケース6 クラウドメールは届く（上限の前に一致）', send('cloud').spf.r === 'pass');
+    check('ケース6 配信サービスも届く（8回目）', send('news').spf.r === 'pass');
+    check('ケース6 営業システムは11回目で permerror', send('crm').spf.r === 'permerror' && send('crm').spf.why.includes('10回'));
+    check('ケース6 直す前は不合格', !ok('kogane'));
+    setTxt('kogane-shoji.example', /spf1/, 'v=spf1 include:_spf.cloudmail.example include:_spf.haishin.example include:_spf.crm.example a mx ip4:198.51.100.25 -all');
+    check('ケース6 解約済みを除くと合格', ok('kogane'));
+    setTxt('kogane-shoji.example', /spf1/, 'v=spf1 include:_spf.cloudmail.example include:_spf.haishin.example a mx ip4:198.51.100.25 -all');
+    check('ケース6 使っている経路まで消すと不合格', !ok('kogane'));
+
+    // ---- 画面の操作 ----
+    setView('home');
+    check('はじめに画面が出る', !$('pane').hidden && $('pane').textContent.includes('チュートリアル'));
+    startTutorial();
+    check('チュートリアル1', $('guide').textContent.includes('1 / 6') && !!document.querySelector('.tut-target'));
+    document.querySelector('[data-send="m1"]').click();
+    check('送ると再生、チュートリアル2', state.busy && $('guide').textContent.includes('2 / 6'));
+    check('吹き出しが出る', bubbles.children.length > 0);
+    $('end-btn').click();
+    check('最後まで → 結果が出てチュートリアル3', !state.busy && infoBody.textContent.includes('受信箱') && $('guide').textContent.includes('3 / 6'));
+    check('かんたん表示の記録', logList.querySelectorAll('.simple-only').length > 0);
+    document.querySelector('[data-send="m4"]').click(); $('end-btn').click();
+    check('なりすましでチュートリアル4', $('guide').textContent.includes('4 / 6') && infoBody.textContent.includes('迷惑メール'));
+    openWindow('dns');
+    check('DNSのレコードが見えてチュートリアル5', winBodyEl.textContent.includes('_dmarc.sample.example') && $('guide').textContent.includes('5 / 6'));
+    const di = state.dns.findIndex(x => x.name === '_dmarc.sample.example');
+    winBodyEl.querySelector(`[data-edit-rr="${di}"]`).click();
+    $('f-rvalue').value = 'v=DMARC1; p=reject'; $('rr-form').requestSubmit();
+    check('DNSのレコードを編集できる', state.dns[di].value === 'v=DMARC1; p=reject');
+    document.querySelector('[data-send="m4"]').click(); $('end-btn').click();
+    check('p=reject で拒否、チュートリアル6', state.lastResult.disposition === 'reject' && $('guide').textContent.includes('6 / 6'));
+    logList.querySelector('.simple-only .see').click();
+    check('「中身」でヘッダが見える', infoBody.textContent.includes('MAIL FROM'));
+    openWindow('box');
+    check('メールボックスに履歴', winBodyEl.textContent.includes('迷惑メール') && winBodyEl.textContent.includes('拒否'));
+    closeWindow();
+    setView('case');
+    check('ケース一覧が出る', $('pane').querySelectorAll('[data-case]').length === CASES.length);
+    $('pane').querySelector('[data-case="hinata"]').click();
+    check('問い合わせが出る', $('tools').textContent.includes('中島さん'));
+    $('hint-btn').click();
+    $('report-btn').click();
+    check('直す前の報告は不合格', !state.caseRun.solved);
+    openWindow('cm');
+    $('prefill-btn').click();
+    check('「DNSの追加欄に入れる」でDNSのウィンドウが開く', state.win.id === 'dns' && $('f-rname').value === 's202611._domainkey.hinata-clinic.example');
+    $('rr-form').requestSubmit();
+    $('report-btn').click();
+    check('直してから報告すると解決', state.caseRun.solved && infoBody.textContent.includes('原因'));
+    setView('free');
+  } catch (err) {
+    check('自動テストの途中でエラー', false, String(err && err.stack || err));
+  }
+  state.progress = loadProgress();
+  setView('home');
+  const fail = lines.filter(l => l.startsWith('FAIL')).length;
+  document.title = fail ? `SELFTEST FAIL ${fail}` : 'SELFTEST PASS';
+  const pre = document.createElement('pre'); pre.id = 'selftest-out'; pre.textContent = lines.join('\n'); document.body.appendChild(pre);
+}
+if (location.hash === '#selftest') runSelfTest();
+</script>
+</body>
+</html>
