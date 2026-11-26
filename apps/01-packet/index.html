@@ -18,6 +18,10 @@
     --grid: #d5dbe1;        /* 作業エリアのマス目 */
     --note-bg: #fff6d6;     /* 注意書きの背景 */
     --note-line: #8a6d00;
+    --pc: #0a4a8a;          /* PCの色 */
+    --switch: #1d6b3a;      /* スイッチの色（白に対して 6.6:1） */
+    --select: #d35400;      /* 選んでいる機器の枠 */
+    --danger: #a61b1b;      /* 取り除くボタン（白に対して 7.4:1） */
     --radius: 8px;
     font-size: 18px;
   }
@@ -39,15 +43,8 @@
     color: #ffffff;
     padding: 0.8rem 1.25rem;
   }
-  header h1 {
-    margin: 0;
-    font-size: 1.6rem;
-    line-height: 1.3;
-  }
-  header p {
-    margin: 0.2rem 0 0;
-    font-size: 1rem;
-  }
+  header h1 { margin: 0; font-size: 1.6rem; line-height: 1.3; }
+  header p { margin: 0.2rem 0 0; font-size: 1rem; }
 
   /* ===== 3つの区画（道具箱・作業エリア・説明パネル） ===== */
   .layout {
@@ -79,6 +76,7 @@
   /* 道具箱 */
   .tools { grid-area: tools; }
   .tools ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+  .tools .hint { font-size: 0.9rem; color: var(--muted); margin: 0.8rem 0 0; }
   .tool-btn {
     width: 100%;
     font: inherit;
@@ -89,25 +87,38 @@
     border-radius: var(--radius);
     background: var(--surface);
     color: var(--text);
+    cursor: grab;
+    touch-action: none;   /* スマホで指でドラッグできるようにする */
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
   }
+  .tool-btn:hover:not(:disabled) { background: var(--accent-bg); }
   .tool-btn:disabled { background: #eceff2; color: var(--muted); cursor: not-allowed; }
   .tool-btn small { display: block; font-size: 0.85rem; }
+  .tool-btn svg { flex: none; }
 
   /* 作業エリア */
   .work { grid-area: work; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
   .work h2 { margin: 1rem 1rem 0; }
   .canvas {
+    position: relative;     /* 機器の位置は、この枠の左上からの距離で決める */
     flex: 1;
     min-height: 24rem;
     margin: 0.6rem 1rem 1rem;
     border: 2px dashed var(--line);
     border-radius: var(--radius);
-    /* マス目：機器を置く目安 */
     background-color: #fbfcfd;
     background-image:
       linear-gradient(var(--grid) 1px, transparent 1px),
       linear-gradient(90deg, var(--grid) 1px, transparent 1px);
     background-size: 40px 40px;
+    overflow: hidden;
+  }
+  .canvas.drop-ready { border-color: var(--accent); border-style: solid; background-color: #eef5fd; }
+  .canvas .empty {
+    position: absolute;
+    inset: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -115,6 +126,47 @@
     color: var(--muted);
     font-size: 1.15rem;
     padding: 1rem;
+    pointer-events: none;
+  }
+
+  /* 作業エリアに置いた機器 */
+  .device {
+    position: absolute;
+    width: 120px;
+    height: 120px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    background: var(--surface);
+    border: 3px solid var(--line);
+    border-radius: var(--radius);
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    font-weight: bold;
+    font-size: 1.05rem;
+  }
+  .device.pc { border-color: var(--pc); }
+  .device.switch { border-color: var(--switch); }
+  .device.selected { outline: 5px solid var(--select); outline-offset: 2px; }
+  .device.dragging { cursor: grabbing; opacity: 0.85; z-index: 10; box-shadow: 0 6px 16px rgba(0,0,0,0.25); }
+
+  /* ツールバーから引きずっている間の影 */
+  .ghost {
+    position: fixed;
+    width: 120px;
+    height: 120px;
+    border: 3px dashed var(--accent);
+    border-radius: var(--radius);
+    background: rgba(227, 238, 250, 0.9);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    pointer-events: none;
+    z-index: 100;
   }
 
   /* 説明パネル */
@@ -139,13 +191,26 @@
     padding-top: 0.6rem;
   }
 
+  .remove-btn {
+    font: inherit;
+    margin-top: 1rem;
+    padding: 0.5rem 1rem;
+    border: 2px solid var(--danger);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--danger);
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .remove-btn:hover { background: #fbeaea; }
+
   /* 記録（ログ） */
   .log { grid-area: log; }
-  .log ol { margin: 0; padding-left: 1.5rem; font-family: "BIZ UDGothic", "Consolas", monospace; }
-  .log li { color: var(--muted); }
+  .log ol { margin: 0; padding-left: 2rem; max-height: 10rem; overflow-y: auto; }
+  .log li.placeholder { color: var(--muted); list-style: none; margin-left: -2rem; }
 
   /* キーボード操作の時に、今どこを選んでいるかをはっきり見せる */
-  :focus-visible { outline: 4px solid #d35400; outline-offset: 2px; }
+  :focus-visible { outline: 4px solid var(--select); outline-offset: 2px; }
 
   /* 画面が狭いとき（スマホなど）は縦に並べる */
   @media (max-width: 1000px) {
@@ -170,55 +235,388 @@
   <section class="panel tools" aria-labelledby="tools-title">
     <h2 id="tools-title">道具箱</h2>
     <ul>
-      <li><button class="tool-btn" disabled>PC<small>準備中（ステップ2）</small></button></li>
-      <li><button class="tool-btn" disabled>スイッチ<small>準備中（ステップ2）</small></button></li>
+      <li><button class="tool-btn" data-type="pc" aria-label="PCを置く"></button></li>
+      <li><button class="tool-btn" data-type="switch" aria-label="スイッチを置く"></button></li>
       <li><button class="tool-btn" disabled>ケーブル<small>準備中（ステップ3）</small></button></li>
       <li><button class="tool-btn" disabled>ルータ<small>準備中（ステップ7）</small></button></li>
     </ul>
+    <p class="hint">作業エリアまでドラッグして置きます。クリックすると空いている場所に置かれます。</p>
   </section>
 
   <!-- 中央：作業エリア -->
   <section class="panel work" aria-labelledby="work-title">
     <h2 id="work-title">作業エリア</h2>
-    <div class="canvas" role="region" aria-label="機器を置く場所">
-      ここに機器を置いて、ネットワークを組み立てます。<br>
-      （ステップ2から使えるようになります）
+    <div class="canvas" id="canvas" role="region" aria-label="機器を置く場所">
+      <div class="empty" id="empty">
+        道具箱から機器をドラッグして、ここに置いてみましょう。
+      </div>
     </div>
   </section>
 
-  <!-- 右：説明パネル -->
-  <aside class="panel info" aria-labelledby="info-title">
+  <!-- 右：説明パネル（中身は選んだ機器に合わせて入れ替わる） -->
+  <aside class="panel info" aria-labelledby="info-title" aria-live="polite">
     <h2 id="info-title">説明</h2>
-
-    <h3>この教材でできること</h3>
-    <p>コンピュータ同士がデータをやり取りするとき、データは小さな単位に分けられて、ネットワークの中を運ばれます。この教材では、その流れを目で見て確かめます。</p>
-
-    <h3>使い方（予定）</h3>
-    <ul>
-      <li>道具箱から機器を選んで、作業エリアに置く</li>
-      <li>ケーブルで機器同士をつなぐ</li>
-      <li>アドレスなどを設定する</li>
-      <li>データを送り、届くまでの流れを見る</li>
-    </ul>
-
-    <div class="note">
-      <strong>注意：</strong>これはブラウザの中だけで動く疑似シミュレーションです。本物の通信は一切行いません。仕様を単純化した箇所は、その都度この欄に書きます。
-    </div>
-
-    <p class="source">
-      用語と説明の順番：『マスタリングTCP/IP 入門編 第6版』（オーム社、2019年）に準拠
-    </p>
+    <div id="info-body"></div>
   </aside>
 
   <!-- 下：記録 -->
   <section class="panel log" aria-labelledby="log-title">
     <h2 id="log-title">記録</h2>
-    <ol>
-      <li>ここに、パケットが通った順番や、機器が行った処理が記録されます。</li>
+    <ol id="log">
+      <li class="placeholder">ここに、行った操作や、パケットが通った順番が記録されます。</li>
     </ol>
   </section>
 
 </main>
+
+<script>
+/* =====================================================================
+   このプログラムの仕組み（かんたんな説明）
+   - 置いた機器は「state.devices」という一覧に、種類・名前・位置を記録する
+   - 画面はこの一覧をもとに描き直す
+   - 後のステップでは、この一覧にケーブルやアドレスの情報を足していく
+   ===================================================================== */
+
+const GRID = 40;          // マス目の大きさ（px）。機器はマス目に合わせて置く
+const SIZE = 120;         // 機器1つの大きさ（px）
+const MAX_DEVICES = 8;    // 置ける機器の数の上限（画面が見づらくならないように）
+
+// 機器の種類ごとの情報
+const TYPES = {
+  pc: {
+    label: 'PC',
+    icon: (c) => `
+      <svg width="48" height="44" viewBox="0 0 48 44" aria-hidden="true">
+        <rect x="3" y="3" width="42" height="28" rx="3" fill="none" stroke="${c}" stroke-width="4"/>
+        <rect x="20" y="31" width="8" height="6" fill="${c}"/>
+        <rect x="12" y="37" width="24" height="4" rx="2" fill="${c}"/>
+      </svg>`,
+    color: '#0a4a8a',
+  },
+  switch: {
+    label: 'スイッチ',
+    icon: (c) => `
+      <svg width="56" height="34" viewBox="0 0 56 34" aria-hidden="true">
+        <rect x="3" y="3" width="50" height="28" rx="3" fill="none" stroke="${c}" stroke-width="4"/>
+        <rect x="10" y="18" width="6" height="6" fill="${c}"/>
+        <rect x="20" y="18" width="6" height="6" fill="${c}"/>
+        <rect x="30" y="18" width="6" height="6" fill="${c}"/>
+        <rect x="40" y="18" width="6" height="6" fill="${c}"/>
+      </svg>`,
+    color: '#1d6b3a',
+  },
+};
+
+// 説明パネルに出す文章
+const INFO = {
+  none: `
+    <h3>この教材でできること</h3>
+    <p>コンピュータ同士がデータをやり取りするとき、データは小さな単位に分けられて、ネットワークの中を運ばれます。この教材では、その流れを目で見て確かめます。</p>
+    <h3>いまできる操作</h3>
+    <ul>
+      <li>道具箱から <strong>PC</strong> や <strong>スイッチ</strong> を作業エリアへドラッグして置く</li>
+      <li>置いた機器をドラッグして動かす</li>
+      <li>機器をクリックすると、その機器の説明が出る</li>
+    </ul>
+    <h3>キーボードでの操作</h3>
+    <ul>
+      <li>Tabキーで機器を選ぶ</li>
+      <li>矢印キーで1マスずつ動かす</li>
+      <li>Deleteキーで取り除く</li>
+    </ul>
+    <div class="note">
+      <strong>注意：</strong>これはブラウザの中だけで動く疑似シミュレーションです。本物の通信は一切行いません。仕様を単純化した箇所は、その都度この欄に書きます。
+    </div>
+    <p class="source">用語と説明の順番：『マスタリングTCP/IP 入門編 第6版』（オーム社、2019年）に準拠</p>
+  `,
+  pc: `
+    <h3>PC（ホスト）</h3>
+    <p>データを送ったり受け取ったりする、通信の出発点と終着点になるコンピュータです。</p>
+    <p>TCP/IPでは、このように通信を利用する側のコンピュータを <strong>ホスト</strong> と呼びます。データを中継することが役目の <strong>ルータ</strong> とは区別されます（ルータはステップ7で登場します）。</p>
+    <h3>この後のステップで</h3>
+    <ul>
+      <li>ステップ3：ケーブルでスイッチにつなぐ</li>
+      <li>ステップ4：MACアドレスとIPアドレスを設定する</li>
+    </ul>
+    <p class="source">
+      根拠：RFC 1122 1.1.1節（ホストとルータ〔RFCでの呼び名はgateway〕の区別）<br>
+      書籍：『マスタリングTCP/IP 入門編 第6版』（ホストとルータの用語）
+    </p>
+  `,
+  switch: `
+    <h3>スイッチ（レイヤ2スイッチ）</h3>
+    <p>複数の機器をつなぎ、届いたデータを正しい相手の方向へだけ送り出す中継機器です。「スイッチングハブ」とも呼ばれます。</p>
+    <p>OSI参照モデルの <strong>第2層（データリンク層）</strong> で動きます。データの宛先として <strong>MACアドレス</strong> を見て、どの口（ポート）から送り出すかを決めます。IPアドレスは見ません。</p>
+    <h3>この後のステップで</h3>
+    <ul>
+      <li>ステップ3：PCとケーブルでつなぐ</li>
+      <li>ステップ6：スイッチがMACアドレスを覚えていく様子を見る</li>
+    </ul>
+    <p class="source">
+      根拠：IEEE 802.1D（MACブリッジ。スイッチの動きを決めた規格）<br>
+      書籍：『マスタリングTCP/IP 入門編 第6版』3章 データリンク（章番号は目安）
+    </p>
+  `,
+};
+
+// ===== 状態（置いた機器の一覧など） =====
+const state = {
+  devices: [],        // { id, type, name, x, y }
+  selectedId: null,
+  nextId: 1,
+};
+
+const canvas = document.getElementById('canvas');
+const emptyMsg = document.getElementById('empty');
+const infoBody = document.getElementById('info-body');
+const logList = document.getElementById('log');
+
+// ===== 記録（ログ）に1行書く =====
+function log(message) {
+  const placeholder = logList.querySelector('.placeholder');
+  if (placeholder) placeholder.remove();
+  const li = document.createElement('li');
+  li.textContent = message;
+  logList.appendChild(li);
+  logList.scrollTop = logList.scrollHeight;
+}
+
+// ===== 名前を決める（PC1, PC2 … 空いている一番小さい番号を使う） =====
+function makeName(type) {
+  const label = TYPES[type].label;
+  const used = new Set(state.devices.filter(d => d.type === type).map(d => d.name));
+  let n = 1;
+  while (used.has(label + n)) n++;
+  return label + n;
+}
+
+// ===== 位置の計算 =====
+function snap(v) { return Math.round(v / GRID) * GRID; }
+
+function clampToCanvas(x, y) {
+  const maxX = Math.max(0, canvas.clientWidth - SIZE);
+  const maxY = Math.max(0, canvas.clientHeight - SIZE);
+  // はみ出さない範囲で、一番遠いマス目
+  const limitX = Math.floor(maxX / GRID) * GRID;
+  const limitY = Math.floor(maxY / GRID) * GRID;
+  return {
+    x: Math.min(Math.max(0, x), limitX),
+    y: Math.min(Math.max(0, y), limitY),
+  };
+}
+
+// 他の機器と重なっていないか（少しすき間を空ける）
+function overlaps(x, y, ignoreId) {
+  return state.devices.some(d =>
+    d.id !== ignoreId &&
+    x < d.x + SIZE + GRID / 2 && x + SIZE + GRID / 2 > d.x &&
+    y < d.y + SIZE + GRID / 2 && y + SIZE + GRID / 2 > d.y
+  );
+}
+
+// 空いている場所を左上から順に探す
+function findFreeSpot(preferX = GRID, preferY = GRID) {
+  const start = clampToCanvas(snap(preferX), snap(preferY));
+  if (!overlaps(start.x, start.y)) return start;
+  for (let y = GRID; y + SIZE <= canvas.clientHeight; y += GRID) {
+    for (let x = GRID; x + SIZE <= canvas.clientWidth; x += GRID) {
+      if (!overlaps(x, y)) return { x, y };
+    }
+  }
+  return null;  // 空きがない
+}
+
+// ===== 機器を置く・取り除く・選ぶ =====
+function addDevice(type, x, y) {
+  if (state.devices.length >= MAX_DEVICES) {
+    log(`これ以上は置けません（上限は${MAX_DEVICES}台です）。`);
+    return;
+  }
+  let spot = clampToCanvas(snap(x), snap(y));
+  if (overlaps(spot.x, spot.y)) spot = findFreeSpot(x, y);
+  if (!spot) { log('空いている場所がありません。機器を動かすか取り除いてください。'); return; }
+
+  const device = { id: state.nextId++, type, name: makeName(type), x: spot.x, y: spot.y };
+  state.devices.push(device);
+  log(`${device.name} を置きました。`);
+  select(device.id);
+  render();
+  canvas.querySelector(`[data-id="${device.id}"]`)?.focus();
+}
+
+function removeDevice(id) {
+  const device = state.devices.find(d => d.id === id);
+  if (!device) return;
+  state.devices = state.devices.filter(d => d.id !== id);
+  if (state.selectedId === id) state.selectedId = null;
+  log(`${device.name} を取り除きました。`);
+  render();
+}
+
+function select(id) {
+  state.selectedId = id;
+  render();
+}
+
+// ===== 画面を描き直す =====
+function render() {
+  // 機器
+  canvas.querySelectorAll('.device').forEach(el => el.remove());
+  for (const d of state.devices) {
+    const el = document.createElement('div');
+    el.className = `device ${d.type}` + (d.id === state.selectedId ? ' selected' : '');
+    el.dataset.id = d.id;
+    el.style.left = d.x + 'px';
+    el.style.top = d.y + 'px';
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', `${d.name}。矢印キーで移動、Deleteキーで取り除く`);
+    el.innerHTML = TYPES[d.type].icon(TYPES[d.type].color) + `<span>${d.name}</span>`;
+    attachDeviceEvents(el, d);
+    canvas.appendChild(el);
+  }
+  emptyMsg.hidden = state.devices.length > 0;
+  renderInfo();
+}
+
+// ===== 説明パネルを描き直す =====
+function renderInfo() {
+  const selected = state.devices.find(d => d.id === state.selectedId);
+  if (selected) {
+    infoBody.innerHTML = `<p><strong>選んでいる機器：${selected.name}</strong></p>` + INFO[selected.type] +
+      `<button class="remove-btn" id="remove-btn">${selected.name} を取り除く</button>`;
+    document.getElementById('remove-btn').onclick = () => removeDevice(selected.id);
+  } else {
+    infoBody.innerHTML = INFO.none;
+  }
+}
+
+// ===== 置いた機器をドラッグで動かす =====
+function attachDeviceEvents(el, d) {
+  el.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (state.selectedId !== d.id) {
+      state.selectedId = d.id;
+      // 選んだ印と説明だけ更新（ドラッグ中の機器を作り直さないため）
+      canvas.querySelectorAll('.device').forEach(x => x.classList.toggle('selected', x === el));
+      renderInfo();
+    }
+    const startX = e.clientX, startY = e.clientY;
+    const origX = d.x, origY = d.y;
+    let moved = false;
+    el.setPointerCapture(e.pointerId);
+
+    const onMove = (ev) => {
+      const dx = ev.clientX - startX, dy = ev.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) < 5) return;
+      moved = true;
+      el.classList.add('dragging');
+      el.style.left = (origX + dx) + 'px';
+      el.style.top = (origY + dy) + 'px';
+    };
+    const onUp = (ev) => {
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onUp);
+      el.classList.remove('dragging');
+      if (!moved) { el.focus(); return; }
+      const p = clampToCanvas(snap(origX + ev.clientX - startX), snap(origY + ev.clientY - startY));
+      if (overlaps(p.x, p.y, d.id)) {
+        log(`${d.name} は他の機器と重なるため、元の場所に戻しました。`);
+      } else {
+        d.x = p.x; d.y = p.y;
+      }
+      render();
+      canvas.querySelector(`[data-id="${d.id}"]`)?.focus();
+    };
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onUp);
+  });
+
+  // キーボード操作
+  el.addEventListener('keydown', (e) => {
+    const moves = { ArrowLeft: [-GRID, 0], ArrowRight: [GRID, 0], ArrowUp: [0, -GRID], ArrowDown: [0, GRID] };
+    if (moves[e.key]) {
+      e.preventDefault();
+      const p = clampToCanvas(d.x + moves[e.key][0], d.y + moves[e.key][1]);
+      if (!overlaps(p.x, p.y, d.id)) { d.x = p.x; d.y = p.y; }
+      state.selectedId = d.id;
+      render();
+      canvas.querySelector(`[data-id="${d.id}"]`)?.focus();
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      removeDevice(d.id);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      select(d.id);
+      canvas.querySelector(`[data-id="${d.id}"]`)?.focus();
+    }
+  });
+}
+
+// 何もない所をクリックしたら、選ぶのをやめる
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.target === canvas || e.target === emptyMsg) select(null);
+});
+
+// ===== 道具箱から作業エリアへドラッグして置く =====
+document.querySelectorAll('.tool-btn[data-type]').forEach(btn => {
+  const type = btn.dataset.type;
+  btn.innerHTML = TYPES[type].icon(TYPES[type].color) + `<span>${TYPES[type].label}</span>`;
+
+  let dragged = false;
+
+  btn.addEventListener('pointerdown', (e) => {
+    dragged = false;
+    const startX = e.clientX, startY = e.clientY;
+    let ghost = null;
+    btn.setPointerCapture(e.pointerId);
+
+    const overCanvas = (ev) => {
+      const r = canvas.getBoundingClientRect();
+      return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+    };
+    const onMove = (ev) => {
+      if (!dragged && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
+      dragged = true;
+      if (!ghost) {
+        ghost = document.createElement('div');
+        ghost.className = 'ghost';
+        ghost.textContent = TYPES[type].label;
+        document.body.appendChild(ghost);
+      }
+      ghost.style.left = (ev.clientX - SIZE / 2) + 'px';
+      ghost.style.top = (ev.clientY - SIZE / 2) + 'px';
+      canvas.classList.toggle('drop-ready', overCanvas(ev));
+    };
+    const onUp = (ev) => {
+      btn.removeEventListener('pointermove', onMove);
+      btn.removeEventListener('pointerup', onUp);
+      btn.removeEventListener('pointercancel', onUp);
+      canvas.classList.remove('drop-ready');
+      if (ghost) ghost.remove();
+      if (dragged && ev.type === 'pointerup' && overCanvas(ev)) {
+        const r = canvas.getBoundingClientRect();
+        addDevice(type, ev.clientX - r.left - SIZE / 2, ev.clientY - r.top - SIZE / 2);
+      }
+    };
+    btn.addEventListener('pointermove', onMove);
+    btn.addEventListener('pointerup', onUp);
+    btn.addEventListener('pointercancel', onUp);
+  });
+
+  // ドラッグしなかったとき（クリックやEnterキー）は、空いている場所に置く
+  btn.addEventListener('click', () => {
+    if (dragged) { dragged = false; return; }
+    const spot = findFreeSpot();
+    if (!spot) { log('空いている場所がありません。機器を動かすか取り除いてください。'); return; }
+    addDevice(type, spot.x, spot.y);
+  });
+});
+
+render();
+</script>
 
 </body>
 </html>
