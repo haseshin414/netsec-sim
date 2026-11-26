@@ -20,13 +20,15 @@
     --note-line: #8a6d00;
     --pc: #0a4a8a;          /* PCの色 */
     --switch: #1d6b3a;      /* スイッチの色（白に対して 6.6:1） */
-    --select: #d35400;      /* 選んでいる機器の枠 */
+    --wire: #222222;        /* ケーブルの色 */
+    --select: #d35400;      /* 選んでいる物の枠 */
     --danger: #a61b1b;      /* 取り除くボタン（白に対して 7.4:1） */
     --radius: 8px;
     font-size: 18px;
   }
 
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }   /* 「隠す」と決めた物は必ず隠す */
 
   body {
     margin: 0;
@@ -95,8 +97,14 @@
   }
   .tool-btn:hover:not(:disabled) { background: var(--accent-bg); }
   .tool-btn:disabled { background: #eceff2; color: var(--muted); cursor: not-allowed; }
-  .tool-btn small { display: block; font-size: 0.85rem; }
+  .tool-btn small { display: block; font-size: 0.85rem; font-weight: normal; }
   .tool-btn svg { flex: none; }
+  .tool-btn.mode { cursor: pointer; }
+  .tool-btn[aria-pressed="true"] {
+    background: var(--accent);
+    color: #ffffff;
+    border-color: var(--accent);
+  }
 
   /* 作業エリア */
   .work { grid-area: work; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
@@ -116,6 +124,7 @@
     overflow: hidden;
   }
   .canvas.drop-ready { border-color: var(--accent); border-style: solid; background-color: #eef5fd; }
+  .canvas.cable-mode { border-color: var(--accent); border-style: solid; cursor: crosshair; }
   .canvas .empty {
     position: absolute;
     inset: 0;
@@ -129,9 +138,51 @@
     pointer-events: none;
   }
 
+  /* ケーブルモード中に上に出る案内 */
+  .mode-banner {
+    position: absolute;
+    top: 0.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--accent);
+    color: #ffffff;
+    padding: 0.3rem 1rem;
+    border-radius: 999px;
+    font-size: 1rem;
+    z-index: 20;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  /* ケーブル（線）を描く層。機器より下に置く */
+  .wires {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .wires .hit { stroke: transparent; stroke-width: 20; pointer-events: stroke; cursor: pointer; }
+  .wires .wire { stroke: var(--wire); stroke-width: 4; stroke-linecap: round; }
+  .wires .cable.selected .wire { stroke: var(--select); stroke-width: 6; }
+  .wires .cable:focus { outline: none; }
+  .wires .cable:focus-visible .wire { stroke: var(--select); stroke-width: 6; }
+  .wires .port-label {
+    font-size: 15px;
+    font-weight: bold;
+    fill: var(--text);
+    paint-order: stroke;
+    stroke: #ffffff;
+    stroke-width: 5px;
+    pointer-events: none;
+  }
+  .wires .preview { stroke: var(--accent); stroke-width: 4; stroke-dasharray: 8 6; }
+
   /* 作業エリアに置いた機器 */
   .device {
     position: absolute;
+    z-index: 1;
     width: 120px;
     height: 120px;
     display: flex;
@@ -148,12 +199,15 @@
     font-weight: bold;
     font-size: 1.05rem;
   }
+  .canvas.cable-mode .device { cursor: pointer; }
   .device.pc { border-color: var(--pc); }
   .device.switch { border-color: var(--switch); }
   .device.selected { outline: 5px solid var(--select); outline-offset: 2px; }
+  .device.cable-from { outline: 5px dashed var(--accent); outline-offset: 2px; }
   .device.dragging { cursor: grabbing; opacity: 0.85; z-index: 10; box-shadow: 0 6px 16px rgba(0,0,0,0.25); }
+  .device .ports { font-size: 0.8rem; font-weight: normal; color: var(--muted); }
 
-  /* ツールバーから引きずっている間の影 */
+  /* 道具箱から引きずっている間の影 */
   .ghost {
     position: fixed;
     width: 120px;
@@ -219,6 +273,7 @@
       grid-template-areas: "tools" "work" "info" "log";
     }
     .tools ul { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+    .mode-banner { white-space: normal; width: 90%; text-align: center; }
   }
 </style>
 </head>
@@ -237,23 +292,25 @@
     <ul>
       <li><button class="tool-btn" data-type="pc" aria-label="PCを置く"></button></li>
       <li><button class="tool-btn" data-type="switch" aria-label="スイッチを置く"></button></li>
-      <li><button class="tool-btn" disabled>ケーブル<small>準備中（ステップ3）</small></button></li>
+      <li><button class="tool-btn mode" id="cable-btn" aria-pressed="false"></button></li>
       <li><button class="tool-btn" disabled>ルータ<small>準備中（ステップ7）</small></button></li>
     </ul>
-    <p class="hint">作業エリアまでドラッグして置きます。クリックすると空いている場所に置かれます。</p>
+    <p class="hint">PCとスイッチは、作業エリアまでドラッグして置きます。クリックすると空いている場所に置かれます。</p>
   </section>
 
   <!-- 中央：作業エリア -->
   <section class="panel work" aria-labelledby="work-title">
     <h2 id="work-title">作業エリア</h2>
     <div class="canvas" id="canvas" role="region" aria-label="機器を置く場所">
+      <svg class="wires" id="wires" aria-label="ケーブル"></svg>
       <div class="empty" id="empty">
         道具箱から機器をドラッグして、ここに置いてみましょう。
       </div>
+      <div class="mode-banner" id="mode-banner" hidden></div>
     </div>
   </section>
 
-  <!-- 右：説明パネル（中身は選んだ機器に合わせて入れ替わる） -->
+  <!-- 右：説明パネル（中身は選んだ物に合わせて入れ替わる） -->
   <aside class="panel info" aria-labelledby="info-title" aria-live="polite">
     <h2 id="info-title">説明</h2>
     <div id="info-body"></div>
@@ -272,9 +329,9 @@
 <script>
 /* =====================================================================
    このプログラムの仕組み（かんたんな説明）
-   - 置いた機器は「state.devices」という一覧に、種類・名前・位置を記録する
-   - 画面はこの一覧をもとに描き直す
-   - 後のステップでは、この一覧にケーブルやアドレスの情報を足していく
+   - 置いた機器は「state.devices」、つないだケーブルは「state.cables」に記録する
+   - 画面はこの記録をもとに描き直す
+   - 後のステップでは、この記録にアドレスなどの情報を足していく
    ===================================================================== */
 
 const GRID = 40;          // マス目の大きさ（px）。機器はマス目に合わせて置く
@@ -282,19 +339,23 @@ const SIZE = 120;         // 機器1つの大きさ（px）
 const MAX_DEVICES = 8;    // 置ける機器の数の上限（画面が見づらくならないように）
 
 // 機器の種類ごとの情報
+// ports：ケーブルを差し込める口（ポート）の数
 const TYPES = {
   pc: {
     label: 'PC',
+    ports: 1,
+    color: '#0a4a8a',
     icon: (c) => `
       <svg width="48" height="44" viewBox="0 0 48 44" aria-hidden="true">
         <rect x="3" y="3" width="42" height="28" rx="3" fill="none" stroke="${c}" stroke-width="4"/>
         <rect x="20" y="31" width="8" height="6" fill="${c}"/>
         <rect x="12" y="37" width="24" height="4" rx="2" fill="${c}"/>
       </svg>`,
-    color: '#0a4a8a',
   },
   switch: {
     label: 'スイッチ',
+    ports: 8,
+    color: '#1d6b3a',
     icon: (c) => `
       <svg width="56" height="34" viewBox="0 0 56 34" aria-hidden="true">
         <rect x="3" y="3" width="50" height="28" rx="3" fill="none" stroke="${c}" stroke-width="4"/>
@@ -303,11 +364,19 @@ const TYPES = {
         <rect x="30" y="18" width="6" height="6" fill="${c}"/>
         <rect x="40" y="18" width="6" height="6" fill="${c}"/>
       </svg>`,
-    color: '#1d6b3a',
   },
 };
 
+const CABLE_ICON = `
+  <svg width="48" height="34" viewBox="0 0 48 34" aria-hidden="true">
+    <path d="M6 28 C 18 28, 30 6, 42 6" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+    <rect x="1" y="23" width="10" height="10" rx="2" fill="currentColor"/>
+    <rect x="37" y="1" width="10" height="10" rx="2" fill="currentColor"/>
+  </svg>`;
+
 // 説明パネルに出す文章
+const SOURCE_BOOK = '『マスタリングTCP/IP 入門編 第6版』（オーム社、2019年）';
+
 const INFO = {
   none: `
     <h3>この教材でできること</h3>
@@ -316,18 +385,20 @@ const INFO = {
     <ul>
       <li>道具箱から <strong>PC</strong> や <strong>スイッチ</strong> を作業エリアへドラッグして置く</li>
       <li>置いた機器をドラッグして動かす</li>
-      <li>機器をクリックすると、その機器の説明が出る</li>
+      <li><strong>ケーブル</strong> を押してから、つなぐ機器を2台続けてクリックする</li>
+      <li>機器やケーブルをクリックすると、その説明が出る</li>
     </ul>
     <h3>キーボードでの操作</h3>
     <ul>
-      <li>Tabキーで機器を選ぶ</li>
-      <li>矢印キーで1マスずつ動かす</li>
+      <li>Tabキーで機器やケーブルを選ぶ</li>
+      <li>矢印キーで機器を1マスずつ動かす</li>
       <li>Deleteキーで取り除く</li>
+      <li>Escキーでケーブルをつなぐのをやめる</li>
     </ul>
     <div class="note">
       <strong>注意：</strong>これはブラウザの中だけで動く疑似シミュレーションです。本物の通信は一切行いません。仕様を単純化した箇所は、その都度この欄に書きます。
     </div>
-    <p class="source">用語と説明の順番：『マスタリングTCP/IP 入門編 第6版』（オーム社、2019年）に準拠</p>
+    <p class="source">用語と説明の順番：${SOURCE_BOOK}に準拠</p>
   `,
   pc: `
     <h3>PC（ホスト）</h3>
@@ -335,12 +406,14 @@ const INFO = {
     <p>TCP/IPでは、このように通信を利用する側のコンピュータを <strong>ホスト</strong> と呼びます。データを中継することが役目の <strong>ルータ</strong> とは区別されます（ルータはステップ7で登場します）。</p>
     <h3>この後のステップで</h3>
     <ul>
-      <li>ステップ3：ケーブルでスイッチにつなぐ</li>
       <li>ステップ4：MACアドレスとIPアドレスを設定する</li>
     </ul>
+    <div class="note">
+      <strong>単純化：</strong>この教材のPCには、ケーブルを差す口（LANポート）が1つだけあります。実際のPCには複数のネットワーク機能（有線・無線など）を持つものもあります。
+    </div>
     <p class="source">
       根拠：RFC 1122 1.1.1節（ホストとルータ〔RFCでの呼び名はgateway〕の区別）<br>
-      書籍：『マスタリングTCP/IP 入門編 第6版』（ホストとルータの用語）
+      書籍：${SOURCE_BOOK}（ホストとルータの用語）
     </p>
   `,
   switch: `
@@ -349,27 +422,52 @@ const INFO = {
     <p>OSI参照モデルの <strong>第2層（データリンク層）</strong> で動きます。データの宛先として <strong>MACアドレス</strong> を見て、どの口（ポート）から送り出すかを決めます。IPアドレスは見ません。</p>
     <h3>この後のステップで</h3>
     <ul>
-      <li>ステップ3：PCとケーブルでつなぐ</li>
       <li>ステップ6：スイッチがMACアドレスを覚えていく様子を見る</li>
     </ul>
+    <div class="note">
+      <strong>単純化：</strong>この教材のスイッチのポートは8つです。実際の製品のポート数はさまざまです。
+    </div>
     <p class="source">
       根拠：IEEE 802.1D（MACブリッジ。スイッチの動きを決めた規格）<br>
-      書籍：『マスタリングTCP/IP 入門編 第6版』3章 データリンク（章番号は目安）
+      書籍：${SOURCE_BOOK} 3章 データリンク（章番号は目安）
+    </p>
+  `,
+  cable: `
+    <h3>LANケーブル（イーサネット）</h3>
+    <p>機器どうしをつなぎ、電気信号でデータを運ぶ線です。OSI参照モデルの <strong>第1層（物理層）</strong> にあたります。</p>
+    <p>ここでは、家庭や会社で広く使われている <strong>イーサネット</strong> のツイストペアケーブル（より対線）を想定しています。</p>
+    <h3>PCどうしを直接つないだとき</h3>
+    <p>昔は、PCどうしを直接つなぐには「クロスケーブル」という特別なケーブルが必要でした。今の機器の多くは、つながった相手に合わせて自動で切り替える機能（Auto MDI/MDI-X）を持っているため、普通のケーブルでもつながります。</p>
+    <div class="note">
+      <strong>単純化：</strong>ケーブルの種類・長さ・速さ（100Mbps、1Gbpsなど）は再現していません。つながっているか、いないかだけを扱います。
+    </div>
+    <p class="source">
+      根拠：IEEE 802.3（イーサネット。ケーブルと信号の決まり）<br>
+      書籍：${SOURCE_BOOK} 3章 データリンク（章番号は目安）
     </p>
   `,
 };
 
-// ===== 状態（置いた機器の一覧など） =====
+// ===== 状態（置いた機器やケーブルの記録） =====
 const state = {
-  devices: [],        // { id, type, name, x, y }
-  selectedId: null,
+  devices: [],          // { id, type, name, x, y }
+  cables: [],           // { id, a: { dev, port }, b: { dev, port } }
+  selected: null,       // { kind: 'device' | 'cable', id }
+  mode: 'normal',       // 'normal'：ふつう / 'cable'：ケーブルをつなぐ
+  cableFrom: null,      // ケーブルの1台目に選んだ機器のid
   nextId: 1,
 };
 
 const canvas = document.getElementById('canvas');
+const wires = document.getElementById('wires');
 const emptyMsg = document.getElementById('empty');
+const banner = document.getElementById('mode-banner');
 const infoBody = document.getElementById('info-body');
 const logList = document.getElementById('log');
+const cableBtn = document.getElementById('cable-btn');
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const byId = (id) => state.devices.find(d => d.id === id);
 
 // ===== 記録（ログ）に1行書く =====
 function log(message) {
@@ -388,6 +486,26 @@ function makeName(type) {
   let n = 1;
   while (used.has(label + n)) n++;
   return label + n;
+}
+
+// ===== ポート（ケーブルを差す口） =====
+function cablesOf(devId) {
+  return state.cables.filter(c => c.a.dev === devId || c.b.dev === devId);
+}
+function usedPorts(devId) {
+  return cablesOf(devId).map(c => (c.a.dev === devId ? c.a.port : c.b.port));
+}
+function freePort(dev) {
+  const used = new Set(usedPorts(dev.id));
+  for (let p = 1; p <= TYPES[dev.type].ports; p++) if (!used.has(p)) return p;
+  return null;
+}
+function portName(dev, port) {
+  return dev.type === 'pc' ? 'LANポート' : `ポート${port}`;
+}
+// ケーブルのもう片方の端
+function otherEnd(cable, devId) {
+  return cable.a.dev === devId ? cable.b : cable.a;
 }
 
 // ===== 位置の計算 =====
@@ -426,7 +544,7 @@ function findFreeSpot(preferX = GRID, preferY = GRID) {
   return null;  // 空きがない
 }
 
-// ===== 機器を置く・取り除く・選ぶ =====
+// ===== 機器を置く・取り除く =====
 function addDevice(type, x, y) {
   if (state.devices.length >= MAX_DEVICES) {
     log(`これ以上は置けません（上限は${MAX_DEVICES}台です）。`);
@@ -439,66 +557,232 @@ function addDevice(type, x, y) {
   const device = { id: state.nextId++, type, name: makeName(type), x: spot.x, y: spot.y };
   state.devices.push(device);
   log(`${device.name} を置きました。`);
-  select(device.id);
+  state.selected = { kind: 'device', id: device.id };
   render();
-  canvas.querySelector(`[data-id="${device.id}"]`)?.focus();
+  focusDevice(device.id);
 }
 
 function removeDevice(id) {
-  const device = state.devices.find(d => d.id === id);
+  const device = byId(id);
   if (!device) return;
+  // つながっているケーブルも一緒に外す
+  const attached = cablesOf(id);
+  for (const c of attached) {
+    const other = byId(otherEnd(c, id).dev);
+    log(`${device.name} と ${other.name} の間のケーブルを外しました。`);
+  }
+  state.cables = state.cables.filter(c => !attached.includes(c));
   state.devices = state.devices.filter(d => d.id !== id);
-  if (state.selectedId === id) state.selectedId = null;
+  if (state.selected?.kind === 'device' && state.selected.id === id) state.selected = null;
+  if (state.cableFrom === id) state.cableFrom = null;
   log(`${device.name} を取り除きました。`);
   render();
 }
 
-function select(id) {
-  state.selectedId = id;
+// ===== ケーブルをつなぐ・外す =====
+function connect(aId, bId) {
+  const a = byId(aId), b = byId(bId);
+  if (aId === bId) { log('同じ機器どうしはつなげません。'); return false; }
+  if (state.cables.some(c => (c.a.dev === aId && c.b.dev === bId) || (c.a.dev === bId && c.b.dev === aId))) {
+    log(`${a.name} と ${b.name} は、すでにつながっています。`);
+    return false;
+  }
+  for (const d of [a, b]) {
+    if (freePort(d) === null) {
+      const why = d.type === 'pc' ? 'PCのLANポートは1つだけです' : `ポート${TYPES[d.type].ports}つが全部使われています`;
+      log(`${d.name} には空いているポートがありません（${why}）。`);
+      return false;
+    }
+  }
+  const cable = { id: state.nextId++, a: { dev: aId, port: freePort(a) }, b: { dev: bId, port: freePort(b) } };
+  state.cables.push(cable);
+  log(`${a.name}（${portName(a, cable.a.port)}）と ${b.name}（${portName(b, cable.b.port)}）をケーブルでつなぎました。`);
+  return true;
+}
+
+function removeCable(id) {
+  const c = state.cables.find(x => x.id === id);
+  if (!c) return;
+  state.cables = state.cables.filter(x => x.id !== id);
+  if (state.selected?.kind === 'cable' && state.selected.id === id) state.selected = null;
+  log(`${byId(c.a.dev).name} と ${byId(c.b.dev).name} の間のケーブルを外しました。`);
+  render();
+}
+
+// ===== ケーブルモードの切り替え =====
+function setMode(mode) {
+  state.mode = mode;
+  state.cableFrom = null;
+  cableBtn.setAttribute('aria-pressed', mode === 'cable' ? 'true' : 'false');
+  canvas.classList.toggle('cable-mode', mode === 'cable');
+  render();
+}
+
+function cableClick(dev) {
+  if (state.cableFrom === null) {
+    state.cableFrom = dev.id;
+    render();
+    return;
+  }
+  const ok = connect(state.cableFrom, dev.id);
+  // つなげても、つなげなくても、1台目の選択はやり直しにする
+  state.cableFrom = null;
+  if (ok) state.selected = { kind: 'cable', id: state.cables[state.cables.length - 1].id };
   render();
 }
 
 // ===== 画面を描き直す =====
+function focusDevice(id) {
+  canvas.querySelector(`.device[data-id="${id}"]`)?.focus();
+}
+
 function render() {
-  // 機器
+  renderDevices();
+  renderCables();
+  renderBanner();
+  renderInfo();
+}
+
+function renderDevices() {
   canvas.querySelectorAll('.device').forEach(el => el.remove());
   for (const d of state.devices) {
     const el = document.createElement('div');
-    el.className = `device ${d.type}` + (d.id === state.selectedId ? ' selected' : '');
+    const isSel = state.selected?.kind === 'device' && state.selected.id === d.id;
+    el.className = `device ${d.type}` + (isSel ? ' selected' : '') + (state.cableFrom === d.id ? ' cable-from' : '');
     el.dataset.id = d.id;
     el.style.left = d.x + 'px';
     el.style.top = d.y + 'px';
     el.tabIndex = 0;
     el.setAttribute('role', 'button');
-    el.setAttribute('aria-label', `${d.name}。矢印キーで移動、Deleteキーで取り除く`);
-    el.innerHTML = TYPES[d.type].icon(TYPES[d.type].color) + `<span>${d.name}</span>`;
+    const used = usedPorts(d.id).length, total = TYPES[d.type].ports;
+    el.setAttribute('aria-label', `${d.name}。ポート ${used}/${total} 使用中`);
+    el.innerHTML = TYPES[d.type].icon(TYPES[d.type].color) +
+      `<span>${d.name}</span><span class="ports">ポート ${used}/${total}</span>`;
     attachDeviceEvents(el, d);
     canvas.appendChild(el);
   }
   emptyMsg.hidden = state.devices.length > 0;
-  renderInfo();
 }
 
-// ===== 説明パネルを描き直す =====
+function renderCables() {
+  wires.innerHTML = '';
+  for (const c of state.cables) {
+    const a = byId(c.a.dev), b = byId(c.b.dev);
+    const ax = a.x + SIZE / 2, ay = a.y + SIZE / 2;
+    const bx = b.x + SIZE / 2, by = b.y + SIZE / 2;
+
+    const g = document.createElementNS(SVG_NS, 'g');
+    const isSel = state.selected?.kind === 'cable' && state.selected.id === c.id;
+    g.setAttribute('class', 'cable' + (isSel ? ' selected' : ''));
+    g.setAttribute('tabindex', '0');
+    g.setAttribute('role', 'button');
+    g.setAttribute('aria-label', `${a.name} と ${b.name} をつなぐケーブル`);
+
+    for (const cls of ['hit', 'wire']) {
+      const line = document.createElementNS(SVG_NS, 'line');
+      line.setAttribute('class', cls);
+      line.setAttribute('x1', ax); line.setAttribute('y1', ay);
+      line.setAttribute('x2', bx); line.setAttribute('y2', by);
+      g.appendChild(line);
+    }
+
+    // スイッチ側の端に、何番ポートにつないだかを書く
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    for (const [end, fx, fy, tx, ty] of [[c.a, ax, ay, bx, by], [c.b, bx, by, ax, ay]]) {
+      const dev = byId(end.dev);
+      if (dev.type !== 'switch') continue;
+      const dist = Math.min(len / 2, SIZE / 2 + 22);
+      const t = document.createElementNS(SVG_NS, 'text');
+      t.setAttribute('class', 'port-label');
+      t.setAttribute('x', fx + (tx - fx) * dist / len);
+      t.setAttribute('y', fy + (ty - fy) * dist / len + 5);
+      t.setAttribute('text-anchor', 'middle');
+      t.textContent = `P${end.port}`;
+      g.appendChild(t);
+    }
+
+    const pick = (e) => {
+      e.stopPropagation();
+      state.selected = { kind: 'cable', id: c.id };
+      render();
+      wires.querySelector(`[data-id="${c.id}"]`)?.focus();
+    };
+    g.dataset.id = c.id;
+    g.addEventListener('pointerdown', pick);
+    g.addEventListener('keydown', (e) => {
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeCable(c.id); }
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(e); }
+    });
+    wires.appendChild(g);
+  }
+
+  // ケーブルの1台目を選んだあと、マウスの位置まで点線を引く
+  if (state.cableFrom !== null) {
+    const from = byId(state.cableFrom);
+    const p = document.createElementNS(SVG_NS, 'line');
+    p.setAttribute('class', 'preview');
+    p.setAttribute('id', 'preview');
+    const cx = from.x + SIZE / 2, cy = from.y + SIZE / 2;
+    p.setAttribute('x1', cx); p.setAttribute('y1', cy);
+    p.setAttribute('x2', lastPointer.x ?? cx); p.setAttribute('y2', lastPointer.y ?? cy);
+    wires.appendChild(p);
+  }
+}
+
+function renderBanner() {
+  if (state.mode !== 'cable') { banner.hidden = true; return; }
+  banner.hidden = false;
+  banner.textContent = state.cableFrom === null
+    ? 'つなぐ機器の1台目をクリック（Escでやめる）'
+    : `${byId(state.cableFrom).name} からつなぐ相手をクリック（Escでやめる）`;
+}
+
 function renderInfo() {
-  const selected = state.devices.find(d => d.id === state.selectedId);
-  if (selected) {
-    infoBody.innerHTML = `<p><strong>選んでいる機器：${selected.name}</strong></p>` + INFO[selected.type] +
-      `<button class="remove-btn" id="remove-btn">${selected.name} を取り除く</button>`;
-    document.getElementById('remove-btn').onclick = () => removeDevice(selected.id);
+  const sel = state.selected;
+  if (sel?.kind === 'device') {
+    const d = byId(sel.id);
+    const links = cablesOf(d.id).map(c => {
+      const mine = c.a.dev === d.id ? c.a : c.b;
+      const other = otherEnd(c, d.id);
+      const od = byId(other.dev);
+      return `<li>${portName(d, mine.port)} → ${od.name}（${portName(od, other.port)}）</li>`;
+    });
+    infoBody.innerHTML =
+      `<p><strong>選んでいる機器：${d.name}</strong></p>` +
+      `<p>つながっている相手：</p>` +
+      (links.length ? `<ul>${links.join('')}</ul>` : `<p>（まだ何もつながっていません）</p>`) +
+      INFO[d.type] +
+      `<button class="remove-btn" id="remove-btn">${d.name} を取り除く</button>`;
+    document.getElementById('remove-btn').onclick = () => removeDevice(d.id);
+  } else if (sel?.kind === 'cable') {
+    const c = state.cables.find(x => x.id === sel.id);
+    const a = byId(c.a.dev), b = byId(c.b.dev);
+    infoBody.innerHTML =
+      `<p><strong>選んでいるケーブル：</strong><br>${a.name}（${portName(a, c.a.port)}）⇔ ${b.name}（${portName(b, c.b.port)}）</p>` +
+      INFO.cable +
+      `<button class="remove-btn" id="remove-btn">このケーブルを外す</button>`;
+    document.getElementById('remove-btn').onclick = () => removeCable(c.id);
   } else {
     infoBody.innerHTML = INFO.none;
   }
 }
 
-// ===== 置いた機器をドラッグで動かす =====
+// ===== 置いた機器の操作（ドラッグで動かす／ケーブルモードでは選ぶ） =====
 function attachDeviceEvents(el, d) {
   el.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
-    if (state.selectedId !== d.id) {
-      state.selectedId = d.id;
+
+    // ケーブルモードのときは、動かさずに「つなぐ機器」として選ぶ
+    if (state.mode === 'cable') {
+      cableClick(d);
+      return;
+    }
+
+    if (!(state.selected?.kind === 'device' && state.selected.id === d.id)) {
+      state.selected = { kind: 'device', id: d.id };
       // 選んだ印と説明だけ更新（ドラッグ中の機器を作り直さないため）
       canvas.querySelectorAll('.device').forEach(x => x.classList.toggle('selected', x === el));
+      renderCables();
       renderInfo();
     }
     const startX = e.clientX, startY = e.clientY;
@@ -511,8 +795,11 @@ function attachDeviceEvents(el, d) {
       if (!moved && Math.hypot(dx, dy) < 5) return;
       moved = true;
       el.classList.add('dragging');
-      el.style.left = (origX + dx) + 'px';
-      el.style.top = (origY + dy) + 'px';
+      // ドラッグ中もケーブルがついてくるように、仮の位置を記録する
+      d.x = origX + dx; d.y = origY + dy;
+      el.style.left = d.x + 'px';
+      el.style.top = d.y + 'px';
+      renderCables();
     };
     const onUp = (ev) => {
       el.removeEventListener('pointermove', onMove);
@@ -522,12 +809,13 @@ function attachDeviceEvents(el, d) {
       if (!moved) { el.focus(); return; }
       const p = clampToCanvas(snap(origX + ev.clientX - startX), snap(origY + ev.clientY - startY));
       if (overlaps(p.x, p.y, d.id)) {
+        d.x = origX; d.y = origY;
         log(`${d.name} は他の機器と重なるため、元の場所に戻しました。`);
       } else {
         d.x = p.x; d.y = p.y;
       }
       render();
-      canvas.querySelector(`[data-id="${d.id}"]`)?.focus();
+      focusDevice(d.id);
     };
     el.addEventListener('pointermove', onMove);
     el.addEventListener('pointerup', onUp);
@@ -537,30 +825,59 @@ function attachDeviceEvents(el, d) {
   // キーボード操作
   el.addEventListener('keydown', (e) => {
     const moves = { ArrowLeft: [-GRID, 0], ArrowRight: [GRID, 0], ArrowUp: [0, -GRID], ArrowDown: [0, GRID] };
-    if (moves[e.key]) {
+    if (moves[e.key] && state.mode === 'normal') {
       e.preventDefault();
       const p = clampToCanvas(d.x + moves[e.key][0], d.y + moves[e.key][1]);
       if (!overlaps(p.x, p.y, d.id)) { d.x = p.x; d.y = p.y; }
-      state.selectedId = d.id;
+      state.selected = { kind: 'device', id: d.id };
       render();
-      canvas.querySelector(`[data-id="${d.id}"]`)?.focus();
-    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      focusDevice(d.id);
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && state.mode === 'normal') {
       e.preventDefault();
       removeDevice(d.id);
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      select(d.id);
-      canvas.querySelector(`[data-id="${d.id}"]`)?.focus();
+      if (state.mode === 'cable') cableClick(d);
+      else { state.selected = { kind: 'device', id: d.id }; render(); }
+      focusDevice(d.id);
     }
   });
 }
 
 // 何もない所をクリックしたら、選ぶのをやめる
 canvas.addEventListener('pointerdown', (e) => {
-  if (e.target === canvas || e.target === emptyMsg) select(null);
+  if (e.target === canvas || e.target === emptyMsg) {
+    if (state.mode === 'cable' && state.cableFrom !== null) { state.cableFrom = null; }
+    state.selected = null;
+    render();
+  }
 });
 
-// ===== 道具箱から作業エリアへドラッグして置く =====
+// ケーブルの点線をマウスに合わせて伸ばす
+const lastPointer = { x: null, y: null };
+canvas.addEventListener('pointermove', (e) => {
+  const r = canvas.getBoundingClientRect();
+  lastPointer.x = e.clientX - r.left;
+  lastPointer.y = e.clientY - r.top;
+  const p = document.getElementById('preview');
+  if (p) { p.setAttribute('x2', lastPointer.x); p.setAttribute('y2', lastPointer.y); }
+});
+
+// Escキーでケーブルをつなぐのをやめる
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.mode === 'cable') {
+    setMode('normal');
+    cableBtn.focus();
+  }
+});
+
+// ===== 道具箱：ケーブル =====
+cableBtn.innerHTML = CABLE_ICON + `<span>ケーブル<small>2台を順にクリック</small></span>`;
+cableBtn.addEventListener('click', () => {
+  setMode(state.mode === 'cable' ? 'normal' : 'cable');
+});
+
+// ===== 道具箱：PCとスイッチ（ドラッグして置く） =====
 document.querySelectorAll('.tool-btn[data-type]').forEach(btn => {
   const type = btn.dataset.type;
   btn.innerHTML = TYPES[type].icon(TYPES[type].color) + `<span>${TYPES[type].label}</span>`;
@@ -568,6 +885,7 @@ document.querySelectorAll('.tool-btn[data-type]').forEach(btn => {
   let dragged = false;
 
   btn.addEventListener('pointerdown', (e) => {
+    if (state.mode === 'cable') setMode('normal');   // 機器を置くときはケーブルモードをやめる
     dragged = false;
     const startX = e.clientX, startY = e.clientY;
     let ghost = null;
@@ -609,6 +927,7 @@ document.querySelectorAll('.tool-btn[data-type]').forEach(btn => {
   // ドラッグしなかったとき（クリックやEnterキー）は、空いている場所に置く
   btn.addEventListener('click', () => {
     if (dragged) { dragged = false; return; }
+    if (state.mode === 'cable') setMode('normal');
     const spot = findFreeSpot();
     if (!spot) { log('空いている場所がありません。機器を動かすか取り除いてください。'); return; }
     addDevice(type, spot.x, spot.y);
