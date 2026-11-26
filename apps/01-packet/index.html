@@ -20,9 +20,11 @@
     --note-line: #8a6d00;
     --pc: #0a4a8a;          /* PCの色 */
     --switch: #1d6b3a;      /* スイッチの色（白に対して 6.6:1） */
+    --router: #7a1f6e;      /* ルータの色（白に対して 8.6:1） */
     --wire: #222222;        /* ケーブルの色 */
     --select: #d35400;      /* 選んでいる物の枠 */
-    --danger: #a61b1b;      /* 取り除くボタン（白に対して 7.4:1） */
+    --good: #1d6b3a;        /* 成功（白に対して 6.6:1） */
+    --danger: #a61b1b;      /* 失敗・取り除く（白に対して 7.4:1） */
     --radius: 8px;
     font-size: 18px;
   }
@@ -38,20 +40,38 @@
     font-size: 1rem;
     line-height: 1.7;
   }
+  code, .mono { font-family: "BIZ UDGothic", "Consolas", "Menlo", monospace; }
 
-  /* ===== 上の帯（タイトル） ===== */
+  /* ===== 上の帯（タイトルと切り替え） ===== */
   header {
     background: var(--accent);
     color: #ffffff;
     padding: 0.8rem 1.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem 1.5rem;
   }
   header h1 { margin: 0; font-size: 1.6rem; line-height: 1.3; }
   header p { margin: 0.2rem 0 0; font-size: 1rem; }
+  .views { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .views button {
+    font: inherit;
+    font-weight: bold;
+    padding: 0.4rem 1rem;
+    border: 2px solid #ffffff;
+    border-radius: 999px;
+    background: transparent;
+    color: #ffffff;
+    cursor: pointer;
+  }
+  .views button[aria-pressed="true"] { background: #ffffff; color: var(--accent); }
 
   /* ===== 3つの区画（道具箱・作業エリア・説明パネル） ===== */
   .layout {
     display: grid;
-    grid-template-columns: 13rem 1fr 22rem;
+    grid-template-columns: 13rem 1fr 24rem;
     grid-template-rows: 1fr auto;
     grid-template-areas:
       "tools work info"
@@ -66,6 +86,7 @@
     border: 2px solid var(--line);
     border-radius: var(--radius);
     padding: 1rem;
+    min-width: 0;
   }
   .panel h2 {
     margin: 0 0 0.6rem;
@@ -77,6 +98,7 @@
 
   /* 道具箱 */
   .tools { grid-area: tools; }
+  .tools h3 { font-size: 1.05rem; margin: 1.2rem 0 0.4rem; }
   .tools ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
   .tools .hint { font-size: 0.9rem; color: var(--muted); margin: 0.8rem 0 0; }
   .tool-btn {
@@ -100,19 +122,69 @@
   .tool-btn small { display: block; font-size: 0.85rem; font-weight: normal; }
   .tool-btn svg { flex: none; }
   .tool-btn.mode { cursor: pointer; }
-  .tool-btn[aria-pressed="true"] {
+  .tool-btn[aria-pressed="true"] { background: var(--accent); color: #ffffff; border-color: var(--accent); }
+  .tool-btn[aria-pressed="true"] small { color: #ffffff; }
+
+  /* ふつうのボタン */
+  .btn {
+    font: inherit;
+    padding: 0.4rem 0.9rem;
+    border: 2px solid var(--accent);
+    border-radius: var(--radius);
     background: var(--accent);
     color: #ffffff;
-    border-color: var(--accent);
+    font-weight: bold;
+    cursor: pointer;
   }
+  .btn.sub { background: var(--surface); color: var(--accent); }
+  .btn:disabled { background: #eceff2; border-color: var(--line); color: var(--muted); cursor: not-allowed; }
+  .btn.wide { width: 100%; text-align: left; }
+  .btn-small { font-size: 0.9rem; padding: 0.15rem 0.6rem; }
 
   /* 作業エリア */
   .work { grid-area: work; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-  .work h2 { margin: 1rem 1rem 0; }
+  .work-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 1rem 1rem 0;
+  }
+  .work-head h2 { margin: 0; border: none; padding: 0; }
+
+  /* 再生の操作 */
+  .player {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    background: var(--accent-bg);
+    border-radius: var(--radius);
+    padding: 0.3rem 0.6rem;
+  }
+  .player select { font: inherit; padding: 0.2rem; }
+  .player .tick-count { font-weight: bold; }
+
+  /* 課題の欄 */
+  .task-bar {
+    margin: 0.6rem 1rem 0;
+    border: 2px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 0.6rem 0.9rem;
+    background: #f7faff;
+  }
+  .task-bar h3 { margin: 0.2rem 0; font-size: 1.1rem; }
+  .task-bar p { margin: 0.2rem 0; }
+  .task-list { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+  .task-list button[aria-pressed="true"] { background: var(--accent); color: #ffffff; }
+  .task-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+  details summary { cursor: pointer; font-weight: bold; color: var(--accent); }
+
   .canvas {
     position: relative;     /* 機器の位置は、この枠の左上からの距離で決める */
     flex: 1;
-    min-height: 24rem;
+    min-height: 30rem;
     margin: 0.6rem 1rem 1rem;
     border: 2px dashed var(--line);
     border-radius: var(--radius);
@@ -155,29 +227,28 @@
   }
 
   /* ケーブル（線）を描く層。機器より下に置く */
-  .wires {
+  .wires, .packets {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     pointer-events: none;
-    z-index: 0;
   }
+  .wires { z-index: 0; }
+  .packets { z-index: 5; }
   .wires .hit { stroke: transparent; stroke-width: 20; pointer-events: stroke; cursor: pointer; }
   .wires .wire { stroke: var(--wire); stroke-width: 4; stroke-linecap: round; }
   .wires .cable.selected .wire { stroke: var(--select); stroke-width: 6; }
   .wires .cable:focus { outline: none; }
   .wires .cable:focus-visible .wire { stroke: var(--select); stroke-width: 6; }
-  .wires .port-label {
+  .wires .port-label, .packets text {
     font-size: 15px;
     font-weight: bold;
-    fill: var(--text);
-    paint-order: stroke;
-    stroke: #ffffff;
-    stroke-width: 5px;
     pointer-events: none;
   }
+  .wires .port-label { fill: var(--text); paint-order: stroke; stroke: #ffffff; stroke-width: 5px; }
   .wires .preview { stroke: var(--accent); stroke-width: 4; stroke-dasharray: 8 6; }
+  .packets text { fill: #ffffff; }
 
   /* 作業エリアに置いた機器 */
   .device {
@@ -189,7 +260,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.2rem;
+    gap: 0.1rem;
     background: var(--surface);
     border: 3px solid var(--line);
     border-radius: var(--radius);
@@ -198,14 +269,16 @@
     touch-action: none;
     font-weight: bold;
     font-size: 1.05rem;
+    line-height: 1.3;
   }
   .canvas.cable-mode .device { cursor: pointer; }
   .device.pc { border-color: var(--pc); }
   .device.switch { border-color: var(--switch); }
+  .device.router { border-color: var(--router); }
   .device.selected { outline: 5px solid var(--select); outline-offset: 2px; }
   .device.cable-from { outline: 5px dashed var(--accent); outline-offset: 2px; }
   .device.dragging { cursor: grabbing; opacity: 0.85; z-index: 10; box-shadow: 0 6px 16px rgba(0,0,0,0.25); }
-  .device .ports { font-size: 0.8rem; font-weight: normal; color: var(--muted); }
+  .device .sub { font-size: 0.8rem; font-weight: normal; color: var(--muted); }
 
   /* 道具箱から引きずっている間の影 */
   .ghost {
@@ -223,11 +296,65 @@
     z-index: 100;
   }
 
+  /* 確認問題 */
+  .questions { margin: 0.6rem 1rem 1rem; }
+  .question {
+    border: 2px solid var(--line);
+    border-radius: var(--radius);
+    padding: 0.8rem 1rem;
+    margin-bottom: 1rem;
+  }
+  .question h3 { margin: 0 0 0.4rem; font-size: 1.1rem; }
+  .choices { display: grid; gap: 0.4rem; }
+  .choices button {
+    font: inherit;
+    text-align: left;
+    padding: 0.4rem 0.8rem;
+    border: 2px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .choices button.right { border-color: var(--good); background: #e6f4ea; font-weight: bold; }
+  .choices button.wrong { border-color: var(--danger); background: #fbeaea; }
+  .score { font-weight: bold; font-size: 1.1rem; }
+
   /* 説明パネル */
   .info { grid-area: info; overflow-y: auto; }
   .info h3 { font-size: 1.1rem; margin: 1.2rem 0 0.3rem; }
   .info p, .info ul { margin: 0.3rem 0; }
   .info ul { padding-left: 1.2rem; }
+
+  .cfg { display: grid; gap: 0.5rem; }
+  .cfg label { display: grid; gap: 0.1rem; font-weight: bold; }
+  .cfg input, .cfg select {
+    font: inherit;
+    font-weight: normal;
+    padding: 0.3rem 0.5rem;
+    border: 2px solid var(--line);
+    border-radius: 6px;
+    width: 100%;
+    background: var(--surface);
+    color: var(--text);
+  }
+  .cfg input:disabled, .cfg select:disabled { background: #eceff2; }
+  .cfg fieldset { border: 2px solid var(--grid); border-radius: var(--radius); padding: 0.4rem 0.8rem 0.8rem; margin: 0; }
+  .cfg legend { font-weight: bold; padding: 0 0.3rem; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; align-items: end; }
+
+  .msg { border-radius: 6px; padding: 0.4rem 0.7rem; margin-top: 0.5rem; }
+  .msg.ok { background: #e6f4ea; border-left: 6px solid var(--good); }
+  .msg.warn { background: var(--note-bg); border-left: 6px solid var(--note-line); }
+  .msg.err { background: #fbeaea; border-left: 6px solid var(--danger); }
+
+  .tbl-wrap { overflow-x: auto; }
+  .tbl { border-collapse: collapse; width: 100%; font-size: 0.95rem; margin: 0.3rem 0; }
+  .tbl th, .tbl td { border: 1px solid var(--line); padding: 0.2rem 0.4rem; text-align: left; vertical-align: top; }
+  .tbl th { background: var(--accent-bg); }
+  .tbl tr.flash td { background: #fff1c2; }
+  .layer { margin-top: 0.8rem; }
+  .layer h4 { margin: 0 0 0.2rem; font-size: 1rem; color: var(--accent); }
 
   .note {
     background: var(--note-bg);
@@ -257,17 +384,34 @@
     cursor: pointer;
   }
   .remove-btn:hover { background: #fbeaea; }
+  .remove-btn:disabled { border-color: var(--line); color: var(--muted); cursor: not-allowed; }
 
   /* 記録（ログ） */
   .log { grid-area: log; }
-  .log ol { margin: 0; padding-left: 2rem; max-height: 10rem; overflow-y: auto; }
-  .log li.placeholder { color: var(--muted); list-style: none; margin-left: -2rem; }
+  .log-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+  .log-head h2 { flex: 1; }
+  .log ol { margin: 0; padding-left: 0; list-style: none; max-height: 16rem; overflow-y: auto; }
+  .log li { padding: 0.15rem 0.3rem; border-bottom: 1px solid #eef0f2; }
+  .log li.placeholder { color: var(--muted); }
+  .log li.head { font-weight: bold; border-top: 2px solid var(--accent); margin-top: 0.4rem; padding-top: 0.4rem; color: var(--accent); }
+  .log li.good { color: var(--good); font-weight: bold; }
+  .log li.bad { color: var(--danger); font-weight: bold; }
+  .log li.muted { color: var(--muted); }
+  .log li.summary { font-size: 1.1rem; }
+  .log .tick {
+    display: inline-block;
+    min-width: 3.6rem;
+    font-size: 0.85rem;
+    color: var(--muted);
+    font-weight: normal;
+  }
+  .log .see { margin-left: 0.4rem; }
 
   /* キーボード操作の時に、今どこを選んでいるかをはっきり見せる */
   :focus-visible { outline: 4px solid var(--select); outline-offset: 2px; }
 
   /* 画面が狭いとき（スマホなど）は縦に並べる */
-  @media (max-width: 1000px) {
+  @media (max-width: 1100px) {
     .layout {
       grid-template-columns: 1fr;
       grid-template-areas: "tools" "work" "info" "log";
@@ -280,46 +424,80 @@
 <body>
 
 <header>
-  <h1>パケットの流れ シミュレーター</h1>
-  <p>機器を置いて、つないで、設定して、データがどう届くかを見てみよう</p>
+  <div>
+    <h1>パケットの流れ シミュレーター</h1>
+    <p>機器を置いて、つないで、設定して、データがどう届くかを見てみよう</p>
+  </div>
+  <nav class="views" aria-label="表示の切り替え">
+    <button data-view="free" aria-pressed="true">自由に組み立てる</button>
+    <button data-view="task" aria-pressed="false">課題に挑戦</button>
+    <button data-view="quiz" aria-pressed="false">確認問題</button>
+  </nav>
 </header>
 
 <main class="layout">
 
   <!-- 左：道具箱 -->
-  <section class="panel tools" aria-labelledby="tools-title">
+  <section class="panel tools" id="tools" aria-labelledby="tools-title">
     <h2 id="tools-title">道具箱</h2>
     <ul>
       <li><button class="tool-btn" data-type="pc" aria-label="PCを置く"></button></li>
       <li><button class="tool-btn" data-type="switch" aria-label="スイッチを置く"></button></li>
+      <li><button class="tool-btn" data-type="router" aria-label="ルータを置く"></button></li>
       <li><button class="tool-btn mode" id="cable-btn" aria-pressed="false"></button></li>
-      <li><button class="tool-btn" disabled>ルータ<small>準備中（ステップ7）</small></button></li>
     </ul>
-    <p class="hint">PCとスイッチは、作業エリアまでドラッグして置きます。クリックすると空いている場所に置かれます。</p>
+    <p class="hint">機器は作業エリアまでドラッグして置きます。クリックすると空いている場所に置かれます。</p>
+    <h3>サンプル</h3>
+    <ul>
+      <li><button class="btn sub wide" data-sample="lan">同じネットワーク</button></li>
+      <li><button class="btn sub wide" data-sample="routed">ルータで2つのネットワーク</button></li>
+      <li><button class="btn sub wide" id="clear-btn">全部消す</button></li>
+    </ul>
   </section>
 
   <!-- 中央：作業エリア -->
   <section class="panel work" aria-labelledby="work-title">
-    <h2 id="work-title">作業エリア</h2>
+    <div class="work-head">
+      <h2 id="work-title">作業エリア</h2>
+      <div class="player" id="player" hidden>
+        <span class="tick-count" id="tick-count"></span>
+        <button class="btn btn-small" id="play-btn">一時停止</button>
+        <button class="btn sub btn-small" id="step-btn">1コマ進む</button>
+        <button class="btn sub btn-small" id="end-btn">最後まで</button>
+        <label>速さ
+          <select id="speed">
+            <option value="1800">ゆっくり</option>
+            <option value="1000" selected>ふつう</option>
+            <option value="450">はやい</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="task-bar" id="task-bar" hidden></div>
     <div class="canvas" id="canvas" role="region" aria-label="機器を置く場所">
       <svg class="wires" id="wires" aria-label="ケーブル"></svg>
+      <svg class="packets" id="packets" aria-hidden="true"></svg>
       <div class="empty" id="empty">
-        道具箱から機器をドラッグして、ここに置いてみましょう。
+        道具箱から機器をドラッグして置くか、「サンプル」を読み込んでみましょう。
       </div>
       <div class="mode-banner" id="mode-banner" hidden></div>
     </div>
+    <div class="questions" id="questions" hidden></div>
   </section>
 
   <!-- 右：説明パネル（中身は選んだ物に合わせて入れ替わる） -->
-  <aside class="panel info" aria-labelledby="info-title" aria-live="polite">
+  <aside class="panel info" aria-labelledby="info-title">
     <h2 id="info-title">説明</h2>
     <div id="info-body"></div>
   </aside>
 
   <!-- 下：記録 -->
   <section class="panel log" aria-labelledby="log-title">
-    <h2 id="log-title">記録</h2>
-    <ol id="log">
+    <div class="log-head">
+      <h2 id="log-title">記録</h2>
+      <button class="btn sub btn-small" id="log-clear">記録を消す</button>
+    </div>
+    <ol id="log" aria-live="polite">
       <li class="placeholder">ここに、行った操作や、パケットが通った順番が記録されます。</li>
     </ol>
   </section>
@@ -327,37 +505,38 @@
 </main>
 
 <script>
+'use strict';
 /* =====================================================================
    このプログラムの仕組み（かんたんな説明）
-   - 置いた機器は「state.devices」、つないだケーブルは「state.cables」に記録する
-   - 画面はこの記録をもとに描き直す
-   - 後のステップでは、この記録にアドレスなどの情報を足していく
+   1. 置いた機器は state.devices、ケーブルは state.cables に記録する
+   2. 「ping を送る」などを押すと、simulate() が記録の写しを使って、
+      パケットがどう流れるかを最後まで計算する（ここが教材の中身）
+   3. 計算結果を1コマずつ再生し、パケットの動き・記録・表の変化を見せる
    ===================================================================== */
 
-const GRID = 40;          // マス目の大きさ（px）。機器はマス目に合わせて置く
+const GRID = 40;          // マス目の大きさ（px）
 const SIZE = 120;         // 機器1つの大きさ（px）
-const MAX_DEVICES = 8;    // 置ける機器の数の上限（画面が見づらくならないように）
+const MAX_DEVICES = 8;    // 置ける機器の数の上限
+const BCAST = 'ff:ff:ff:ff:ff:ff';      // 全員宛て（ブロードキャスト）のMACアドレス
+const ZERO_MAC = '00:00:00:00:00:00';
+const DEFAULT_TTL = 64;
+const BOOK = '『マスタリングTCP/IP 入門編 第6版』（オーム社、2019年）';
 
-// 機器の種類ごとの情報
-// ports：ケーブルを差し込める口（ポート）の数
+// ===== 機器の種類 =====
 const TYPES = {
   pc: {
-    label: 'PC',
-    ports: 1,
-    color: '#0a4a8a',
+    label: 'PC', ports: 1, color: '#0a4a8a',
     icon: (c) => `
-      <svg width="48" height="44" viewBox="0 0 48 44" aria-hidden="true">
+      <svg width="44" height="40" viewBox="0 0 48 44" aria-hidden="true">
         <rect x="3" y="3" width="42" height="28" rx="3" fill="none" stroke="${c}" stroke-width="4"/>
         <rect x="20" y="31" width="8" height="6" fill="${c}"/>
         <rect x="12" y="37" width="24" height="4" rx="2" fill="${c}"/>
       </svg>`,
   },
   switch: {
-    label: 'スイッチ',
-    ports: 8,
-    color: '#1d6b3a',
+    label: 'スイッチ', ports: 8, color: '#1d6b3a',
     icon: (c) => `
-      <svg width="56" height="34" viewBox="0 0 56 34" aria-hidden="true">
+      <svg width="52" height="32" viewBox="0 0 56 34" aria-hidden="true">
         <rect x="3" y="3" width="50" height="28" rx="3" fill="none" stroke="${c}" stroke-width="4"/>
         <rect x="10" y="18" width="6" height="6" fill="${c}"/>
         <rect x="20" y="18" width="6" height="6" fill="${c}"/>
@@ -365,28 +544,44 @@ const TYPES = {
         <rect x="40" y="18" width="6" height="6" fill="${c}"/>
       </svg>`,
   },
+  router: {
+    label: 'ルータ', ports: 4, color: '#7a1f6e',
+    icon: (c) => `
+      <svg width="42" height="42" viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="20" fill="none" stroke="${c}" stroke-width="4"/>
+        <path d="M13 19 H33 M28 14 L33 19 L28 24 M35 29 H15 M20 24 L15 29 L20 34" fill="none" stroke="${c}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`,
+  },
 };
 
 const CABLE_ICON = `
-  <svg width="48" height="34" viewBox="0 0 48 34" aria-hidden="true">
+  <svg width="44" height="32" viewBox="0 0 48 34" aria-hidden="true">
     <path d="M6 28 C 18 28, 30 6, 42 6" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
     <rect x="1" y="23" width="10" height="10" rx="2" fill="currentColor"/>
     <rect x="37" y="1" width="10" height="10" rx="2" fill="currentColor"/>
   </svg>`;
 
-// 説明パネルに出す文章
-const SOURCE_BOOK = '『マスタリングTCP/IP 入門編 第6版』（オーム社、2019年）';
-
+/* =====================================================================
+   説明パネルの文章（根拠つき）
+   ===================================================================== */
 const INFO = {
   none: `
     <h3>この教材でできること</h3>
-    <p>コンピュータ同士がデータをやり取りするとき、データは小さな単位に分けられて、ネットワークの中を運ばれます。この教材では、その流れを目で見て確かめます。</p>
+    <p>コンピュータ同士がデータをやり取りするとき、データは小さな単位（パケット）に分けられて、ネットワークの中を運ばれます。この教材では、その流れを1コマずつ目で見て確かめます。</p>
+    <h3>はじめ方</h3>
+    <ol>
+      <li>道具箱の「サンプル」から <strong>同じネットワーク</strong> を読み込む</li>
+      <li>作業エリアの <strong>PC1</strong> をクリックする</li>
+      <li>説明パネルの <strong>ping を送る</strong> を押す</li>
+      <li>パケットの動きと、下の「記録」を見る</li>
+    </ol>
     <h3>いまできる操作</h3>
     <ul>
-      <li>道具箱から <strong>PC</strong> や <strong>スイッチ</strong> を作業エリアへドラッグして置く</li>
-      <li>置いた機器をドラッグして動かす</li>
+      <li>機器（PC・スイッチ・ルータ）を置く、動かす、取り除く</li>
       <li><strong>ケーブル</strong> を押してから、つなぐ機器を2台続けてクリックする</li>
-      <li>機器やケーブルをクリックすると、その説明が出る</li>
+      <li>機器をクリックして、IPアドレスなどを設定する</li>
+      <li>PCから ping やTCPの接続を試す</li>
+      <li>記録の「中身」を押して、パケットの中身（ヘッダ）を見る</li>
     </ul>
     <h3>キーボードでの操作</h3>
     <ul>
@@ -398,44 +593,81 @@ const INFO = {
     <div class="note">
       <strong>注意：</strong>これはブラウザの中だけで動く疑似シミュレーションです。本物の通信は一切行いません。仕様を単純化した箇所は、その都度この欄に書きます。
     </div>
-    <p class="source">用語と説明の順番：${SOURCE_BOOK}に準拠</p>
+    <p class="source">用語と説明の順番：${BOOK}に準拠</p>
   `,
   pc: `
-    <h3>PC（ホスト）</h3>
-    <p>データを送ったり受け取ったりする、通信の出発点と終着点になるコンピュータです。</p>
-    <p>TCP/IPでは、このように通信を利用する側のコンピュータを <strong>ホスト</strong> と呼びます。データを中継することが役目の <strong>ルータ</strong> とは区別されます（ルータはステップ7で登場します）。</p>
-    <h3>この後のステップで</h3>
+    <h3>PC（ホスト）とは</h3>
+    <p>データを送ったり受け取ったりする、通信の出発点と終着点になるコンピュータです。TCP/IPでは、通信を利用する側のコンピュータを <strong>ホスト</strong> と呼び、データを中継する <strong>ルータ</strong> とは区別します。ホストは、自分宛てでないパケットを中継しません。</p>
+    <h3>送る前の判断（同じネットワークか？）</h3>
+    <p>PCは、宛先IPアドレスと自分のIPアドレスを <strong>サブネットマスク</strong> で比べます。</p>
     <ul>
-      <li>ステップ4：MACアドレスとIPアドレスを設定する</li>
+      <li><strong>同じネットワーク</strong> → 相手に直接届ける</li>
+      <li><strong>別のネットワーク</strong> → <strong>デフォルトゲートウェイ</strong>（ルータ）に預ける</li>
     </ul>
+    <p>どちらの場合も、実際に届ける相手のMACアドレスが分からなければ、先に <strong>ARP</strong> で調べます。</p>
     <div class="note">
-      <strong>単純化：</strong>この教材のPCには、ケーブルを差す口（LANポート）が1つだけあります。実際のPCには複数のネットワーク機能（有線・無線など）を持つものもあります。
+      <strong>単純化：</strong>この教材のPCには、ケーブルを差す口（LANポート）が1つだけあります。TTLの初期値は64にしています（実際の値はOSによって異なり、Linuxは64、Windowsは128が一般的です）。
     </div>
     <p class="source">
-      根拠：RFC 1122 1.1.1節（ホストとルータ〔RFCでの呼び名はgateway〕の区別）<br>
-      書籍：${SOURCE_BOOK}（ホストとルータの用語）
+      根拠：RFC 1122 1.1.1節（ホストとルータ〔RFCでの呼び名はgateway〕の区別）、3.3.1節（送信先の決め方。3.3.1.1節で同じネットワークかどうかの判断）<br>
+      書籍：${BOOK} 4章 IPプロトコル（章番号は目安）
     </p>
   `,
   switch: `
-    <h3>スイッチ（レイヤ2スイッチ）</h3>
-    <p>複数の機器をつなぎ、届いたデータを正しい相手の方向へだけ送り出す中継機器です。「スイッチングハブ」とも呼ばれます。</p>
-    <p>OSI参照モデルの <strong>第2層（データリンク層）</strong> で動きます。データの宛先として <strong>MACアドレス</strong> を見て、どの口（ポート）から送り出すかを決めます。IPアドレスは見ません。</p>
-    <h3>この後のステップで</h3>
+    <h3>スイッチ（レイヤ2スイッチ）とは</h3>
+    <p>複数の機器をつなぎ、届いたフレームを正しい相手の方向へだけ送り出す中継機器です。「スイッチングハブ」とも呼ばれます。OSI参照モデルの <strong>第2層（データリンク層）</strong> で動き、<strong>MACアドレス</strong> だけを見ます。IPアドレスは見ません。</p>
+    <h3>MACアドレス表の覚え方</h3>
     <ul>
-      <li>ステップ6：スイッチがMACアドレスを覚えていく様子を見る</li>
+      <li><strong>学習</strong>：フレームを受け取ったら、<strong>送信元</strong>MACアドレスと受け取ったポートの組を表に覚える</li>
+      <li><strong>転送</strong>：<strong>宛先</strong>MACアドレスが表にあれば、そのポートだけに送る</li>
+      <li><strong>フラッディング</strong>：宛先が表にない、または全員宛て（ブロードキャスト）なら、受け取ったポート以外の全ポートに送る</li>
+      <li><strong>フィルタリング</strong>：宛先が受け取ったのと同じポートの先にいるなら、送らない</li>
     </ul>
     <div class="note">
-      <strong>単純化：</strong>この教材のスイッチのポートは8つです。実際の製品のポート数はさまざまです。
+      <strong>単純化：</strong>
+      ポート数は8つにしています。MACアドレス表の有効期限（IEEE 802.1Dの推奨値は300秒）は再現せず、「表を消す」を押すか、ケーブルを外すまで残ります。
+      スイッチ同士を輪のようにつなぐ（ループ）と、実際にはブロードキャストがいつまでも回り続けます（ブロードキャストストーム）。これを防ぐSTP（スパニングツリー）は再現していないため、ループがあると送信を止めます。
     </div>
     <p class="source">
-      根拠：IEEE 802.1D（MACブリッジ。スイッチの動きを決めた規格）<br>
-      書籍：${SOURCE_BOOK} 3章 データリンク（章番号は目安）
+      根拠：IEEE 802.1D（MACブリッジ。学習・転送・フィルタリングと、STP）<br>
+      書籍：${BOOK} 3章 データリンク（章番号は目安）
     </p>
+  `,
+  router: `
+    <h3>ルータとは</h3>
+    <p>異なるネットワークどうしをつなぎ、IPパケットを宛先のネットワークへ中継する機器です。OSI参照モデルの <strong>第3層（ネットワーク層）</strong> で動きます。ポートごとに別のネットワークに属し、ポートごとにIPアドレスとMACアドレスを持ちます。</p>
+    <h3>中継のしかた</h3>
+    <ol>
+      <li>届いたパケットの宛先IPアドレスを、<strong>経路表</strong> と照らし合わせる</li>
+      <li>当てはまる経路が複数あれば、いちばん詳しい（/の数字が大きい）ものを選ぶ（<strong>ロンゲストマッチ</strong>）</li>
+      <li><strong>TTL</strong> を1減らす。0になったら捨てて、送信元に「ICMP 時間超過」を返す</li>
+      <li>経路がなければ捨てて、送信元に「ICMP 宛先到達不能」を返す</li>
+      <li>次の行き先のMACアドレスをARPで調べ、出口のポートから送る。このとき <strong>MACアドレスは付け替わる</strong> が、<strong>IPアドレスは変わらない</strong></li>
+    </ol>
+    <p>ルータはブロードキャストを中継しません。そのため、ルータがネットワーク（ブロードキャストが届く範囲）の境目になります。</p>
+    <h3>経路表の中身</h3>
+    <ul>
+      <li><strong>直接接続</strong>：IPアドレスを設定し、ケーブルがつながっているポートのネットワーク。自動で載ります</li>
+      <li><strong>静的経路</strong>：人が手で登録する経路。「このネットワーク宛ては、次はこのルータへ」という形です。宛先 0.0.0.0/0 はすべての宛先に当てはまる経路（デフォルトルート）です</li>
+    </ul>
+    <div class="note">
+      <strong>単純化：</strong>経路を自動で交換する仕組み（RIP、OSPFなどの動的ルーティング）と、ICMPリダイレクトは再現していません。ポート数は4つにしています。
+    </div>
+    <p class="source">
+      根拠：RFC 1812 5.2.4.3節（経路の選び方）、5.3.1節（TTL）、5.2.7.1節（宛先到達不能）、4.3.2.7節（ICMPエラーに対してはICMPエラーを返さない）／RFC 791（IP）／RFC 792（ICMP）<br>
+      書籍：${BOOK} 4章 IPプロトコル、7章 ルーティングプロトコル（章番号は目安）
+    </p>
+  `,
+  arp: `
+    <h3>ARP表とは</h3>
+    <p>「IPアドレス ○○ の機器のMACアドレスは ×× 」という対応を覚えておく表です。表にない相手に送るときは、まず <strong>ARP要求</strong>（「○○ は誰？」）を全員宛て（ブロードキャスト）で送り、本人が <strong>ARP応答</strong>（「○○ は私、MACアドレスは ×× 」）を問い合わせ元だけに返します。ARP要求を受け取った本人は、問い合わせ元の対応も表に覚えます。</p>
+    <p><strong>セキュリティの視点：</strong>ARPには、応答が本物かどうかを確かめる仕組みがありません。そのため、偽のARP応答を送って通信を横取りする攻撃（<strong>ARPスプーフィング</strong>）が成り立ちます。</p>
+    <div class="note"><strong>単純化：</strong>ARP表の有効期限は再現していません。「ARP表を消す」を押すまで残ります。返事がないときの再送もしません。</div>
+    <p class="source">根拠：RFC 826（ARP）／書籍：${BOOK} 5章 IPに関連する技術（章番号は目安）</p>
   `,
   cable: `
     <h3>LANケーブル（イーサネット）</h3>
-    <p>機器どうしをつなぎ、電気信号でデータを運ぶ線です。OSI参照モデルの <strong>第1層（物理層）</strong> にあたります。</p>
-    <p>ここでは、家庭や会社で広く使われている <strong>イーサネット</strong> のツイストペアケーブル（より対線）を想定しています。</p>
+    <p>機器どうしをつなぎ、電気信号でデータを運ぶ線です。OSI参照モデルの <strong>第1層（物理層）</strong> にあたります。ここでは、家庭や会社で広く使われている <strong>イーサネット</strong> のツイストペアケーブル（より対線）を想定しています。</p>
     <h3>PCどうしを直接つないだとき</h3>
     <p>昔は、PCどうしを直接つなぐには「クロスケーブル」という特別なケーブルが必要でした。今の機器の多くは、つながった相手に合わせて自動で切り替える機能（Auto MDI/MDI-X）を持っているため、普通のケーブルでもつながります。</p>
     <div class="note">
@@ -443,43 +675,183 @@ const INFO = {
     </div>
     <p class="source">
       根拠：IEEE 802.3（イーサネット。ケーブルと信号の決まり）<br>
-      書籍：${SOURCE_BOOK} 3章 データリンク（章番号は目安）
+      書籍：${BOOK} 3章 データリンク（章番号は目安）
     </p>
   `,
 };
 
-// ===== 状態（置いた機器やケーブルの記録） =====
-const state = {
-  devices: [],          // { id, type, name, x, y }
-  cables: [],           // { id, a: { dev, port }, b: { dev, port } }
-  selected: null,       // { kind: 'device' | 'cable', id }
-  mode: 'normal',       // 'normal'：ふつう / 'cable'：ケーブルをつなぐ
-  cableFrom: null,      // ケーブルの1台目に選んだ機器のid
-  nextId: 1,
+/* =====================================================================
+   サンプルと課題の配置
+   ===================================================================== */
+const SAMPLES = {
+  lan: {
+    title: '同じネットワーク',
+    devices: [
+      { type: 'pc', name: 'PC1', x: 40, y: 40, ip: '192.168.1.10', prefix: 24 },
+      { type: 'switch', name: 'スイッチ1', x: 240, y: 160 },
+      { type: 'pc', name: 'PC2', x: 440, y: 40, ip: '192.168.1.20', prefix: 24, listen: [80] },
+    ],
+    cables: [['PC1', 1, 'スイッチ1', 1], ['PC2', 1, 'スイッチ1', 2]],
+  },
+  routed: {
+    title: 'ルータで2つのネットワーク',
+    devices: [
+      { type: 'pc', name: 'PC1', x: 40, y: 0, ip: '192.168.1.10', prefix: 24, gw: '192.168.1.1' },
+      { type: 'switch', name: 'スイッチ1', x: 40, y: 160 },
+      { type: 'pc', name: 'PC2', x: 40, y: 320, ip: '192.168.1.20', prefix: 24, gw: '192.168.1.1' },
+      { type: 'router', name: 'ルータ1', x: 240, y: 160,
+        ifaces: [{ ip: '192.168.1.1', prefix: 24 }, { ip: '192.168.2.1', prefix: 24 }] },
+      { type: 'switch', name: 'スイッチ2', x: 440, y: 160 },
+      { type: 'pc', name: 'PC3', x: 440, y: 0, ip: '192.168.2.10', prefix: 24, gw: '192.168.2.1', listen: [80] },
+    ],
+    cables: [
+      ['PC1', 1, 'スイッチ1', 1], ['PC2', 1, 'スイッチ1', 2], ['スイッチ1', 3, 'ルータ1', 1],
+      ['ルータ1', 2, 'スイッチ2', 1], ['PC3', 1, 'スイッチ2', 2],
+    ],
+  },
+  tworouters: {
+    title: 'ルータ2台',
+    devices: [
+      { type: 'pc', name: 'PC1', x: 0, y: 160, ip: '192.168.1.10', prefix: 24, gw: '192.168.1.1' },
+      { type: 'router', name: 'ルータ1', x: 160, y: 160,
+        ifaces: [{ ip: '192.168.1.1', prefix: 24 }, { ip: '10.0.0.1', prefix: 30 }],
+        routes: [{ net: '192.168.2.0', prefix: 24, via: '10.0.0.2' }] },
+      { type: 'router', name: 'ルータ2', x: 320, y: 160,
+        ifaces: [{ ip: '10.0.0.2', prefix: 30 }, { ip: '192.168.2.1', prefix: 24 }],
+        routes: [] },
+      { type: 'pc', name: 'PC3', x: 480, y: 160, ip: '192.168.2.10', prefix: 24, gw: '192.168.2.1' },
+    ],
+    cables: [['PC1', 1, 'ルータ1', 1], ['ルータ1', 2, 'ルータ2', 1], ['ルータ2', 2, 'PC3', 1]],
+  },
 };
 
-const canvas = document.getElementById('canvas');
-const wires = document.getElementById('wires');
-const emptyMsg = document.getElementById('empty');
-const banner = document.getElementById('mode-banner');
-const infoBody = document.getElementById('info-body');
-const logList = document.getElementById('log');
-const cableBtn = document.getElementById('cable-btn');
+// サンプルを少し変えたものを作る
+function variant(base, edit) {
+  const s = JSON.parse(JSON.stringify(base));
+  edit(s);
+  return s;
+}
+const findIn = (scn, name) => scn.devices.find(d => d.name === name);
 
+/* =====================================================================
+   状態（置いた機器やケーブルの記録）
+   ===================================================================== */
+const state = {
+  devices: [],     // PC:     { id, type, name, x, y, ifaces:[{port, mac, ip, prefix}], gw, listen:[], arp:{} }
+                   // スイッチ：{ id, type, name, x, y, macTable:{ MAC: ポート } }
+                   // ルータ： { id, type, name, x, y, ifaces:[…4つ], routes:[{net, prefix, via}], arp:{} }
+  cables: [],      // { id, a:{dev, port}, b:{dev, port} }
+  selected: null,  // { kind: 'device' | 'cable' | 'frame', … }
+  mode: 'normal',  // 'normal' / 'cable'（ケーブルをつなぐ）
+  cableFrom: null,
+  nextId: 1,
+  macSeq: 1,
+  busy: false,     // 通信を再生している間は true（その間は変更できない）
+  view: 'free',    // 'free' / 'task' / 'quiz'
+  taskIndex: 0,
+  taskResult: null,
+  msg: null,       // 設定を保存したときの知らせ { devId, kind, text }
+  lastDst: {},     // PCごとに、最後に入れた宛先
+  answers: {},     // 確認問題の答え
+};
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('canvas'), wires = $('wires'), packets = $('packets');
+const emptyMsg = $('empty'), banner = $('mode-banner'), infoBody = $('info-body');
+const logList = $('log'), cableBtn = $('cable-btn');
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const byId = (id) => state.devices.find(d => d.id === id);
+const byName = (name) => state.devices.find(d => d.name === name);
+const clone = (o) => JSON.parse(JSON.stringify(o));
 
-// ===== 記録（ログ）に1行書く =====
-function log(message) {
-  const placeholder = logList.querySelector('.placeholder');
-  if (placeholder) placeholder.remove();
+// 画面に出す文字の中の記号を、そのまま表示されるように直す
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* =====================================================================
+   IPアドレスの計算
+   ===================================================================== */
+function ipToInt(s) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(s ?? '').trim());
+  if (!m) return null;
+  const p = m.slice(1).map(Number);
+  if (p.some(x => x > 255)) return null;
+  return ((p[0] * 16777216) + (p[1] << 16) + (p[2] << 8) + p[3]) >>> 0;
+}
+function intToIp(n) { return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.'); }
+function maskInt(prefix) { return prefix === 0 ? 0 : ((0xFFFFFFFF << (32 - prefix)) >>> 0); }
+function maskText(prefix) { return intToIp(maskInt(prefix)); }
+function netOf(ip, prefix) { return (ipToInt(ip) & maskInt(prefix)) >>> 0; }
+function sameNet(a, b, prefix) {
+  const x = ipToInt(a), y = ipToInt(b);
+  if (x === null || y === null) return false;
+  const m = maskInt(prefix);
+  return ((x & m) >>> 0) === ((y & m) >>> 0);
+}
+function netText(ip, prefix) { return `${intToIp(netOf(ip, prefix))}/${prefix}`; }
+// ホスト部が全部0（ネットワークアドレス）や全部1（ブロードキャストアドレス）は機器に付けられない
+function reservedKind(ip, prefix) {
+  if (prefix > 30) return null;
+  const n = ipToInt(ip), host = (n & ~maskInt(prefix)) >>> 0, all = (~maskInt(prefix)) >>> 0;
+  if (host === 0) return 'ネットワークアドレス（ホスト部がすべて0）';
+  if (host === all) return 'ブロードキャストアドレス（ホスト部がすべて1）';
+  return null;
+}
+function hex2(n) { return n.toString(16).padStart(2, '0'); }
+function newMac() {
+  const n = state.macSeq++;
+  // 先頭の 02 は「自分で決めたアドレス（ローカル管理アドレス）」を表す
+  return `02:00:00:00:${hex2((n >> 8) & 255)}:${hex2(n & 255)}`;
+}
+
+/* =====================================================================
+   記録（ログ）
+   ===================================================================== */
+function clearPlaceholder() { logList.querySelector('.placeholder')?.remove(); }
+function log(message, cls = '') {
+  clearPlaceholder();
   const li = document.createElement('li');
+  if (cls) li.className = cls;
   li.textContent = message;
   logList.appendChild(li);
   logList.scrollTop = logList.scrollHeight;
 }
+// シミュレーションの記録を1行書く（パケットの中身を見るボタンつき）
+function logSim(entry) {
+  clearPlaceholder();
+  const li = document.createElement('li');
+  if (entry.cls) li.className = entry.cls;
+  const tick = document.createElement('span');
+  tick.className = 'tick';
+  tick.textContent = entry.cls.includes('head') ? '' : `コマ${entry.t}`;
+  li.appendChild(tick);
+  li.appendChild(document.createTextNode(entry.text));
+  if (entry.frame) {
+    const b = document.createElement('button');
+    b.className = 'btn sub btn-small see';
+    b.textContent = '中身';
+    b.setAttribute('aria-label', 'このパケットの中身を見る');
+    b.onclick = () => { state.selected = { kind: 'frame', frame: entry.frame, text: entry.text }; renderInfo(); };
+    li.appendChild(b);
+  }
+  logList.appendChild(li);
+  logList.scrollTop = logList.scrollHeight;
+}
+$('log-clear').onclick = () => {
+  logList.innerHTML = '<li class="placeholder">ここに、行った操作や、パケットが通った順番が記録されます。</li>';
+};
 
-// ===== 名前を決める（PC1, PC2 … 空いている一番小さい番号を使う） =====
+// 通信の再生中は変更させない
+function locked() {
+  if (!state.busy) return false;
+  log('通信の再生中は変更できません。再生が終わるか「最後まで」を押してから変更してください。', 'muted');
+  return true;
+}
+
+/* =====================================================================
+   機器・ポート・ケーブル
+   ===================================================================== */
 function makeName(type) {
   const label = TYPES[type].label;
   const used = new Set(state.devices.filter(d => d.type === type).map(d => d.name));
@@ -488,9 +860,25 @@ function makeName(type) {
   return label + n;
 }
 
-// ===== ポート（ケーブルを差す口） =====
-function cablesOf(devId) {
-  return state.cables.filter(c => c.a.dev === devId || c.b.dev === devId);
+function createDevice(type, name, x, y) {
+  const d = { id: state.nextId++, type, name, x, y };
+  if (type === 'pc') {
+    d.ifaces = [{ port: 1, mac: newMac(), ip: '', prefix: 24 }];
+    d.gw = ''; d.listen = []; d.arp = {};
+  } else if (type === 'switch') {
+    d.macTable = {};
+  } else {
+    d.ifaces = [1, 2, 3, 4].map(p => ({ port: p, mac: newMac(), ip: '', prefix: 24 }));
+    d.routes = []; d.arp = {};
+  }
+  return d;
+}
+
+function cablesOf(devId, cables = state.cables) {
+  return cables.filter(c => c.a.dev === devId || c.b.dev === devId);
+}
+function cableAt(devId, port, cables = state.cables) {
+  return cables.find(c => (c.a.dev === devId && c.a.port === port) || (c.b.dev === devId && c.b.port === port));
 }
 function usedPorts(devId) {
   return cablesOf(devId).map(c => (c.a.dev === devId ? c.a.port : c.b.port));
@@ -500,30 +888,36 @@ function freePort(dev) {
   for (let p = 1; p <= TYPES[dev.type].ports; p++) if (!used.has(p)) return p;
   return null;
 }
-function portName(dev, port) {
-  return dev.type === 'pc' ? 'LANポート' : `ポート${port}`;
+function portName(dev, port) { return dev.type === 'pc' ? 'LANポート' : `ポート${port}`; }
+function otherEnd(cable, devId, port) {
+  if (cable.a.dev === devId && (port === undefined || cable.a.port === port)) return cable.b;
+  return cable.a;
 }
-// ケーブルのもう片方の端
-function otherEnd(cable, devId) {
-  return cable.a.dev === devId ? cable.b : cable.a;
+function peerText(dev, port) {
+  const c = cableAt(dev.id, port);
+  if (!c) return 'つながっていません';
+  const o = otherEnd(c, dev.id, port), od = byId(o.dev);
+  return `${od.name}（${portName(od, o.port)}）`;
+}
+// MACアドレスの持ち主を探す（表を読みやすくするため）
+function macOwner(mac) {
+  for (const d of state.devices) {
+    for (const i of d.ifaces || []) {
+      if (i.mac === mac) return d.type === 'router' ? `${d.name}のポート${i.port}` : d.name;
+    }
+  }
+  return '（今はいない機器）';
 }
 
-// ===== 位置の計算 =====
+/* ===== 位置の計算 ===== */
 function snap(v) { return Math.round(v / GRID) * GRID; }
-
 function clampToCanvas(x, y) {
   const maxX = Math.max(0, canvas.clientWidth - SIZE);
   const maxY = Math.max(0, canvas.clientHeight - SIZE);
-  // はみ出さない範囲で、一番遠いマス目
   const limitX = Math.floor(maxX / GRID) * GRID;
   const limitY = Math.floor(maxY / GRID) * GRID;
-  return {
-    x: Math.min(Math.max(0, x), limitX),
-    y: Math.min(Math.max(0, y), limitY),
-  };
+  return { x: Math.min(Math.max(0, x), limitX), y: Math.min(Math.max(0, y), limitY) };
 }
-
-// 他の機器と重なっていないか（少しすき間を空ける）
 function overlaps(x, y, ignoreId) {
   return state.devices.some(d =>
     d.id !== ignoreId &&
@@ -531,45 +925,49 @@ function overlaps(x, y, ignoreId) {
     y < d.y + SIZE + GRID / 2 && y + SIZE + GRID / 2 > d.y
   );
 }
-
-// 空いている場所を左上から順に探す
 function findFreeSpot(preferX = GRID, preferY = GRID) {
   const start = clampToCanvas(snap(preferX), snap(preferY));
   if (!overlaps(start.x, start.y)) return start;
-  for (let y = GRID; y + SIZE <= canvas.clientHeight; y += GRID) {
-    for (let x = GRID; x + SIZE <= canvas.clientWidth; x += GRID) {
+  for (let y = 0; y + SIZE <= canvas.clientHeight; y += GRID) {
+    for (let x = 0; x + SIZE <= canvas.clientWidth; x += GRID) {
       if (!overlaps(x, y)) return { x, y };
     }
   }
-  return null;  // 空きがない
+  return null;
 }
 
-// ===== 機器を置く・取り除く =====
+/* ===== 置く・取り除く・つなぐ・外す ===== */
 function addDevice(type, x, y) {
-  if (state.devices.length >= MAX_DEVICES) {
-    log(`これ以上は置けません（上限は${MAX_DEVICES}台です）。`);
-    return;
-  }
+  if (locked()) return;
+  if (state.devices.length >= MAX_DEVICES) { log(`これ以上は置けません（上限は${MAX_DEVICES}台です）。`); return; }
   let spot = clampToCanvas(snap(x), snap(y));
   if (overlaps(spot.x, spot.y)) spot = findFreeSpot(x, y);
   if (!spot) { log('空いている場所がありません。機器を動かすか取り除いてください。'); return; }
-
-  const device = { id: state.nextId++, type, name: makeName(type), x: spot.x, y: spot.y };
-  state.devices.push(device);
-  log(`${device.name} を置きました。`);
-  state.selected = { kind: 'device', id: device.id };
+  const d = createDevice(type, makeName(type), spot.x, spot.y);
+  state.devices.push(d);
+  log(`${d.name} を置きました。`);
+  state.selected = { kind: 'device', id: d.id };
+  state.msg = null;
   render();
-  focusDevice(device.id);
+  focusDevice(d.id);
+}
+
+// スイッチのMACアドレス表から、外れたポートの行を消す（実際の機器もリンクが切れると消す）
+function forgetPort(devId, port) {
+  const d = byId(devId);
+  if (d?.type !== 'switch') return;
+  for (const [mac, p] of Object.entries(d.macTable)) if (p === port) delete d.macTable[mac];
 }
 
 function removeDevice(id) {
+  if (locked()) return;
   const device = byId(id);
   if (!device) return;
-  // つながっているケーブルも一緒に外す
   const attached = cablesOf(id);
   for (const c of attached) {
-    const other = byId(otherEnd(c, id).dev);
-    log(`${device.name} と ${other.name} の間のケーブルを外しました。`);
+    const o = otherEnd(c, id);
+    forgetPort(o.dev, o.port);
+    log(`${device.name} と ${byId(o.dev).name} の間のケーブルを外しました。`);
   }
   state.cables = state.cables.filter(c => !attached.includes(c));
   state.devices = state.devices.filter(d => d.id !== id);
@@ -579,7 +977,6 @@ function removeDevice(id) {
   render();
 }
 
-// ===== ケーブルをつなぐ・外す =====
 function connect(aId, bId) {
   const a = byId(aId), b = byId(bId);
   if (aId === bId) { log('同じ機器どうしはつなげません。'); return false; }
@@ -601,46 +998,521 @@ function connect(aId, bId) {
 }
 
 function removeCable(id) {
+  if (locked()) return;
   const c = state.cables.find(x => x.id === id);
   if (!c) return;
+  forgetPort(c.a.dev, c.a.port);
+  forgetPort(c.b.dev, c.b.port);
   state.cables = state.cables.filter(x => x.id !== id);
   if (state.selected?.kind === 'cable' && state.selected.id === id) state.selected = null;
   log(`${byId(c.a.dev).name} と ${byId(c.b.dev).name} の間のケーブルを外しました。`);
   render();
 }
 
-// ===== ケーブルモードの切り替え =====
-function setMode(mode) {
-  state.mode = mode;
+/* ===== サンプル・課題を読み込む ===== */
+function loadScenario(scn, quiet = false) {
+  state.devices = [];
+  state.cables = [];
+  state.selected = null;
   state.cableFrom = null;
-  cableBtn.setAttribute('aria-pressed', mode === 'cable' ? 'true' : 'false');
-  canvas.classList.toggle('cable-mode', mode === 'cable');
-  render();
-}
-
-function cableClick(dev) {
-  if (state.cableFrom === null) {
-    state.cableFrom = dev.id;
-    render();
-    return;
+  state.msg = null;
+  state.macSeq = 1;
+  state.lastDst = {};
+  for (const s of scn.devices) {
+    const d = createDevice(s.type, s.name, s.x, s.y);
+    if (s.type === 'pc') {
+      d.ifaces[0].ip = s.ip || '';
+      d.ifaces[0].prefix = s.prefix ?? 24;
+      d.gw = s.gw || '';
+      d.listen = [...(s.listen || [])];
+    }
+    if (s.type === 'router') {
+      (s.ifaces || []).forEach((f, i) => { d.ifaces[i].ip = f.ip || ''; d.ifaces[i].prefix = f.prefix ?? 24; });
+      d.routes = clone(s.routes || []);
+    }
+    state.devices.push(d);
   }
-  const ok = connect(state.cableFrom, dev.id);
-  // つなげても、つなげなくても、1台目の選択はやり直しにする
-  state.cableFrom = null;
-  if (ok) state.selected = { kind: 'cable', id: state.cables[state.cables.length - 1].id };
+  for (const [an, ap, bn, bp] of scn.cables) {
+    state.cables.push({ id: state.nextId++, a: { dev: byName(an).id, port: ap }, b: { dev: byName(bn).id, port: bp } });
+  }
+  if (!quiet) log(`「${scn.title}」を読み込みました。`, 'head');
+  if (state.mode === 'cable') setMode('normal');
   render();
 }
 
-// ===== 画面を描き直す =====
-function focusDevice(id) {
-  canvas.querySelector(`.device[data-id="${id}"]`)?.focus();
+/* =====================================================================
+   シミュレーション本体
+   - world（機器とケーブルの写し）の上で、パケットの流れを最後まで計算する
+   - 1本のケーブルを通るのに「1コマ」かかるとして、時間（t）を進める
+   - 結果：logs（記録）、hops（ケーブルを通ったパケット）、effects（表の変化）
+   ===================================================================== */
+function cloneWorld(fresh) {
+  const w = clone({ devices: state.devices, cables: state.cables });
+  if (fresh) for (const d of w.devices) { if (d.arp) d.arp = {}; if (d.macTable) d.macTable = {}; }
+  return w;
 }
+
+function describe(f) {
+  if (f.type === 'ARP') return f.arp.op === 1 ? 'ARP要求' : 'ARP応答';
+  const p = f.ip;
+  if (p.proto === 'ICMP') {
+    return { 8: 'ping（ICMP エコー要求）', 0: 'pingの返事（ICMP エコー応答）', 3: 'ICMP 宛先到達不能', 11: 'ICMP 時間超過' }[p.icmp.type] || 'ICMP';
+  }
+  return `TCP（${p.tcp.flags.join('/')}）`;
+}
+function icmpMeaning(ic) {
+  if (ic.type === 3) return { 0: '宛先到達不能：ネットワークに届けられない', 1: '宛先到達不能：ホストに届けられない', 3: '宛先到達不能：ポートに届けられない' }[ic.code] || '宛先到達不能';
+  if (ic.type === 11) return '時間超過：転送中にTTLが0になった';
+  return '';
+}
+
+// スイッチだけで輪（ループ）ができていないか調べる
+function hasSwitchLoop(W) {
+  const parent = {};
+  const find = (x) => { while (parent[x] !== undefined && parent[x] !== x) x = parent[x]; return x; };
+  for (const c of W.cables) {
+    const A = W.devices.find(d => d.id === c.a.dev), B = W.devices.find(d => d.id === c.b.dev);
+    if (A.type !== 'switch' || B.type !== 'switch') continue;
+    const ra = find(A.id), rb = find(B.id);
+    if (ra === rb) return true;
+    parent[ra] = rb;
+  }
+  return false;
+}
+
+function simulate(W, action) {
+  const out = { logs: [], hops: [], effects: [], maxT: 0, result: { ok: false, text: '' }, notes: [] };
+  const dev = (id) => W.devices.find(d => d.id === id);
+  const q = [];
+  let seqNo = 0, now = 0, count = 0;
+  const at = (t, fn) => q.push({ t, fn, s: seqNo++ });
+  const L = (t, text, frame, cls = '') => {
+    out.logs.push({ t, text, frame: frame ? clone(frame) : null, cls });
+    out.maxT = Math.max(out.maxT, t);
+  };
+  const bad = (t, text, frame) => { L(t, text, frame, 'bad'); out.notes.push(text); };
+  const effect = (t, kind, devId, key, value) => out.effects.push({ t, kind, devId, key, value: clone(value) });
+  const pending = [];     // ARPの返事待ちのパケット
+  const tcp = {};         // TCPの接続の状態
+  const seenArp = {};     // 重複の見つけ方：同じIPに別のMACから返事が来たか
+  const isn = () => 1000 + Math.floor(Math.random() * 9000);
+
+  // --- ケーブルに送り出す（1コマ後に相手に届く） ---
+  function transmit(t, d, port, frame) {
+    const c = cableAt(d.id, port, W.cables);
+    if (!c) { bad(t, `${d.name}：${portName(d, port)}にケーブルがつながっていないため、送り出せません。`); return; }
+    const o = otherEnd(c, d.id, port);
+    out.hops.push({ t, from: d.id, to: o.dev, frame: clone(frame) });
+    out.maxT = Math.max(out.maxT, t + 1);
+    const f2 = clone(frame);
+    at(t + 1, () => receive(t + 1, dev(o.dev), o.port, f2));
+  }
+
+  // --- 受け取る ---
+  function receive(t, d, port, f) {
+    if (d.type === 'switch') return switchRx(t, d, port, f);
+    const ifc = d.ifaces.find(i => i.port === port);
+    const where = d.type === 'router' ? `ポート${port}で` : '';
+    if (f.dst !== BCAST && f.dst !== ifc.mac) {
+      L(t, `${d.name}：${where}${describe(f)}を受け取りましたが、宛先MACアドレス ${f.dst} は自分（${ifc.mac}）ではないので捨てます。`, f, 'muted');
+      return;
+    }
+    if (f.type === 'ARP') return arpRx(t, d, ifc, f, where);
+    return ipRx(t, d, ifc, f, where);
+  }
+
+  // --- スイッチ：学習して、転送・フラッディング・フィルタリング ---
+  function switchRx(t, d, port, f) {
+    if (d.macTable[f.src] !== port) {
+      d.macTable[f.src] = port;
+      effect(t, 'mac', d.id, f.src, port);
+      L(t, `${d.name}：ポート${port}で${describe(f)}を受け取りました。送信元 ${f.src} は「ポート${port}の先にいる」とMACアドレス表に覚えます（学習）。`, f, 'learn');
+    } else {
+      L(t, `${d.name}：ポート${port}で${describe(f)}を受け取りました（送信元 ${f.src} はすでに表にあります）。`, f);
+    }
+    const others = cablesOf(d.id, W.cables).map(c => (c.a.dev === d.id ? c.a.port : c.b.port)).filter(p => p !== port).sort((a, b) => a - b);
+    const flood = (why) => {
+      if (!others.length) { L(t, `${d.name}：${why}が、ほかにつながっているポートがないので、ここで止まります。`, null, 'muted'); return; }
+      L(t, `${d.name}：${why}ので、受け取ったポート以外の全ポート（${others.map(p => 'ポート' + p).join('、')}）へ送ります（フラッディング）。`);
+      others.forEach(p => transmit(t, d, p, f));
+    };
+    if (f.dst === BCAST) return flood('宛先が全員宛て（ブロードキャスト）です');
+    const outPort = d.macTable[f.dst];
+    if (outPort === undefined || !cableAt(d.id, outPort, W.cables)) return flood(`宛先 ${f.dst} がMACアドレス表にありません`);
+    if (outPort === port) {
+      L(t, `${d.name}：宛先 ${f.dst} は受け取ったのと同じポート${port}の先にいるので、送り出しません（フィルタリング）。`, null, 'muted');
+      return;
+    }
+    L(t, `${d.name}：宛先 ${f.dst} は表で「ポート${outPort}の先」と分かるので、ポート${outPort}だけへ送ります（転送）。`);
+    transmit(t, d, outPort, f);
+  }
+
+  // --- ARP ---
+  function arpRx(t, d, ifc, f, where) {
+    const a = f.arp;
+    if (!ifc.ip || a.tpa !== ifc.ip) {
+      if (a.op === 1) {
+        // RFC 826：問い合わせ元がすでに表にあれば、内容を新しくする
+        if (d.arp[a.spa]) { d.arp[a.spa] = { mac: a.sha, port: ifc.port }; effect(t, 'arp', d.id, a.spa, d.arp[a.spa]); }
+        L(t, `${d.name}：${where}ARP要求「${a.tpa} は誰？」を受け取りました。自分（${ifc.ip || 'IPアドレス未設定'}）のことではないので、応答しません。`, f, 'muted');
+      } else {
+        L(t, `${d.name}：${where}ARP応答を受け取りましたが、自分が問い合わせたものではないので無視します。`, f, 'muted');
+      }
+      return;
+    }
+    const key = `${d.id}|${a.spa}`;
+    if (a.op === 2 && seenArp[key] && seenArp[key] !== a.sha) {
+      bad(t, `${d.name}：${a.spa} について、別々のMACアドレス（${seenArp[key]} と ${a.sha}）から応答が届きました。同じIPアドレスの機器が複数ある（IPアドレスの重複）と考えられます。後から届いた応答で表が上書きされます。`, f);
+    }
+    if (a.op === 2) seenArp[key] = a.sha;
+    d.arp[a.spa] = { mac: a.sha, port: ifc.port };
+    effect(t, 'arp', d.id, a.spa, d.arp[a.spa]);
+    if (a.op === 1) {
+      L(t, `${d.name}：${where}ARP要求「${a.tpa} は誰？」を受け取りました。自分のことなので、問い合わせ元（${a.sha}）だけにARP応答「${a.tpa} のMACアドレスは ${ifc.mac}」を返します。問い合わせ元 ${a.spa} の対応も、ARP表に覚えます。`, f, 'learn');
+      transmit(t, d, ifc.port, { src: ifc.mac, dst: a.sha, type: 'ARP', arp: { op: 2, sha: ifc.mac, spa: ifc.ip, tha: a.sha, tpa: a.spa } });
+    } else {
+      L(t, `${d.name}：ARP応答を受け取りました。${a.spa} のMACアドレスは ${a.sha} と分かったので、ARP表に覚えます。`, f, 'learn');
+      flush(t, d, a.spa);
+    }
+  }
+
+  // --- IP ---
+  function ipRx(t, d, ifc, f, where) {
+    const p = f.ip;
+    if (d.ifaces.some(i => i.ip && i.ip === p.dst)) return local(t, d, ifc, p, f, where);
+    if (d.type !== 'router') {
+      L(t, `${d.name}：${describe(f)}を受け取りましたが、宛先IPアドレス ${p.dst} は自分ではないので捨てます（PCは中継しません）。`, f, 'muted');
+      return;
+    }
+    forward(t, d, ifc, p, f);
+  }
+
+  // 自分宛てのパケット
+  function local(t, d, ifc, p, f, where) {
+    if (p.proto === 'ICMP') {
+      const ic = p.icmp;
+      if (ic.type === 8) {
+        L(t, `${d.name}：${where}ping（エコー要求）を受け取りました。送信元 ${p.src} へ、エコー応答を返します。`, f, 'good');
+        originate(t, d, { src: p.dst, dst: p.src, ttl: DEFAULT_TTL, proto: 'ICMP', icmp: { type: 0, code: 0, id: ic.id, seq: ic.seq } });
+        return;
+      }
+      if (ic.type === 0) {
+        L(t, `${d.name}：${p.src} からpingの返事（エコー応答）が届きました。`, f, 'good');
+        if (action.kind === 'ping' && d.id === action.from && p.src === action.dst) {
+          out.result = { ok: true, text: `成功：${d.name} から ${action.dst} への ping に返事がありました。` };
+        }
+        return;
+      }
+      if (ic.type === 3 || ic.type === 11) {
+        const o = ic.orig ? `（元のパケット：${ic.orig.src} → ${ic.orig.dst}）` : '';
+        bad(t, `${d.name}：${p.src} から「${icmpMeaning(ic)}」というICMPが届きました${o}。`, f);
+        return;
+      }
+    }
+    if (p.proto === 'TCP') return tcpRx(t, d, p, f);
+  }
+
+  // 自分で作ったパケットを送り出す（どこへ送るかを決める）
+  function originate(t, d, pkt) {
+    if (d.type === 'pc') {
+      const i = d.ifaces[0];
+      if (!i.ip) { bad(t, `${d.name}：IPアドレスが設定されていないため、送れません。`); return; }
+      if (sameNet(pkt.dst, i.ip, i.prefix)) {
+        L(t, `${d.name}：宛先 ${pkt.dst} は自分と同じネットワーク（${netText(i.ip, i.prefix)}）なので、直接届けます。`);
+        return l3Send(t, d, i, pkt.dst, pkt, null);
+      }
+      if (!d.gw) { bad(t, `${d.name}：宛先 ${pkt.dst} は自分のネットワーク（${netText(i.ip, i.prefix)}）の外ですが、デフォルトゲートウェイが設定されていないため送れません。`); return; }
+      if (!sameNet(d.gw, i.ip, i.prefix)) { bad(t, `${d.name}：デフォルトゲートウェイ ${d.gw} が自分のネットワーク（${netText(i.ip, i.prefix)}）の中にないため、送れません。`); return; }
+      L(t, `${d.name}：宛先 ${pkt.dst} は自分のネットワーク（${netText(i.ip, i.prefix)}）の外なので、デフォルトゲートウェイ ${d.gw} に預けます。`);
+      return l3Send(t, d, i, d.gw, pkt, null);
+    }
+    const r = lookup(d, pkt.dst);
+    if (!r) { bad(t, `${d.name}：${pkt.dst} への経路が経路表にないため、送れません。`); return; }
+    L(t, `${d.name}：経路表の「${r.desc}」を使い、ポート${r.ifc.port}から送ります。`);
+    l3Send(t, d, r.ifc, r.nh, pkt, null);
+  }
+
+  // ルータの経路表を調べる（ロンゲストマッチ）
+  function lookup(d, dst) {
+    const cands = [];
+    for (const i of d.ifaces) {
+      if (i.ip && cableAt(d.id, i.port, W.cables)) cands.push({ net: netOf(i.ip, i.prefix), prefix: i.prefix, ifc: i, nh: null, kind: '直接接続' });
+    }
+    for (const r of d.routes) {
+      const ifc = d.ifaces.find(i => i.ip && cableAt(d.id, i.port, W.cables) && sameNet(r.via, i.ip, i.prefix));
+      if (ifc) cands.push({ net: ipToInt(r.net), prefix: r.prefix, ifc, nh: r.via, kind: '静的経路' });
+    }
+    const x = ipToInt(dst);
+    let best = null;
+    for (const c of cands) {
+      if (((x & maskInt(c.prefix)) >>> 0) === c.net && (!best || c.prefix > best.prefix)) best = c;
+    }
+    if (!best) return null;
+    return { ifc: best.ifc, nh: best.nh || dst, desc: `${intToIp(best.net)}/${best.prefix}（${best.kind}${best.nh ? `、次は ${best.nh}` : ''}）` };
+  }
+
+  // ルータの中継
+  function forward(t, d, ifc, p, f) {
+    if (p.ttl <= 1) {
+      L(t, `${d.name}：ポート${ifc.port}で${describe(f)}を受け取りました。TTLが ${p.ttl} で、1減らすと0になるため捨てます。送信元 ${p.src} へ「ICMP 時間超過」を返します。`, f, 'bad');
+      out.notes.push('転送の途中でTTLが0になり、パケットが捨てられました（経路がループしている可能性があります）。');
+      icmpErr(t, d, ifc, p, 11, 0);
+      return;
+    }
+    const r = lookup(d, p.dst);
+    if (!r) {
+      L(t, `${d.name}：ポート${ifc.port}で${describe(f)}を受け取りました。宛先 ${p.dst} への経路が経路表にないため捨てます。送信元 ${p.src} へ「ICMP 宛先到達不能」を返します。`, f, 'bad');
+      out.notes.push(`${d.name} の経路表に、${p.dst} への経路がありませんでした。`);
+      icmpErr(t, d, ifc, p, 3, 0);
+      return;
+    }
+    const p2 = { ...p, ttl: p.ttl - 1 };
+    L(t, `${d.name}：ポート${ifc.port}で${describe(f)}を受け取りました。宛先 ${p.dst} を経路表で調べて「${r.desc}」を選びました。TTLを ${p.ttl} → ${p2.ttl} に減らし、ポート${r.ifc.port}から送ります（IPアドレスはそのまま、MACアドレスは付け替えます）。`, f);
+    l3Send(t, d, r.ifc, r.nh, p2, ifc);
+  }
+
+  // ICMPエラーを返す
+  function icmpErr(t, d, ifcIn, orig, type, code) {
+    if (orig.proto === 'ICMP' && (orig.icmp.type === 3 || orig.icmp.type === 11)) {
+      L(t, `${d.name}：捨てたパケット自体がICMPエラーなので、それに対するICMPエラーは返しません。`, null, 'muted');
+      return;
+    }
+    if (!ifcIn.ip) return;
+    originate(t, d, { src: ifcIn.ip, dst: orig.src, ttl: DEFAULT_TTL, proto: 'ICMP', icmp: { type, code, orig: { src: orig.src, dst: orig.dst } } });
+  }
+
+  // 次の行き先（nh）のMACアドレスを使ってフレームにして送る。分からなければARPで調べる
+  function l3Send(t, d, ifc, nh, pkt, inIfc) {
+    if (!cableAt(d.id, ifc.port, W.cables)) { bad(t, `${d.name}：${portName(d, ifc.port)}にケーブルがつながっていないため、送れません。`); return; }
+    const e = d.arp[nh];
+    if (e && e.port === ifc.port) {
+      L(t, `${d.name}：ARP表から ${nh} のMACアドレスは ${e.mac} と分かるので、それを宛先MACアドレスにして送ります。`);
+      transmit(t, d, ifc.port, { src: ifc.mac, dst: e.mac, type: 'IPv4', ip: pkt });
+      return;
+    }
+    const already = pending.some(x => x.devId === d.id && x.nh === nh);
+    pending.push({ devId: d.id, ifc, nh, pkt, inIfc });
+    if (already) { L(t, `${d.name}：${nh} へのARPの返事を待っているので、このパケットも一緒に待たせます。`, null, 'muted'); return; }
+    L(t, `${d.name}：${nh} のMACアドレスがARP表にないので、先に「${nh} は誰？」というARP要求を全員宛て（ブロードキャスト）で送ります。`);
+    transmit(t, d, ifc.port, { src: ifc.mac, dst: BCAST, type: 'ARP', arp: { op: 1, sha: ifc.mac, spa: ifc.ip, tha: ZERO_MAC, tpa: nh } });
+  }
+
+  // ARPの返事が来たら、待たせていたパケットを送る
+  function flush(t, d, ip) {
+    const items = pending.filter(x => x.devId === d.id && x.nh === ip);
+    for (const it of items) pending.splice(pending.indexOf(it), 1);
+    for (const it of items) l3Send(t, d, it.ifc, ip, it.pkt, it.inIfc);
+  }
+
+  // --- TCP ---
+  function tcpRx(t, d, p, f) {
+    const s = p.tcp, flags = s.flags.join('/');
+    const key = `${d.id}|${s.dport}|${p.src}|${s.sport}`;
+    const c = tcp[key];
+    const reply = (fl, seq, ack) => originate(t, d, { src: p.dst, dst: p.src, ttl: DEFAULT_TTL, proto: 'TCP', tcp: { sport: s.dport, dport: s.sport, flags: fl, seq, ack } });
+    if (s.flags.includes('RST')) {
+      bad(t, `${d.name}：TCP（RST）を受け取りました。相手 ${p.src} のポート${s.sport}は待ち受けていないため、接続を拒否されました。`, f);
+      delete tcp[key];
+      return;
+    }
+    if (flags === 'SYN') {
+      const listening = d.type === 'pc' && d.listen.includes(s.dport);
+      if (!listening) {
+        L(t, `${d.name}：ポート${s.dport}宛てのSYNを受け取りましたが、このポートでは待ち受けていないので、RST（接続を拒否）を返します。`, f, 'bad');
+        reply(['RST', 'ACK'], 0, s.seq + 1);
+        return;
+      }
+      const y = isn();
+      tcp[key] = { state: 'SYN-RECEIVED', iss: y };
+      L(t, `${d.name}：ポート${s.dport}で待ち受けているので、SYN/ACK を返します。シーケンス番号は自分で決めた ${y}、確認応答番号は「相手の番号＋1」の ${s.seq + 1} です（状態：LISTEN → SYN-RECEIVED）。`, f, 'learn');
+      reply(['SYN', 'ACK'], y, s.seq + 1);
+      return;
+    }
+    if (flags === 'SYN/ACK' && c && c.state === 'SYN-SENT' && s.ack === c.iss + 1) {
+      c.state = 'ESTABLISHED';
+      L(t, `${d.name}：SYN/ACK を受け取りました。確認応答番号 ${s.ack} は「自分のSYNの番号＋1」なので、正しい返事です。ACK を返します（状態：SYN-SENT → ESTABLISHED）。`, f, 'learn');
+      reply(['ACK'], c.iss + 1, s.seq + 1);
+      return;
+    }
+    if (flags === 'ACK' && c && c.state === 'SYN-RECEIVED' && s.ack === c.iss + 1) {
+      c.state = 'ESTABLISHED';
+      L(t, `${d.name}：ACK を受け取りました。接続が確立しました（状態：SYN-RECEIVED → ESTABLISHED）。`, f, 'good');
+      if (action.kind === 'tcp') {
+        out.result = { ok: true, text: `成功：${dev(action.from).name} と ${d.name}（${p.dst} のポート${s.dport}）の間で、TCPの接続が確立しました（3ウェイハンドシェイク完了）。` };
+      }
+      return;
+    }
+    L(t, `${d.name}：予期しないTCPセグメントを受け取ったので無視します。`, f, 'muted');
+  }
+
+  // ===== 始める =====
+  const src = dev(action.from);
+  const srcIp = src.ifaces[0].ip;
+  if (hasSwitchLoop(W)) {
+    bad(0, 'スイッチどうしが輪（ループ）になっています。実際には、ブロードキャストがいつまでも回り続けて通信できなくなります（ブロードキャストストーム）。この教材はSTPを再現していないため、送信を止めました。ケーブルを1本外してください。');
+  } else if (action.dst === srcIp) {
+    L(0, `${src.name}：宛先は自分自身なので、ネットワークには送り出しません。`);
+    out.result = { ok: true, text: `宛先 ${action.dst} は ${src.name} 自身です。` };
+  } else if (action.kind === 'ping') {
+    L(0, `${src.name}：${action.dst} へ ping（ICMP エコー要求）を送ります。`);
+    originate(0, src, { src: srcIp, dst: action.dst, ttl: DEFAULT_TTL, proto: 'ICMP', icmp: { type: 8, code: 0, id: 1, seq: 1 } });
+  } else {
+    const sport = 49152 + Math.floor(Math.random() * 16000);
+    const iss = isn();
+    tcp[`${src.id}|${sport}|${action.dst}|${action.dport}`] = { state: 'SYN-SENT', iss };
+    L(0, `${src.name}：${action.dst} のポート${action.dport}へ、TCPの接続を始めます。最初に SYN を送ります。送信元ポートは一時的に割り当てた ${sport}、シーケンス番号は自分で決めた ${iss} です（状態：CLOSED → SYN-SENT）。`, null, 'learn');
+    originate(0, src, { src: srcIp, dst: action.dst, ttl: DEFAULT_TTL, proto: 'TCP', tcp: { sport, dport: action.dport, flags: ['SYN'], seq: iss, ack: 0 } });
+  }
+
+  // ===== 時間の順に処理していく =====
+  while (true) {
+    if (!q.length) {
+      if (!pending.length) break;
+      // 何も起きなくなっても返事が来ない → 待つのをやめる（タイムアウト）
+      const t = now + 2;
+      now = t;
+      for (const it of pending.splice(0)) {
+        const d = dev(it.devId);
+        bad(t, `${d.name}：${it.nh} からARP応答が返ってきませんでした。その宛先の機器が見つからないので、送ろうとしたパケットを捨てます。`);
+        if (d.type === 'router' && it.inIfc) icmpErr(t, d, it.inIfc, it.pkt, 3, 1);
+      }
+      continue;
+    }
+    q.sort((a, b) => a.t - b.t || a.s - b.s);
+    const ev = q.shift();
+    now = ev.t;
+    ev.fn();
+    if (++count > 3000) { bad(now, '処理の回数が多すぎるため、シミュレーションを打ち切りました。'); break; }
+  }
+
+  if (!out.result.ok) {
+    out.result.text = action.kind === 'ping'
+      ? `失敗：${src.name} から ${action.dst} への ping に返事がありませんでした。`
+      : `失敗：${src.name} から ${action.dst} のポート${action.dport}への TCPの接続は確立できませんでした。`;
+    if (out.notes.length) out.result.text += `手がかり：${out.notes[0]}`;
+  }
+  out.maxT += 1;
+  out.logs.push({ t: out.maxT, text: out.result.text, frame: null, cls: (out.result.ok ? 'good' : 'bad') + ' summary' });
+  return out;
+}
+
+/* =====================================================================
+   再生（シミュレーション結果を1コマずつ見せる）
+   ===================================================================== */
+const player = { sim: null, tick: 0, progress: 0, playing: false, stepOnce: false, last: 0 };
+
+function startSim(action, title) {
+  if (state.busy) return;
+  if (state.mode === 'cable') setMode('normal');
+  const sim = simulate(cloneWorld(false), action);
+  logSim({ t: 0, text: title, frame: null, cls: 'head' });
+  state.busy = true;
+  Object.assign(player, { sim, tick: 0, progress: 0, playing: true, stepOnce: false, last: 0 });
+  showTick(0);
+  $('player').hidden = false;
+  updatePlayerUI();
+  render();
+  requestAnimationFrame(loop);
+}
+
+function showTick(t) {
+  const sim = player.sim;
+  for (const l of sim.logs) if (l.t === t) logSim(l);
+  for (const e of sim.effects) {
+    if (e.t !== t) continue;
+    const d = byId(e.devId);
+    if (!d) continue;
+    if (e.kind === 'arp') d.arp[e.key] = e.value;
+    if (e.kind === 'mac') d.macTable[e.key] = e.value;
+  }
+  renderInfo();
+  updatePlayerUI();
+}
+
+function loop(ts) {
+  if (!player.sim) return;
+  const dt = player.last ? ts - player.last : 0;
+  player.last = ts;
+  if (player.playing) {
+    const hasHops = player.sim.hops.some(h => h.t === player.tick);
+    const dur = Number($('speed').value) * (hasHops ? 1 : 0.5);   // 何も動かないコマは短めに
+    player.progress += dt / dur;
+    if (player.progress >= 1) {
+      player.progress = 0;
+      player.tick++;
+      if (player.tick > player.sim.maxT) { finish(); return; }
+      showTick(player.tick);
+      if (player.stepOnce) { player.playing = false; player.stepOnce = false; updatePlayerUI(); }
+    }
+  }
+  drawPackets();
+  requestAnimationFrame(loop);
+}
+
+function finish() {
+  if (!player.sim) return;
+  for (let t = player.tick + 1; t <= player.sim.maxT; t++) showTick(t);
+  player.sim = null;
+  state.busy = false;
+  packets.innerHTML = '';
+  $('player').hidden = true;
+  render();
+}
+
+function updatePlayerUI() {
+  if (!player.sim) return;
+  $('tick-count').textContent = `コマ ${player.tick} / ${player.sim.maxT}`;
+  $('play-btn').textContent = player.playing ? '一時停止' : '再生';
+  $('step-btn').disabled = player.playing;
+}
+$('play-btn').onclick = () => { player.playing = !player.playing; player.stepOnce = false; updatePlayerUI(); };
+$('step-btn').onclick = () => { if (!player.playing) { player.playing = true; player.stepOnce = true; updatePlayerUI(); } };
+$('end-btn').onclick = () => finish();
+
+// 動いているパケットを描く
+const PKT_COLORS = { ARP: '#8a4b00', ICMP: '#0a4a8a', ICMPERR: '#a61b1b', TCP: '#6a1b9a' };
+function pktLabel(f) {
+  if (f.type === 'ARP') return { text: f.arp.op === 1 ? 'ARP要求' : 'ARP応答', color: PKT_COLORS.ARP };
+  const p = f.ip;
+  if (p.proto === 'ICMP') {
+    const err = p.icmp.type === 3 || p.icmp.type === 11;
+    return { text: { 8: 'ping', 0: 'ping返事', 3: 'ICMP到達不能', 11: 'ICMP時間超過' }[p.icmp.type] || 'ICMP', color: err ? PKT_COLORS.ICMPERR : PKT_COLORS.ICMP };
+  }
+  return { text: 'TCP ' + p.tcp.flags.join('/'), color: PKT_COLORS.TCP };
+}
+function drawPackets() {
+  packets.innerHTML = '';
+  if (!player.sim) return;
+  const k = Math.min(1, player.progress);
+  for (const h of player.sim.hops) {
+    if (h.t !== player.tick) continue;
+    const a = byId(h.from), b = byId(h.to);
+    if (!a || !b) continue;
+    const x = a.x + SIZE / 2 + (b.x - a.x) * k;
+    const y = a.y + SIZE / 2 + (b.y - a.y) * k;
+    const { text, color } = pktLabel(h.frame);
+    const w = text.length * 14 + 18;
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.innerHTML = `<rect x="${x - w / 2}" y="${y - 15}" width="${w}" height="30" rx="8" fill="${color}" stroke="#ffffff" stroke-width="2"/>` +
+      `<text x="${x}" y="${y + 5}" text-anchor="middle">${esc(text)}</text>`;
+    packets.appendChild(g);
+  }
+}
+
+/* =====================================================================
+   画面を描き直す
+   ===================================================================== */
+function focusDevice(id) { canvas.querySelector(`.device[data-id="${id}"]`)?.focus(); }
 
 function render() {
   renderDevices();
   renderCables();
   renderBanner();
   renderInfo();
+  renderTaskBar();
+  document.querySelectorAll('.tools button, .tools .tool-btn').forEach(b => {
+    if (b.dataset.type || b.dataset.sample || b.id === 'clear-btn' || b.id === 'cable-btn') b.disabled = state.busy;
+  });
 }
 
 function renderDevices() {
@@ -655,9 +1527,9 @@ function renderDevices() {
     el.tabIndex = 0;
     el.setAttribute('role', 'button');
     const used = usedPorts(d.id).length, total = TYPES[d.type].ports;
-    el.setAttribute('aria-label', `${d.name}。ポート ${used}/${total} 使用中`);
-    el.innerHTML = TYPES[d.type].icon(TYPES[d.type].color) +
-      `<span>${d.name}</span><span class="ports">ポート ${used}/${total}</span>`;
+    const sub = d.type === 'pc' ? (d.ifaces[0].ip || 'IP未設定') : `ポート ${used}/${total}`;
+    el.setAttribute('aria-label', `${d.name}。${sub}`);
+    el.innerHTML = TYPES[d.type].icon(TYPES[d.type].color) + `<span>${esc(d.name)}</span><span class="sub">${esc(sub)}</span>`;
     attachDeviceEvents(el, d);
     canvas.appendChild(el);
   }
@@ -668,16 +1540,13 @@ function renderCables() {
   wires.innerHTML = '';
   for (const c of state.cables) {
     const a = byId(c.a.dev), b = byId(c.b.dev);
-    const ax = a.x + SIZE / 2, ay = a.y + SIZE / 2;
-    const bx = b.x + SIZE / 2, by = b.y + SIZE / 2;
-
+    const ax = a.x + SIZE / 2, ay = a.y + SIZE / 2, bx = b.x + SIZE / 2, by = b.y + SIZE / 2;
     const g = document.createElementNS(SVG_NS, 'g');
     const isSel = state.selected?.kind === 'cable' && state.selected.id === c.id;
     g.setAttribute('class', 'cable' + (isSel ? ' selected' : ''));
     g.setAttribute('tabindex', '0');
     g.setAttribute('role', 'button');
     g.setAttribute('aria-label', `${a.name} と ${b.name} をつなぐケーブル`);
-
     for (const cls of ['hit', 'wire']) {
       const line = document.createElementNS(SVG_NS, 'line');
       line.setAttribute('class', cls);
@@ -685,12 +1554,11 @@ function renderCables() {
       line.setAttribute('x2', bx); line.setAttribute('y2', by);
       g.appendChild(line);
     }
-
-    // スイッチ側の端に、何番ポートにつないだかを書く
+    // スイッチとルータ側の端に、何番ポートにつないだかを書く
     const len = Math.hypot(bx - ax, by - ay) || 1;
     for (const [end, fx, fy, tx, ty] of [[c.a, ax, ay, bx, by], [c.b, bx, by, ax, ay]]) {
-      const dev = byId(end.dev);
-      if (dev.type !== 'switch') continue;
+      const dv = byId(end.dev);
+      if (dv.type === 'pc') continue;
       const dist = Math.min(len / 2, SIZE / 2 + 22);
       const t = document.createElementNS(SVG_NS, 'text');
       t.setAttribute('class', 'port-label');
@@ -700,7 +1568,6 @@ function renderCables() {
       t.textContent = `P${end.port}`;
       g.appendChild(t);
     }
-
     const pick = (e) => {
       e.stopPropagation();
       state.selected = { kind: 'cable', id: c.id };
@@ -715,8 +1582,6 @@ function renderCables() {
     });
     wires.appendChild(g);
   }
-
-  // ケーブルの1台目を選んだあと、マウスの位置まで点線を引く
   if (state.cableFrom !== null) {
     const from = byId(state.cableFrom);
     const p = document.createElementNS(SVG_NS, 'line');
@@ -737,50 +1602,364 @@ function renderBanner() {
     : `${byId(state.cableFrom).name} からつなぐ相手をクリック（Escでやめる）`;
 }
 
+/* ===== 説明パネル ===== */
+function prefixOptions(sel, list) {
+  return list.map(p => `<option value="${p}" ${p === sel ? 'selected' : ''}>/${p}（${maskText(p)}）</option>`).join('');
+}
+const HOST_PREFIXES = Array.from({ length: 23 }, (_, i) => i + 8);           // /8〜/30
+const ROUTE_PREFIXES = [0, ...Array.from({ length: 25 }, (_, i) => i + 8)];  // /0, /8〜/32
+
+function msgHtml(d) {
+  if (!state.msg || state.msg.devId !== d.id) return '';
+  return `<div class="msg ${state.msg.kind}">${state.msg.text}</div>`;
+}
+
+function linksHtml(d) {
+  const links = cablesOf(d.id).map(c => {
+    const mine = c.a.dev === d.id ? c.a : c.b;
+    const o = otherEnd(c, d.id, mine.port), od = byId(o.dev);
+    return `<li>${portName(d, mine.port)} → ${esc(od.name)}（${portName(od, o.port)}）</li>`;
+  });
+  return `<p>つながっている相手：</p>` + (links.length ? `<ul>${links.join('')}</ul>` : `<p>（まだ何もつながっていません）</p>`);
+}
+
+function arpTableHtml(d) {
+  const rows = Object.entries(d.arp);
+  const body = rows.length
+    ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>IPアドレス</th><th>MACアドレス</th>${d.type === 'router' ? '<th>ポート</th>' : ''}</tr></thead><tbody>` +
+      rows.map(([ip, e]) => `<tr><td class="mono">${ip}</td><td class="mono">${e.mac}<br><small>${esc(macOwner(e.mac))}</small></td>${d.type === 'router' ? `<td>${e.port}</td>` : ''}</tr>`).join('') +
+      `</tbody></table></div>`
+    : '<p>（空です。通信すると、ARPで調べた相手がここに載ります）</p>';
+  return `<h3>ARP表</h3>${body}<button class="btn sub btn-small" id="arp-clear" ${state.busy ? 'disabled' : ''}>ARP表を消す</button>`;
+}
+
+function routeTableHtml(d) {
+  const rows = [];
+  for (const i of d.ifaces) {
+    if (i.ip && cableAt(d.id, i.port)) rows.push(`<tr><td class="mono">${netText(i.ip, i.prefix)}</td><td>直接つながっている（ポート${i.port}）</td><td>直接接続</td><td></td></tr>`);
+  }
+  d.routes.forEach((r, idx) => {
+    rows.push(`<tr><td class="mono">${r.net}/${r.prefix}</td><td class="mono">${r.via}</td><td>静的経路</td><td><button class="btn sub btn-small" data-del-route="${idx}" ${state.busy ? 'disabled' : ''}>削除</button></td></tr>`);
+  });
+  return `<h3>経路表</h3>` + (rows.length
+    ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>宛先ネットワーク</th><th>次の行き先</th><th>種類</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`
+    : '<p>（空です。ポートにIPアドレスを設定してケーブルをつなぐと、直接接続の経路が載ります）</p>');
+}
+
+function devicePanel(d) {
+  const dis = state.busy ? 'disabled' : '';
+  let html = `<p><strong>選んでいる機器：${esc(d.name)}</strong></p>` + linksHtml(d);
+
+  if (d.type === 'pc') {
+    const i = d.ifaces[0];
+    const dst = state.lastDst[d.id] ?? suggestDst(d);
+    html += `
+      <h3>設定</h3>
+      <form class="cfg" id="cfg-form">
+        <label>IPアドレス<input name="ip" value="${esc(i.ip)}" placeholder="例：192.168.1.10" ${dis}></label>
+        <label>サブネットマスク<select name="prefix" ${dis}>${prefixOptions(i.prefix, HOST_PREFIXES)}</select></label>
+        <label>デフォルトゲートウェイ<input name="gw" value="${esc(d.gw)}" placeholder="例：192.168.1.1（空でもよい）" ${dis}></label>
+        <label>待ち受けるTCPポート<input name="listen" value="${esc(d.listen.join(', '))}" placeholder="例：80（空でもよい）" ${dis}></label>
+        <p>MACアドレス：<code>${i.mac}</code></p>
+        <button class="btn" ${dis}>設定を保存</button>
+      </form>
+      ${msgHtml(d)}
+      <h3>通信を試す</h3>
+      <div class="cfg">
+        <label>宛先IPアドレス<input id="dst" value="${esc(dst)}" placeholder="例：192.168.1.20" ${dis}></label>
+        <div><button class="btn" id="ping-btn" ${dis}>ping を送る</button></div>
+        <div class="row2">
+          <label>宛先ポート番号<input id="dport" value="80" inputmode="numeric" ${dis}></label>
+          <div><button class="btn" id="tcp-btn" ${dis}>TCPで接続する</button></div>
+        </div>
+      </div>
+      ${arpTableHtml(d)}
+      ${INFO.pc}
+      ${INFO.arp}`;
+  } else if (d.type === 'switch') {
+    const rows = Object.entries(d.macTable).sort((a, b) => a[1] - b[1]);
+    html += `<h3>MACアドレス表</h3>` + (rows.length
+      ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>MACアドレス</th><th>ポート</th></tr></thead><tbody>` +
+        rows.map(([mac, p]) => `<tr><td class="mono">${mac}<br><small>${esc(macOwner(mac))}</small></td><td>ポート${p}</td></tr>`).join('') +
+        `</tbody></table></div>`
+      : '<p>（空です。フレームが通ると、送信元のMACアドレスとポートがここに載ります）</p>') +
+      `<button class="btn sub btn-small" id="mac-clear" ${dis}>MACアドレス表を消す</button>` + INFO.switch;
+  } else {
+    html += `<h3>ポートの設定</h3><form class="cfg" id="cfg-form">` +
+      d.ifaces.map(i => `
+        <fieldset>
+          <legend>ポート${i.port}（${esc(peerText(d, i.port))}）</legend>
+          <div class="row2">
+            <label>IPアドレス<input name="ip-${i.port}" value="${esc(i.ip)}" placeholder="空なら使わない" ${dis}></label>
+            <label>マスク<select name="prefix-${i.port}" ${dis}>${prefixOptions(i.prefix, HOST_PREFIXES)}</select></label>
+          </div>
+          <div>MACアドレス：<code>${i.mac}</code></div>
+        </fieldset>`).join('') +
+      `<button class="btn" ${dis}>設定を保存</button></form>${msgHtml(d)}` +
+      routeTableHtml(d) +
+      `<h3>静的経路を追加</h3>
+       <form class="cfg" id="route-form">
+         <div class="row2">
+           <label>宛先ネットワーク<input name="net" placeholder="例：192.168.2.0" ${dis}></label>
+           <label>マスク<select name="prefix" ${dis}>${prefixOptions(24, ROUTE_PREFIXES)}</select></label>
+         </div>
+         <label>次の行き先（隣のルータのIPアドレス）<input name="via" placeholder="例：10.0.0.2" ${dis}></label>
+         <button class="btn" ${dis}>経路を追加</button>
+       </form>` +
+      arpTableHtml(d) + INFO.router;
+  }
+  html += `<button class="remove-btn" id="remove-btn" ${dis}>${esc(d.name)} を取り除く</button>`;
+  return html;
+}
+
+function suggestDst(d) {
+  const other = state.devices.find(x => x.type === 'pc' && x.id !== d.id && x.ifaces[0].ip);
+  return other ? other.ifaces[0].ip : '';
+}
+
+function framePanel(f) {
+  const rows = (list) => `<div class="tbl-wrap"><table class="tbl"><tbody>${list.map(([k, v]) => `<tr><th>${k}</th><td class="mono">${v}</td></tr>`).join('')}</tbody></table></div>`;
+  let html = `<p><strong>パケットの中身</strong></p><p>${esc(state.selected.text)}</p>`;
+  html += `<div class="layer"><h4>イーサネットヘッダ（第2層）</h4>` + rows([
+    ['宛先MACアドレス', f.dst === BCAST ? `${f.dst}<br><small>（全員宛て＝ブロードキャスト）</small>` : `${f.dst}<br><small>${esc(macOwner(f.dst))}</small>`],
+    ['送信元MACアドレス', `${f.src}<br><small>${esc(macOwner(f.src))}</small>`],
+    ['タイプ', f.type === 'ARP' ? '0x0806（中身はARP）' : '0x0800（中身はIPv4）'],
+  ]) + `</div>`;
+  if (f.type === 'ARP') {
+    const a = f.arp;
+    html += `<div class="layer"><h4>ARP</h4>` + rows([
+      ['オペレーション', a.op === 1 ? '1（要求：「この IPアドレスは誰？」）' : '2（応答：「それは私です」）'],
+      ['送信元MACアドレス', a.sha], ['送信元IPアドレス', a.spa],
+      ['目標MACアドレス', a.tha === ZERO_MAC ? `${a.tha}<br><small>（まだ分からないので0）</small>` : a.tha],
+      ['目標IPアドレス', a.tpa],
+    ]) + `</div>`;
+  } else {
+    const p = f.ip;
+    html += `<div class="layer"><h4>IPヘッダ（第3層）</h4>` + rows([
+      ['送信元IPアドレス', p.src], ['宛先IPアドレス', p.dst],
+      ['TTL（生存時間）', `${p.ttl}<br><small>ルータを1台通るたびに1減る</small>`],
+      ['プロトコル番号', p.proto === 'ICMP' ? '1（中身はICMP）' : '6（中身はTCP）'],
+    ]) + `</div>`;
+    if (p.proto === 'ICMP') {
+      const ic = p.icmp;
+      const typeName = { 8: '8（エコー要求）', 0: '0（エコー応答）', 3: '3（宛先到達不能）', 11: '11（時間超過）' }[ic.type];
+      const list = [['タイプ', typeName], ['コード', `${ic.code}${icmpMeaning(ic) ? `<br><small>${icmpMeaning(ic)}</small>` : ''}`]];
+      if (ic.type === 8 || ic.type === 0) list.push(['識別子／シーケンス番号', `${ic.id} ／ ${ic.seq}`]);
+      if (ic.orig) list.push(['元のパケット', `${ic.orig.src} → ${ic.orig.dst}<br><small>（エラーの原因になったパケットの先頭部分を入れて返す）</small>`]);
+      html += `<div class="layer"><h4>ICMP</h4>` + rows(list) + `</div>`;
+    } else {
+      const s = p.tcp;
+      html += `<div class="layer"><h4>TCPヘッダ（第4層）</h4>` + rows([
+        ['送信元ポート番号', s.sport], ['宛先ポート番号', s.dport],
+        ['フラグ', s.flags.join(', ')],
+        ['シーケンス番号', s.seq],
+        ['確認応答番号', s.flags.includes('ACK') ? s.ack : `${s.ack}<br><small>（ACKフラグがないので使わない）</small>`],
+      ]) + `</div>`;
+    }
+  }
+  html += `<div class="note"><strong>単純化：</strong>主な項目だけを載せています。チェックサム、長さ、識別子などは省略しています。また、シーケンス番号は読みやすいよう小さな数にしています（実際は32ビットの数で、推測されにくい値を選びます）。</div>`;
+  html += `<p class="source">根拠：IEEE 802.3、RFC 894（イーサネット上のIP）、RFC 826（ARP）、RFC 791 3.1節（IPヘッダ）、RFC 792（ICMP）、RFC 9293 3.1節（TCPヘッダ）、3.4.1節（シーケンス番号の初期値）<br>書籍：${BOOK} 3〜6章（章番号は目安）</p>`;
+  html += `<button class="btn sub" id="frame-close">閉じる</button>`;
+  return html;
+}
+
 function renderInfo() {
   const sel = state.selected;
-  if (sel?.kind === 'device') {
-    const d = byId(sel.id);
-    const links = cablesOf(d.id).map(c => {
-      const mine = c.a.dev === d.id ? c.a : c.b;
-      const other = otherEnd(c, d.id);
-      const od = byId(other.dev);
-      return `<li>${portName(d, mine.port)} → ${od.name}（${portName(od, other.port)}）</li>`;
-    });
-    infoBody.innerHTML =
-      `<p><strong>選んでいる機器：${d.name}</strong></p>` +
-      `<p>つながっている相手：</p>` +
-      (links.length ? `<ul>${links.join('')}</ul>` : `<p>（まだ何もつながっていません）</p>`) +
-      INFO[d.type] +
-      `<button class="remove-btn" id="remove-btn">${d.name} を取り除く</button>`;
-    document.getElementById('remove-btn').onclick = () => removeDevice(d.id);
-  } else if (sel?.kind === 'cable') {
-    const c = state.cables.find(x => x.id === sel.id);
+  if (sel?.kind === 'device' && !byId(sel.id)) state.selected = null;
+  if (sel?.kind === 'cable' && !state.cables.find(x => x.id === sel.id)) state.selected = null;
+  const s = state.selected;
+
+  // 入力中の内容を消さないように、再生中に描き直すときは入力欄の値を引き継ぐ
+  if (s?.kind === 'device') {
+    const d = byId(s.id);
+    infoBody.innerHTML = devicePanel(d);
+    bindDevicePanel(d);
+  } else if (s?.kind === 'cable') {
+    const c = state.cables.find(x => x.id === s.id);
     const a = byId(c.a.dev), b = byId(c.b.dev);
     infoBody.innerHTML =
-      `<p><strong>選んでいるケーブル：</strong><br>${a.name}（${portName(a, c.a.port)}）⇔ ${b.name}（${portName(b, c.b.port)}）</p>` +
-      INFO.cable +
-      `<button class="remove-btn" id="remove-btn">このケーブルを外す</button>`;
-    document.getElementById('remove-btn').onclick = () => removeCable(c.id);
+      `<p><strong>選んでいるケーブル：</strong><br>${esc(a.name)}（${portName(a, c.a.port)}）⇔ ${esc(b.name)}（${portName(b, c.b.port)}）</p>` +
+      INFO.cable + `<button class="remove-btn" id="remove-btn" ${state.busy ? 'disabled' : ''}>このケーブルを外す</button>`;
+    $('remove-btn').onclick = () => removeCable(c.id);
+  } else if (s?.kind === 'frame') {
+    infoBody.innerHTML = framePanel(s.frame);
+    $('frame-close').onclick = () => { state.selected = null; renderInfo(); };
   } else {
     infoBody.innerHTML = INFO.none;
   }
 }
 
-// ===== 置いた機器の操作（ドラッグで動かす／ケーブルモードでは選ぶ） =====
+/* ===== 説明パネルのボタンの働き ===== */
+function setMsg(d, kind, text) { state.msg = { devId: d.id, kind, text }; }
+
+function bindDevicePanel(d) {
+  $('remove-btn').onclick = () => removeDevice(d.id);
+  const arpClear = $('arp-clear');
+  if (arpClear) arpClear.onclick = () => { if (locked()) return; d.arp = {}; log(`${d.name} のARP表を消しました。`); renderInfo(); };
+  const macClear = $('mac-clear');
+  if (macClear) macClear.onclick = () => { if (locked()) return; d.macTable = {}; log(`${d.name} のMACアドレス表を消しました。`); renderInfo(); };
+
+  const form = $('cfg-form');
+  if (form) form.onsubmit = (e) => {
+    e.preventDefault();
+    if (locked()) return;
+    if (d.type === 'pc') savePc(d, new FormData(form)); else saveRouter(d, new FormData(form));
+    render();
+  };
+
+  const rform = $('route-form');
+  if (rform) rform.onsubmit = (e) => { e.preventDefault(); if (locked()) return; addRoute(d, new FormData(rform)); render(); };
+  infoBody.querySelectorAll('[data-del-route]').forEach(b => {
+    b.onclick = () => {
+      if (locked()) return;
+      const r = d.routes.splice(Number(b.dataset.delRoute), 1)[0];
+      log(`${d.name} の静的経路 ${r.net}/${r.prefix}（次は ${r.via}）を削除しました。`);
+      setMsg(d, 'ok', '経路を削除しました。');
+      render();
+    };
+  });
+
+  const pingBtn = $('ping-btn');
+  if (pingBtn) {
+    const dstInput = $('dst');
+    dstInput.oninput = () => { state.lastDst[d.id] = dstInput.value; };
+    pingBtn.onclick = () => {
+      const dst = dstInput.value.trim();
+      if (ipToInt(dst) === null) { setMsg(d, 'err', '宛先IPアドレスの形が正しくありません（例：192.168.1.20）。'); renderInfo(); return; }
+      state.lastDst[d.id] = dst;
+      startSim({ kind: 'ping', from: d.id, dst }, `―― ${d.name} から ${dst} へ ping ――`);
+    };
+    $('tcp-btn').onclick = () => {
+      const dst = dstInput.value.trim();
+      const dport = Number($('dport').value);
+      if (ipToInt(dst) === null) { setMsg(d, 'err', '宛先IPアドレスの形が正しくありません（例：192.168.1.20）。'); renderInfo(); return; }
+      if (!Number.isInteger(dport) || dport < 1 || dport > 65535) { setMsg(d, 'err', 'ポート番号は 1〜65535 の数で入れてください。'); renderInfo(); return; }
+      state.lastDst[d.id] = dst;
+      startSim({ kind: 'tcp', from: d.id, dst, dport }, `―― ${d.name} から ${dst} のポート${dport}へ TCPで接続 ――`);
+    };
+  }
+}
+
+// ほかの機器が同じIPアドレスを使っていないか
+function duplicateOf(ip, selfDev, selfPort) {
+  for (const d of state.devices) {
+    for (const i of d.ifaces || []) {
+      if (d.id === selfDev.id && i.port === selfPort) continue;
+      if (i.ip && i.ip === ip) return d.type === 'router' ? `${d.name}のポート${i.port}` : d.name;
+    }
+  }
+  return null;
+}
+
+function checkHostIp(ip, prefix, label) {
+  if (ip === '') return null;
+  if (ipToInt(ip) === null) return `${label}「${esc(ip)}」の形が正しくありません。0〜255 の数を4つ、点でつないでください（例：192.168.1.10）。`;
+  const r = reservedKind(ip, prefix);
+  if (r) return `${label} ${ip} は、/${prefix} では${r}なので、機器には付けられません。`;
+  return null;
+}
+
+function savePc(d, fd) {
+  const i = d.ifaces[0];
+  const ip = String(fd.get('ip')).trim();
+  const prefix = Number(fd.get('prefix'));
+  const gw = String(fd.get('gw')).trim();
+  const listenText = String(fd.get('listen')).trim();
+  const errs = [], warns = [];
+
+  const e1 = checkHostIp(ip, prefix, 'IPアドレス');
+  if (e1) errs.push(e1);
+  if (gw !== '' && ipToInt(gw) === null) errs.push(`デフォルトゲートウェイ「${esc(gw)}」の形が正しくありません。`);
+  if (gw !== '' && gw === ip) errs.push('デフォルトゲートウェイに、自分自身のIPアドレスは入れられません。');
+  const listen = listenText === '' ? [] : listenText.split(/[\s,、]+/).filter(Boolean).map(Number);
+  if (listen.some(p => !Number.isInteger(p) || p < 1 || p > 65535)) errs.push('待ち受けるポートは 1〜65535 の数を、カンマで区切って入れてください（例：80, 443）。');
+  if (errs.length) { setMsg(d, 'err', '保存しませんでした。<br>' + errs.join('<br>')); return; }
+
+  if (ip && gw && !sameNet(gw, ip, prefix)) warns.push(`デフォルトゲートウェイ ${gw} が、自分のネットワーク（${netText(ip, prefix)}）の中にありません。このままでは別のネットワークへ送れません。`);
+  const dup = ip ? duplicateOf(ip, d, 1) : null;
+  if (dup) warns.push(`${ip} は ${esc(dup)} も使っています（IPアドレスの重複）。実際のOSでは、重複に気づくと警告を出すことがあります。`);
+
+  const changed = i.ip !== ip || i.prefix !== prefix || d.gw !== gw || d.listen.join(',') !== listen.join(',');
+  i.ip = ip; i.prefix = prefix; d.gw = gw; d.listen = listen;
+  if (changed) log(`${d.name} の設定を変えました：IPアドレス ${ip || '（なし）'} /${prefix}、デフォルトゲートウェイ ${gw || '（なし）'}、待ち受け ${listen.join(', ') || '（なし）'}`);
+  setMsg(d, warns.length ? 'warn' : 'ok', warns.length ? '保存しました。ただし注意があります。<br>' + warns.join('<br>') : '保存しました。');
+}
+
+function saveRouter(d, fd) {
+  const next = d.ifaces.map(i => ({ port: i.port, ip: String(fd.get(`ip-${i.port}`)).trim(), prefix: Number(fd.get(`prefix-${i.port}`)) }));
+  const errs = [], warns = [];
+  for (const n of next) {
+    const e = checkHostIp(n.ip, n.prefix, `ポート${n.port}のIPアドレス`);
+    if (e) errs.push(e);
+  }
+  // 同じルータの2つのポートが、重なるネットワークに属してはいけない
+  const set = next.filter(n => n.ip && ipToInt(n.ip) !== null);
+  for (let x = 0; x < set.length; x++) for (let y = x + 1; y < set.length; y++) {
+    const A = set[x], B = set[y], p = Math.min(A.prefix, B.prefix);
+    if (sameNet(A.ip, B.ip, p)) errs.push(`ポート${A.port}とポート${B.port}のネットワークが重なっています。ルータのポートは、それぞれ別のネットワークにしてください。`);
+  }
+  if (errs.length) { setMsg(d, 'err', '保存しませんでした。<br>' + errs.join('<br>')); return; }
+  for (const n of set) {
+    const dup = duplicateOf(n.ip, d, n.port);
+    if (dup) warns.push(`ポート${n.port}の ${n.ip} は ${esc(dup)} も使っています（IPアドレスの重複）。`);
+    if (!cableAt(d.id, n.port)) warns.push(`ポート${n.port}にはケーブルがつながっていないので、経路表には載りません。`);
+  }
+  let changed = false;
+  for (const n of next) {
+    const i = d.ifaces.find(x => x.port === n.port);
+    if (i.ip !== n.ip || i.prefix !== n.prefix) changed = true;
+    i.ip = n.ip; i.prefix = n.prefix;
+  }
+  if (changed) log(`${d.name} のポートの設定を変えました：` + d.ifaces.filter(i => i.ip).map(i => `ポート${i.port} ${i.ip}/${i.prefix}`).join('、'));
+  setMsg(d, warns.length ? 'warn' : 'ok', warns.length ? '保存しました。ただし注意があります。<br>' + warns.join('<br>') : '保存しました。');
+}
+
+function addRoute(d, fd) {
+  const net = String(fd.get('net')).trim();
+  const prefix = Number(fd.get('prefix'));
+  const via = String(fd.get('via')).trim();
+  if (ipToInt(net) === null) { setMsg(d, 'err', '宛先ネットワークの形が正しくありません（例：192.168.2.0）。'); return; }
+  if (ipToInt(via) === null) { setMsg(d, 'err', '次の行き先の形が正しくありません（例：10.0.0.2）。'); return; }
+  const n = ipToInt(net);
+  if (((n & ~maskInt(prefix)) >>> 0) !== 0) {
+    setMsg(d, 'err', `${net}/${prefix} はネットワークの書き方になっていません（ホスト部が0ではありません）。${intToIp((n & maskInt(prefix)) >>> 0)} と入れてください。`);
+    return;
+  }
+  if (d.routes.some(r => r.net === net && r.prefix === prefix)) { setMsg(d, 'err', `${net}/${prefix} の経路はすでにあります。先に削除してください。`); return; }
+  d.routes.push({ net, prefix, via });
+  log(`${d.name} に静的経路を追加しました：${net}/${prefix} 宛ては、次は ${via} へ。`);
+  const reach = d.ifaces.some(i => i.ip && cableAt(d.id, i.port) && sameNet(via, i.ip, i.prefix));
+  setMsg(d, reach ? 'ok' : 'warn', reach ? '経路を追加しました。'
+    : `経路を追加しました。ただし、次の行き先 ${via} は、このルータが直接つながっているどのネットワークにも入っていないため、今は使われません。`);
+}
+
+/* =====================================================================
+   機器の操作（ドラッグで動かす／ケーブルモードでは選ぶ）
+   ===================================================================== */
+function setMode(mode) {
+  state.mode = mode;
+  state.cableFrom = null;
+  cableBtn.setAttribute('aria-pressed', mode === 'cable' ? 'true' : 'false');
+  canvas.classList.toggle('cable-mode', mode === 'cable');
+  render();
+}
+
+function cableClick(dev) {
+  if (locked()) return;
+  if (state.cableFrom === null) { state.cableFrom = dev.id; render(); return; }
+  const ok = connect(state.cableFrom, dev.id);
+  state.cableFrom = null;
+  if (ok) state.selected = { kind: 'cable', id: state.cables[state.cables.length - 1].id };
+  render();
+}
+
 function attachDeviceEvents(el, d) {
   el.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
-
-    // ケーブルモードのときは、動かさずに「つなぐ機器」として選ぶ
-    if (state.mode === 'cable') {
-      cableClick(d);
-      return;
-    }
-
+    if (state.mode === 'cable') { cableClick(d); return; }
     if (!(state.selected?.kind === 'device' && state.selected.id === d.id)) {
       state.selected = { kind: 'device', id: d.id };
-      // 選んだ印と説明だけ更新（ドラッグ中の機器を作り直さないため）
+      state.msg = null;
       canvas.querySelectorAll('.device').forEach(x => x.classList.toggle('selected', x === el));
       renderCables();
       renderInfo();
@@ -789,13 +1968,11 @@ function attachDeviceEvents(el, d) {
     const origX = d.x, origY = d.y;
     let moved = false;
     el.setPointerCapture(e.pointerId);
-
     const onMove = (ev) => {
       const dx = ev.clientX - startX, dy = ev.clientY - startY;
       if (!moved && Math.hypot(dx, dy) < 5) return;
       moved = true;
       el.classList.add('dragging');
-      // ドラッグ中もケーブルがついてくるように、仮の位置を記録する
       d.x = origX + dx; d.y = origY + dy;
       el.style.left = d.x + 'px';
       el.style.top = d.y + 'px';
@@ -811,9 +1988,7 @@ function attachDeviceEvents(el, d) {
       if (overlaps(p.x, p.y, d.id)) {
         d.x = origX; d.y = origY;
         log(`${d.name} は他の機器と重なるため、元の場所に戻しました。`);
-      } else {
-        d.x = p.x; d.y = p.y;
-      }
+      } else { d.x = p.x; d.y = p.y; }
       render();
       focusDevice(d.id);
     };
@@ -822,7 +1997,6 @@ function attachDeviceEvents(el, d) {
     el.addEventListener('pointercancel', onUp);
   });
 
-  // キーボード操作
   el.addEventListener('keydown', (e) => {
     const moves = { ArrowLeft: [-GRID, 0], ArrowRight: [GRID, 0], ArrowUp: [0, -GRID], ArrowDown: [0, GRID] };
     if (moves[e.key] && state.mode === 'normal') {
@@ -838,59 +2012,48 @@ function attachDeviceEvents(el, d) {
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       if (state.mode === 'cable') cableClick(d);
-      else { state.selected = { kind: 'device', id: d.id }; render(); }
+      else { state.selected = { kind: 'device', id: d.id }; state.msg = null; render(); }
       focusDevice(d.id);
     }
   });
 }
 
-// 何もない所をクリックしたら、選ぶのをやめる
 canvas.addEventListener('pointerdown', (e) => {
   if (e.target === canvas || e.target === emptyMsg) {
-    if (state.mode === 'cable' && state.cableFrom !== null) { state.cableFrom = null; }
+    if (state.mode === 'cable') state.cableFrom = null;
     state.selected = null;
     render();
   }
 });
 
-// ケーブルの点線をマウスに合わせて伸ばす
 const lastPointer = { x: null, y: null };
 canvas.addEventListener('pointermove', (e) => {
   const r = canvas.getBoundingClientRect();
   lastPointer.x = e.clientX - r.left;
   lastPointer.y = e.clientY - r.top;
-  const p = document.getElementById('preview');
+  const p = $('preview');
   if (p) { p.setAttribute('x2', lastPointer.x); p.setAttribute('y2', lastPointer.y); }
 });
 
-// Escキーでケーブルをつなぐのをやめる
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && state.mode === 'cable') {
-    setMode('normal');
-    cableBtn.focus();
-  }
+  if (e.key === 'Escape' && state.mode === 'cable') { setMode('normal'); cableBtn.focus(); }
 });
 
-// ===== 道具箱：ケーブル =====
+/* ===== 道具箱 ===== */
 cableBtn.innerHTML = CABLE_ICON + `<span>ケーブル<small>2台を順にクリック</small></span>`;
-cableBtn.addEventListener('click', () => {
-  setMode(state.mode === 'cable' ? 'normal' : 'cable');
-});
+cableBtn.addEventListener('click', () => { if (!locked()) setMode(state.mode === 'cable' ? 'normal' : 'cable'); });
 
-// ===== 道具箱：PCとスイッチ（ドラッグして置く） =====
 document.querySelectorAll('.tool-btn[data-type]').forEach(btn => {
   const type = btn.dataset.type;
   btn.innerHTML = TYPES[type].icon(TYPES[type].color) + `<span>${TYPES[type].label}</span>`;
-
   let dragged = false;
-
   btn.addEventListener('pointerdown', (e) => {
-    if (state.mode === 'cable') setMode('normal');   // 機器を置くときはケーブルモードをやめる
+    if (state.busy) return;
+    if (state.mode === 'cable') setMode('normal');
     dragged = false;
     const startX = e.clientX, startY = e.clientY;
     let ghost = null;
     btn.setPointerCapture(e.pointerId);
-
     const overCanvas = (ev) => {
       const r = canvas.getBoundingClientRect();
       return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
@@ -923,8 +2086,6 @@ document.querySelectorAll('.tool-btn[data-type]').forEach(btn => {
     btn.addEventListener('pointerup', onUp);
     btn.addEventListener('pointercancel', onUp);
   });
-
-  // ドラッグしなかったとき（クリックやEnterキー）は、空いている場所に置く
   btn.addEventListener('click', () => {
     if (dragged) { dragged = false; return; }
     if (state.mode === 'cable') setMode('normal');
@@ -934,7 +2095,361 @@ document.querySelectorAll('.tool-btn[data-type]').forEach(btn => {
   });
 });
 
+document.querySelectorAll('[data-sample]').forEach(b => {
+  b.onclick = () => { if (!locked()) loadScenario(SAMPLES[b.dataset.sample]); };
+});
+$('clear-btn').onclick = () => {
+  if (locked()) return;
+  loadScenario({ title: '', devices: [], cables: [] }, true);
+  log('作業エリアを空にしました。');
+};
+
+/* =====================================================================
+   課題（設定ミスを直して、通信を成功させる）
+   ===================================================================== */
+const pingCheck = (W, fromName, toName) => {
+  const a = W.devices.find(d => d.name === fromName), b = W.devices.find(d => d.name === toName);
+  if (!a || !b) return { ok: false, text: `${fromName} と ${toName} が必要です。取り除いた場合は、課題を読み込み直してください。` };
+  if (!b.ifaces[0].ip) return { ok: false, text: `${toName} にIPアドレスがありません。` };
+  return simulate(W, { kind: 'ping', from: a.id, dst: b.ifaces[0].ip }).result;
+};
+
+const TASKS = [
+  {
+    title: 'ゲートウェイがない',
+    scenario: variant(SAMPLES.routed, s => { s.title = '課題1'; findIn(s, 'PC1').gw = ''; }),
+    situation: 'PC1 から、ルータの向こうにある PC3 へ ping が通りません。同じネットワークの PC2 には通ります。',
+    goal: 'PC1 から PC3（192.168.2.10）へ ping が通るようにする。',
+    hint: 'PC1 を選んで「ping を送る」を押し、記録の1行目を読んでみましょう。宛先は自分のネットワークの外です。外へ送るとき、PCは誰に預けるのでしょうか。',
+    check: (W) => pingCheck(W, 'PC1', 'PC3'),
+    explain: '宛先が自分のネットワークの外にあるとき、PCはデフォルトゲートウェイ（ルータ）にパケットを預けます。PC1 のデフォルトゲートウェイを 192.168.1.1 にすれば通ります。（RFC 1122 3.3.1節）',
+  },
+  {
+    title: 'サブネットマスクが違う',
+    scenario: variant(SAMPLES.lan, s => { s.title = '課題2'; Object.assign(findIn(s, 'PC2'), { ip: '192.168.1.200', prefix: 25 }); }),
+    situation: 'PC1（192.168.1.10/24）から PC2（192.168.1.200）へ ping を送ると、PC2 には届いているのに、返事が戻ってきません。',
+    goal: 'PC1 から PC2 へ ping が通るようにする。',
+    hint: 'PC2 のサブネットマスクを見てみましょう。/25 だと、PC2 が「自分と同じネットワーク」と考える範囲は 192.168.1.128〜255 です。PC2 から見て、返事の宛先 192.168.1.10 は同じネットワークでしょうか。',
+    check: (W) => pingCheck(W, 'PC1', 'PC2'),
+    explain: '行きと帰りでは、送る側がそれぞれ自分のマスクで「同じネットワークか」を判断します。PC2 のマスクを /24 に直すと、PC2 も 192.168.1.10 を同じネットワークと判断し、直接返事を届けられます。（RFC 1122 3.3.1.1節）',
+  },
+  {
+    title: 'IPアドレスの重複',
+    scenario: variant(SAMPLES.lan, s => {
+      s.title = '課題3';
+      s.devices.push({ type: 'pc', name: 'PC3', x: 240, y: 360, ip: '192.168.1.20', prefix: 24 });
+      s.cables.push(['PC3', 1, 'スイッチ1', 3]);
+    }),
+    situation: 'PC1 から PC2（192.168.1.20）へ ping を送ると、ARPの返事が2台から届きます。',
+    goal: 'IPアドレスの重複をなくし、PC1 から PC2 へ ping が通るようにする。',
+    hint: 'PC2 と PC3 の設定を見比べましょう。どちらかのIPアドレスを、まだ使われていない別のアドレス（例：192.168.1.30）に変えます。',
+    check: (W) => {
+      const ips = W.devices.flatMap(d => (d.ifaces || []).map(i => i.ip).filter(Boolean));
+      const dup = ips.find((ip, i) => ips.indexOf(ip) !== i);
+      if (dup) return { ok: false, text: `まだ ${dup} を2台以上が使っています。` };
+      return pingCheck(W, 'PC1', 'PC2');
+    },
+    explain: '同じIPアドレスの機器が2台あると、ARP要求に2台とも応答し、後から届いた応答で表が上書きされます。そのため、通信が別の機器に届いてしまうことがあります。実際のOSは、ARPを使って重複を見つける仕組みを持っています。（RFC 826、RFC 5227）',
+  },
+  {
+    title: 'ポートが待ち受けていない',
+    scenario: variant(SAMPLES.lan, s => { s.title = '課題4'; findIn(s, 'PC2').listen = []; }),
+    situation: 'PC1 から PC2 のポート80（Webサーバでよく使う番号）へ TCPで接続しようとすると、拒否されます。ping は通ります。',
+    goal: 'PC1 から PC2 のポート80へ、TCPの接続が確立するようにする。',
+    hint: 'PC1 を選んで「TCPで接続する」を押し、PC2 が何を返しているか記録を見ましょう。PC2 の「待ち受けるTCPポート」はどうなっていますか。',
+    check: (W) => {
+      const a = W.devices.find(d => d.name === 'PC1'), b = W.devices.find(d => d.name === 'PC2');
+      if (!a || !b) return { ok: false, text: 'PC1 と PC2 が必要です。' };
+      return simulate(W, { kind: 'tcp', from: a.id, dst: b.ifaces[0].ip, dport: 80 }).result;
+    },
+    explain: '待ち受けていないポートにSYNが届くと、相手はRSTを返して接続を拒否します。PC2 の「待ち受けるTCPポート」に 80 を入れると、SYN → SYN/ACK → ACK の3ウェイハンドシェイクで接続が確立します。（RFC 9293 3.5節、3.10.7.1節）',
+  },
+  {
+    title: '帰り道の経路がない',
+    scenario: variant(SAMPLES.tworouters, s => { s.title = '課題5'; }),
+    situation: 'ルータが2台あります。PC1 から PC3 へ ping を送ると、PC3 には届くのに返事が戻りません。',
+    goal: 'PC1 から PC3 へ ping が通るようにする。',
+    hint: 'ルータ1 と ルータ2 の経路表を見比べましょう。ルータ1 は 192.168.2.0/24 への行き方を知っています。では、ルータ2 は 192.168.1.0/24（PC1 のネットワーク）への行き方を知っているでしょうか。',
+    check: (W) => pingCheck(W, 'PC1', 'PC3'),
+    explain: '通信は行きと帰りの両方の経路が必要です。ルータ2 に「192.168.1.0/24 宛ては、次は 10.0.0.1 へ」という静的経路を追加すれば、返事が戻ってきます。（RFC 1812 5.2.4.3節）',
+  },
+];
+
+function renderTaskBar() {
+  const bar = $('task-bar');
+  if (state.view !== 'task') { bar.hidden = true; return; }
+  bar.hidden = false;
+  const t = TASKS[state.taskIndex];
+  const dis = state.busy ? 'disabled' : '';
+  bar.innerHTML = `
+    <div class="task-list">
+      <strong>課題：</strong>
+      ${TASKS.map((x, i) => `<button class="btn sub btn-small" data-task="${i}" aria-pressed="${i === state.taskIndex}" ${dis}>${i + 1}</button>`).join('')}
+    </div>
+    <h3>課題${state.taskIndex + 1}：${t.title}</h3>
+    <p><strong>状況：</strong>${t.situation}</p>
+    <p><strong>ゴール：</strong>${t.goal}</p>
+    <div class="task-actions">
+      <button class="btn sub" id="task-load" ${dis}>この課題を読み込む（作業エリアは置き換わります）</button>
+      <button class="btn" id="task-check" ${dis}>判定する</button>
+    </div>
+    <details><summary>ヒント</summary><p>${t.hint}</p></details>
+    ${state.taskResult ? `<div class="msg ${state.taskResult.ok ? 'ok' : 'err'}">${state.taskResult.html}</div>` : ''}`;
+  bar.querySelectorAll('[data-task]').forEach(b => {
+    b.onclick = () => { state.taskIndex = Number(b.dataset.task); state.taskResult = null; renderTaskBar(); };
+  });
+  $('task-load').onclick = () => {
+    if (locked()) return;
+    state.taskResult = null;
+    loadScenario(t.scenario);
+  };
+  $('task-check').onclick = () => {
+    if (locked()) return;
+    const r = t.check(cloneWorld(true));
+    state.taskResult = r.ok
+      ? { ok: true, html: `<strong>正解です！</strong> ${esc(r.text)}<br><strong>解説：</strong>${t.explain}` }
+      : { ok: false, html: `<strong>まだゴールに届いていません。</strong> ${esc(r.text)}<br>流れを確かめるには、PCを選んで ping などを送り、記録を見てみましょう。` };
+    log(`課題${state.taskIndex + 1}を判定しました：${r.ok ? '正解' : 'まだ'}`, r.ok ? 'good' : 'bad');
+    renderTaskBar();
+  };
+}
+
+/* =====================================================================
+   確認問題
+   ===================================================================== */
+const QUESTIONS = [
+  {
+    q: '同じネットワークにいる相手のMACアドレスを調べるために使う仕組みはどれ？',
+    choices: ['DNS', 'ARP', 'ICMP', 'DHCP'], answer: 1,
+    explain: 'ARPは、IPアドレスからMACアドレスを調べる仕組みです。DNSは名前からIPアドレスを調べる仕組みです。',
+    source: 'RFC 826／書籍 5章（目安）',
+  },
+  {
+    q: 'ARP要求のフレームの宛先MACアドレスはどれ？',
+    choices: ['問い合わせたい相手のMACアドレス', 'ff:ff:ff:ff:ff:ff（全員宛て）', '00:00:00:00:00:00', 'ルータのMACアドレス'], answer: 1,
+    explain: '相手のMACアドレスが分からないから問い合わせるので、全員宛て（ブロードキャスト）で送ります。ARPの中の「目標MACアドレス」は、まだ分からないので0になっています。応答は、問い合わせ元だけに返します。',
+    source: 'RFC 826',
+  },
+  {
+    q: 'PCが、別のネットワークにいる相手へパケットを送るとき、ARPでMACアドレスを調べる相手は誰？',
+    choices: ['最終的な宛先のPC', 'デフォルトゲートウェイ（ルータ）', 'スイッチ', 'DNSサーバ'], answer: 1,
+    explain: '別のネットワーク宛てのパケットは、まずデフォルトゲートウェイに預けます。そのため、調べるのはゲートウェイのMACアドレスです。IPヘッダの宛先は、最終的な宛先のままです。',
+    source: 'RFC 1122 3.3.1節',
+  },
+  {
+    q: 'スイッチが、宛先MACアドレスがMACアドレス表にないフレームを受け取ったらどうする？',
+    choices: ['捨てる', '送信元に送り返す', '受け取ったポート以外の全ポートに送る', 'ルータに問い合わせる'], answer: 2,
+    explain: 'どこにいるか分からないので、受け取ったポート以外の全ポートに送ります（フラッディング）。宛先の機器が返事をすると、その送信元MACアドレスを学習するので、次からはそのポートだけに送ります。',
+    source: 'IEEE 802.1D／書籍 3章（目安）',
+  },
+  {
+    q: 'ルータがパケットを中継するとき、必ず1減らすIPヘッダの項目はどれ？',
+    choices: ['TTL', '送信元IPアドレス', 'プロトコル番号', 'ポート番号'], answer: 0,
+    explain: 'TTLを1減らし、0になったらパケットを捨てて、送信元に「ICMP 時間超過」を返します。経路がループしても、パケットが永遠に回り続けないための仕組みです。traceroute はこの仕組みを利用しています。',
+    source: 'RFC 791、RFC 1812 5.3.1節',
+  },
+  {
+    q: 'ルータを通過したパケットについて、正しいものはどれ？（NATは使わないとする）',
+    choices: ['IPアドレスもMACアドレスも変わらない', 'IPアドレスは変わらず、MACアドレスは付け替わる', 'IPアドレスが付け替わり、MACアドレスは変わらない', 'IPアドレスもMACアドレスも付け替わる'], answer: 1,
+    explain: 'MACアドレスは「同じネットワークの中で、次に渡す相手」を表すので、ルータを通るたびに付け替わります。IPアドレスは「最初の送信元と最後の宛先」を表すので変わりません。記録の「中身」で確かめてみましょう。',
+    source: 'RFC 1812、RFC 894／書籍 4章（目安）',
+  },
+  {
+    q: 'TCPの3ウェイハンドシェイクの正しい順番はどれ？',
+    choices: ['SYN → ACK → SYN/ACK', 'SYN → SYN/ACK → ACK', 'ACK → SYN → FIN', 'SYN/ACK → SYN → ACK'], answer: 1,
+    explain: '接続したい側がSYNを送り、相手がSYN/ACKで応え、最後にACKを返して接続が確立します。互いのシーケンス番号の初期値を伝え合い、受け取ったことを確かめ合う手順です。',
+    source: 'RFC 9293 3.5節／書籍 6章（目安）',
+  },
+  {
+    q: '待ち受けていないTCPポートにSYNが届いたとき、相手が返すのはどれ？',
+    choices: ['何も返さない', 'SYN/ACK', 'RST', 'FIN'], answer: 2,
+    explain: '待ち受けていないポートにSYNが届くと、RSTを返して接続を拒否します。ポートスキャンでは、この違い（SYN/ACKが返るか、RSTが返るか）を使って、開いているポートを調べます。なお、間にファイアウォールがあると、何も返らないこともあります。',
+    source: 'RFC 9293 3.10.7.1節',
+  },
+  {
+    q: 'ARPに関するセキュリティ上の弱点として、正しいものはどれ？',
+    choices: ['通信が暗号化されていない', '応答が本物かどうかを確かめる仕組みがない', 'ルータを越えて届いてしまう', 'ポート番号を使わない'], answer: 1,
+    explain: 'ARPには応答の正しさを確かめる仕組みがないため、偽のARP応答で他人のIPアドレスに自分のMACアドレスを結びつけ、通信を横取りできます（ARPスプーフィング）。情報処理安全確保支援士の試験でもよく問われます。',
+    source: 'RFC 826',
+  },
+];
+
+function renderQuestions() {
+  const box = $('questions');
+  const total = QUESTIONS.length;
+  const done = Object.keys(state.answers).length;
+  const right = Object.entries(state.answers).filter(([i, a]) => QUESTIONS[i].answer === a).length;
+  box.innerHTML = `<p class="score">正解：${right} / ${total}（答えた数：${done}）</p>` +
+    QUESTIONS.map((q, i) => {
+      const a = state.answers[i];
+      const answered = a !== undefined;
+      return `<div class="question">
+        <h3>問${i + 1}. ${q.q}</h3>
+        <div class="choices">${q.choices.map((c, j) => {
+          let cls = '';
+          if (answered && j === q.answer) cls = 'right';
+          else if (answered && j === a) cls = 'wrong';
+          return `<button class="${cls}" data-q="${i}" data-c="${j}" ${answered ? 'disabled' : ''}>${j + 1}. ${c}${answered && j === q.answer ? '（正解）' : ''}</button>`;
+        }).join('')}</div>
+        ${answered ? `<div class="msg ${a === q.answer ? 'ok' : 'err'}"><strong>${a === q.answer ? '正解！' : '不正解'}</strong> ${q.explain}<br><small>根拠：${q.source}</small></div>` : ''}
+      </div>`;
+    }).join('') +
+    `<button class="btn sub" id="quiz-reset">答えをリセット</button>`;
+  box.querySelectorAll('[data-q]').forEach(b => {
+    b.onclick = () => { state.answers[Number(b.dataset.q)] = Number(b.dataset.c); renderQuestions(); };
+  });
+  $('quiz-reset').onclick = () => { state.answers = {}; renderQuestions(); };
+}
+
+/* ===== 表示の切り替え ===== */
+function setView(v) {
+  if (v !== 'free' && v !== 'task' && v !== 'quiz') return;
+  if (state.busy) finish();
+  state.view = v;
+  document.querySelectorAll('.views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v ? 'true' : 'false'));
+  const quiz = v === 'quiz';
+  canvas.hidden = quiz;
+  $('questions').hidden = !quiz;
+  $('tools').hidden = quiz;
+  $('work-title').textContent = quiz ? '確認問題' : '作業エリア';
+  if (quiz) renderQuestions();
+  render();
+}
+document.querySelectorAll('.views button').forEach(b => { b.onclick = () => setView(b.dataset.view); });
+
 render();
+
+/* =====================================================================
+   自動テスト（ファイル名の後ろに #selftest を付けて開くと実行される）
+   ===================================================================== */
+function runSelfTest() {
+  const lines = [];
+  const check = (name, cond, extra = '') => lines.push(`${cond ? 'PASS' : 'FAIL'} ${name}${extra ? ' :: ' + extra : ''}`);
+  const ping = (from, to) => {
+    const W = cloneWorld(true);
+    const a = W.devices.find(d => d.name === from), b = W.devices.find(d => d.name === to);
+    return simulate(W, { kind: 'ping', from: a.id, dst: b.ifaces[0].ip });
+  };
+  const has = (sim, word) => sim.logs.some(l => l.text.includes(word));
+
+  loadScenario(SAMPLES.lan, true);
+  let r = ping('PC1', 'PC2');
+  check('同じネットワークで ping 成功', r.result.ok, r.result.text);
+  check('ARP要求がブロードキャストで出る', r.hops.some(h => h.frame.type === 'ARP' && h.frame.dst === BCAST));
+  check('スイッチが学習する', r.effects.some(e => e.kind === 'mac'));
+  check('2回目のpingは表を使って直接転送', (() => {
+    const W = cloneWorld(false); const sw = W.devices.find(d => d.type === 'switch');
+    for (const e of r.effects) { const d = W.devices.find(x => x.id === e.devId); if (e.kind === 'mac') d.macTable[e.key] = e.value; if (e.kind === 'arp') d.arp[e.key] = e.value; }
+    const a = W.devices.find(d => d.name === 'PC1'), b = W.devices.find(d => d.name === 'PC2');
+    const r2 = simulate(W, { kind: 'ping', from: a.id, dst: b.ifaces[0].ip });
+    return r2.result.ok && !r2.hops.some(h => h.frame.type === 'ARP') && !r2.logs.some(l => l.text.includes('フラッディング')) && sw;
+  })());
+
+  loadScenario(SAMPLES.routed, true);
+  r = ping('PC1', 'PC3');
+  check('ルータ越しの ping 成功', r.result.ok, r.result.text);
+  check('ルータでTTLが減る', r.hops.some(h => h.frame.type === 'IPv4' && h.frame.ip.ttl === 63));
+  check('ルータでMACが付け替わりIPは同じ', (() => {
+    const req = r.hops.filter(h => h.frame.type === 'IPv4' && h.frame.ip.proto === 'ICMP' && h.frame.ip.icmp.type === 8);
+    const macs = new Set(req.map(h => h.frame.src)), ips = new Set(req.map(h => h.frame.ip.src));
+    return macs.size >= 2 && ips.size === 1;
+  })());
+
+  const fixes = [
+    () => { byName('PC1').gw = '192.168.1.1'; },
+    () => { byName('PC2').ifaces[0].prefix = 24; },
+    () => { byName('PC3').ifaces[0].ip = '192.168.1.30'; },
+    () => { byName('PC2').listen = [80]; },
+    () => { byName('ルータ2').routes.push({ net: '192.168.1.0', prefix: 24, via: '10.0.0.1' }); },
+  ];
+  TASKS.forEach((t, i) => {
+    loadScenario(t.scenario, true);
+    const before = t.check(cloneWorld(true));
+    check(`課題${i + 1} 直す前は失敗`, !before.ok, before.text);
+    fixes[i]();
+    const after = t.check(cloneWorld(true));
+    check(`課題${i + 1} 直した後は成功`, after.ok, after.text);
+  });
+
+  loadScenario(TASKS[2].scenario, true);
+  r = ping('PC1', 'PC2');
+  check('IP重複を見つける', has(r, '重複'));
+
+  loadScenario(TASKS[3].scenario, true);
+  { const W = cloneWorld(true); const a = W.devices.find(d => d.name === 'PC1');
+    r = simulate(W, { kind: 'tcp', from: a.id, dst: '192.168.1.20', dport: 80 });
+    check('待ち受けていないポートは RST', r.hops.some(h => h.frame.ip?.tcp?.flags.includes('RST'))); }
+
+  loadScenario(TASKS[4].scenario, true);
+  r = ping('PC1', 'PC3');
+  check('帰り道がないとルータ2がICMP到達不能を返す', r.hops.some(h => h.frame.ip?.icmp?.type === 3));
+
+  // 経路のループ → TTLが尽きて時間超過
+  loadScenario(variant(SAMPLES.tworouters, s => {
+    findIn(s, 'ルータ1').routes = [{ net: '0.0.0.0', prefix: 0, via: '10.0.0.2' }];
+    findIn(s, 'ルータ2').routes = [{ net: '0.0.0.0', prefix: 0, via: '10.0.0.1' }];
+  }), true);
+  { const W = cloneWorld(true); const a = W.devices.find(d => d.name === 'PC1');
+    r = simulate(W, { kind: 'ping', from: a.id, dst: '172.16.0.1' });
+    check('経路ループでICMP時間超過', r.hops.some(h => h.frame.ip?.icmp?.type === 11) && has(r, '時間超過'), r.result.text); }
+
+  // 存在しない相手 → ARPがタイムアウト
+  loadScenario(SAMPLES.lan, true);
+  { const W = cloneWorld(true); const a = W.devices.find(d => d.name === 'PC1');
+    r = simulate(W, { kind: 'ping', from: a.id, dst: '192.168.1.99' });
+    check('いない相手はARPタイムアウト', !r.result.ok && has(r, 'ARP応答が返ってきませんでした')); }
+
+  // スイッチのループ
+  loadScenario({ title: '', devices: [
+    { type: 'pc', name: 'PC1', x: 0, y: 0, ip: '192.168.1.10' },
+    { type: 'switch', name: 'スイッチ1', x: 160, y: 0 }, { type: 'switch', name: 'スイッチ2', x: 320, y: 0 }, { type: 'switch', name: 'スイッチ3', x: 240, y: 160 },
+  ], cables: [['PC1', 1, 'スイッチ1', 1], ['スイッチ1', 2, 'スイッチ2', 1], ['スイッチ2', 2, 'スイッチ3', 1], ['スイッチ3', 2, 'スイッチ1', 3]] }, true);
+  { const W = cloneWorld(true); r = simulate(W, { kind: 'ping', from: W.devices[0].id, dst: '192.168.1.20' });
+    check('スイッチのループを止める', has(r, 'ループ') && r.hops.length === 0); }
+
+  // IPアドレスの計算
+  check('ネットワークアドレスは付けられない', reservedKind('192.168.1.0', 24) !== null && reservedKind('192.168.1.255', 24) !== null && reservedKind('192.168.1.1', 24) === null);
+  check('/25 の判定', sameNet('192.168.1.200', '192.168.1.129', 25) && !sameNet('192.168.1.200', '192.168.1.10', 25));
+
+  // 画面の操作の流れ（ボタンを押したときに動くか）
+  try {
+    loadScenario(SAMPLES.routed, true);
+    state.selected = { kind: 'device', id: byName('PC1').id };
+    render();
+    $('dst').value = '192.168.2.10';
+    $('ping-btn').click();
+    check('ping を押すと再生が始まる', state.busy && !$('player').hidden);
+    $('end-btn').click();
+    check('「最後まで」で再生が終わる', !state.busy && $('player').hidden);
+    check('記録に成功が出る', logList.textContent.includes('成功：PC1 から 192.168.2.10'));
+    check('PC1のARP表にゲートウェイが載る', !!byName('PC1').arp['192.168.1.1'] && infoBody.textContent.includes('192.168.1.1'));
+    check('スイッチ1のMAC表が埋まる', Object.keys(byName('スイッチ1').macTable).length >= 2);
+    logList.querySelector('.see').click();
+    check('「中身」でヘッダが見える', infoBody.textContent.includes('イーサネットヘッダ'));
+    state.selected = { kind: 'device', id: byName('ルータ1').id };
+    render();
+    check('ルータの経路表に直接接続が2つ', (infoBody.textContent.match(/直接つながっている/g) || []).length === 2);
+    setView('task');
+    $('task-load').click();
+    $('task-check').click();
+    check('課題の判定が表示される', $('task-bar').textContent.includes('まだゴールに届いていません'));
+    setView('quiz');
+    $('questions').querySelector('[data-q="0"][data-c="1"]').click();
+    check('確認問題に答えられる', $('questions').textContent.includes('正解：1'));
+    setView('free');
+  } catch (err) {
+    check('画面の操作', false, String(err && err.stack || err));
+  }
+
+  loadScenario({ title: '', devices: [], cables: [] }, true);
+  const fail = lines.filter(l => l.startsWith('FAIL')).length;
+  document.title = fail ? `SELFTEST FAIL ${fail}` : 'SELFTEST PASS';
+  const pre = document.createElement('pre');
+  pre.id = 'selftest-out';
+  pre.textContent = lines.join('\n');
+  document.body.appendChild(pre);
+}
+if (location.hash === '#selftest') runSelfTest();
 </script>
 
 </body>
