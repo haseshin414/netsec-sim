@@ -1228,6 +1228,7 @@ function simulate(W, action) {
     }
     const r = lookup(d, pkt.dst);
     if (!r) { bad(t, `${d.name}：${pkt.dst} への経路が経路表にないため、送れません。`); return; }
+    if (pkt.src === null) pkt.src = r.ifc.ip;
     L(t, `${d.name}：経路表の「${r.desc}」を使い、ポート${r.ifc.port}から送ります。`);
     l3Send(t, d, r.ifc, r.nh, pkt, null);
   }
@@ -1277,8 +1278,8 @@ function simulate(W, action) {
       L(t, `${d.name}：捨てたパケット自体がICMPエラーなので、それに対するICMPエラーは返しません。`, null, 'muted');
       return;
     }
-    if (!ifcIn.ip) return;
-    originate(t, d, { src: ifcIn.ip, dst: orig.src, ttl: DEFAULT_TTL, proto: 'ICMP', icmp: { type, code, orig: { src: orig.src, dst: orig.dst } } });
+    // 送信元アドレスは、ICMPを送り出すポートのアドレスにする（originate の中で決める。RFC 1812 4.3.2.4節）
+    originate(t, d, { src: null, dst: orig.src, ttl: DEFAULT_TTL, proto: 'ICMP', icmp: { type, code, orig: { src: orig.src, dst: orig.dst } } });
   }
 
   // 次の行き先（nh）のMACアドレスを使ってフレームにして送る。分からなければARPで調べる
@@ -2383,6 +2384,7 @@ function runSelfTest() {
   loadScenario(TASKS[4].scenario, true);
   r = ping('PC1', 'PC3');
   check('帰り道がないとルータ2がICMP到達不能を返す', r.hops.some(h => h.frame.ip?.icmp?.type === 3));
+  check('ICMPエラーの送信元は送り出すポートのアドレス', r.hops.some(h => h.frame.ip?.icmp?.type === 3 && h.frame.ip.src === '192.168.2.1'));
 
   // 経路のループ → TTLが尽きて時間超過
   loadScenario(variant(SAMPLES.tworouters, s => {
