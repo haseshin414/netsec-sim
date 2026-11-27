@@ -78,11 +78,11 @@
 
   .canvas-wrap { position: relative; flex: 1; min-height: 34rem; margin: 0.6rem 1rem 1rem; border: 2px dashed var(--line); border-radius: var(--radius); overflow: auto; background: #fbfcfd; }
   .canvas { position: relative; width: 1120px; height: 660px; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 40px 40px; }
-  .links, .packets { position: absolute; left: 0; top: 0; width: 1120px; height: 660px; pointer-events: none; }
+  .links, .packets { position: absolute; left: 0; top: 0; width: 100%; height: 660px; pointer-events: none; }
   .links line { stroke: #8a8f95; stroke-width: 3; stroke-dasharray: 6 6; }
   .packets { z-index: 5; }
   .packets text { fill: #fff; font-size: 15px; font-weight: bold; }
-  .bubbles { position: absolute; left: 0; top: 0; width: 1120px; height: 660px; pointer-events: none; z-index: 7; }
+  .bubbles { position: absolute; left: 0; top: 0; width: 100%; height: 660px; pointer-events: none; z-index: 7; }
   .bubble { position: absolute; transform: translate(-50%, -100%); background: #fff; border: 2px solid var(--accent); color: var(--accent); border-radius: 8px; padding: 0.05rem 0.5rem; font-size: 0.85rem; font-weight: bold; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
   .bubble.bad { border-color: var(--danger); color: var(--danger); }
   .bubble.good { border-color: var(--good); color: var(--good); }
@@ -149,6 +149,9 @@
   .cfg-grid input:disabled, .cfg-grid select:disabled { background: #eceff2; }
   :focus-visible { outline: 4px solid var(--select); outline-offset: 2px; }
   @media (max-width: 700px) { .win { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; resize: none; } .cfg-grid { grid-template-columns: 1fr; } }
+  /* 見やすさ：本文の文字は18px以上、図の中のラベル（機器の箱・凡例・時刻）は15px以上（自動テストで確かめる） */
+  small, .btn-small, .ticket .from, .fiction, .hint-small, .hint, .source, .badge, .win-head small, .tbl, .tbl td, .tbl th, .mono, code, .cfg-grid label { font-size: 1rem; }
+  .node .sub, .device .sub, .node small, .device small { font-size: 0.85rem; }
 </style>
 </head>
 <body>
@@ -346,7 +349,7 @@ const INFO = {
       <li><strong>失効していないか</strong>：認証局が取り消した証明書でないか</li>
     </ol>
     <p><strong>HSTS</strong>：HTTPSのサイトから「Strict-Transport-Security」ヘッダを受け取ると、決められた期間、その名前を <strong>必ずHTTPSで開く</strong> ことを覚えます。http:// と入力しても、ブラウザの中でHTTPSに切り替えます。</p>
-    <div class="note"><strong>単純化：</strong>アドレス欄に「http://」も「https://」も付けずに入力したときは、http:// として扱います（最近のブラウザには、最初からHTTPSを試すものもあります）。失効の確認はいつも行えるものとしています（実際のブラウザの確認方法はさまざまで、確認できないときに接続を続けるものもあります。未確認）。中間証明書の自動取得（AIA）は、「覚えている中間証明書」として表しています。</div>
+    <div class="note"><strong>単純化：</strong>アドレス欄に「http://」も「https://」も付けずに入力したときは、http:// として扱います（最近のブラウザには、最初からHTTPSを試すものもあります）。失効の確認はいつも行えるものとしています（実際のブラウザの確認方法はさまざまで、確認できないときに接続を続けるものもあります。未確認）。名前が合わないとき、この教材ではアラート bad_certificate（42）を送るとしています。実際にどのアラートを送るか（または送らずに切るか）はブラウザによって異なり、公開された資料で確かめられなかったため未確認です。中間証明書の自動取得（AIA）は、「覚えている中間証明書」として表しています。</div>
     <p class="source">根拠：RFC 5280 6節（証明書のパスの検証）、RFC 9525（名前の確認。CNを使わない）、RFC 6797（HSTS）、RFC 8446 4.4.2節（Certificate）</p>`,
   server: `
     <h3>Webサーバ（TLSのサーバ）</h3>
@@ -363,7 +366,7 @@ const INFO = {
     <p>「このドメイン名の持ち主は、この公開鍵を持つサーバです」という証明書を、自分の秘密鍵で署名して発行する組織です。発行の前に、申請者がそのドメインを本当に管理しているかを確かめます（ドメインの管理の確認）。</p>
     <p>秘密鍵が漏れた証明書などは、期限の前でも <strong>失効</strong> させます。失効した証明書の一覧（CRL）や、問い合わせの仕組み（OCSP）で、ブラウザに知らせます。</p>
     <p>この教材の構成：ルートCA「${CA_ROOT}」→ 中間CA「${CA_INT}」→ 各サーバの証明書。</p>
-    <div class="note"><strong>単純化：</strong>ドメインの管理の確認は、そのサーバのドメインなら必ず通るものとしています。新しい証明書の有効期間は、CA/Browser Forum の基準に合わせて200日としています（2026年3月から最長200日になったとされる。未確認）。</div>
+    <div class="note"><strong>単純化：</strong>ドメインの管理の確認は、そのサーバのドメインなら必ず通るものとしています。新しい証明書の有効期間は、CA/Browser Forum の基準（決議 SC-081v3）に合わせて200日以内にしています。2026年3月15日から最長200日、2027年3月15日から100日、2029年3月15日から47日と、段階的に短くなります。</div>
     <p class="source">根拠：RFC 5280（証明書とCRL）、RFC 6960（OCSP）</p>`,
   attacker: `
     <h3>通信の途中にいる攻撃者</h3>
@@ -600,7 +603,7 @@ const CASES = [
       caution: '実際の対応では、パスワードの変更に加えて、不正ログインの記録（いつ、どこから、何を変えたか）を調べ、書き換えられた価格や設定を元に戻します。管理画面には多要素認証を入れ、接続元を制限することも検討します。',
       prevent: ['HSTSを、十分に長い max-age（1年など）で設定する', '初めての接続も守るため、ブラウザに最初から組み込まれる「HSTSプリロードリスト」に登録する（includeSubDomains などの条件がある）', '管理画面には多要素認証を使う', '公衆Wi-Fiでは、VPNを使う'],
       exam: 'SSLストリッピングとHSTSは、中間者攻撃の対策として、情報処理安全確保支援士の試験で問われます。HSTSが「最初の1回」を守れないこと（プリロードで補う）も押さえておきましょう。',
-      refs: 'RFC 6797 2.3節（脅威）、6.1節（ヘッダ）、7.2節（HTTPでは送らない）、8.3節（HTTPSへの切り替え）、12.3節（プリロード。節番号は未確認）',
+      refs: 'RFC 6797 2.3節（脅威）、6.1節（ヘッダ）、7.2節（HTTPでは送らない）、8.3節（HTTPSへの切り替え）、12.3節（プリロード）',
       note: '<strong>判定の方法：</strong>ブラウザのHSTSの記録を空にした状態から、①自宅で開く → ②カフェで開く、の順に試します。',
     },
   },
@@ -941,7 +944,7 @@ function renderBubbles(list) {
     const n = nodeById(id); if (!n) continue;
     const div = document.createElement('div');
     div.className = `bubble ${b.cls}`;
-    div.style.left = (n.x + NW / 2) + 'px';
+    div.style.left = (X(n) + NW / 2) + 'px';
     div.style.top = (n.y < 40 ? n.y + NH + 30 : n.y - 6) + 'px';
     div.textContent = b.tags.slice(-2).join('／');
     bubbles.appendChild(div);
@@ -991,7 +994,7 @@ function drawPackets() {
     if (h.t !== player.tick + 1) continue;
     const a = nodeById(h.from), b = nodeById(h.to);
     if (!a || !b) continue;
-    const x = a.x + NW / 2 + (b.x - a.x) * k, y = a.y + NH / 2 + (b.y - a.y) * k;
+    const x = X(a) + NW / 2 + (X(b) - X(a)) * k, y = a.y + NH / 2 + (b.y - a.y) * k;
     const { text, color } = msgLabel(h.msg);
     const w = text.length * 15 + 18;
     const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -1018,14 +1021,29 @@ function nodeSub(n) {
   if (n.kind === 'attacker') return { none: '攻撃：なし（盗聴だけ）', strip: '攻撃：SSLストリッピング', impersonate: '攻撃：なりすまし' }[n.mode];
   return n.host || '';
 }
+// 作業エリアが狭いときは、機器の横の間隔だけを縮めて、横スクロールなしで全部見えるようにする（機器の大きさと文字は変えない）
+let viewK = 1, viewMinX = 0;
+function computeView() {
+  const wrap = $("canvas-wrap");
+  const w = wrap && !wrap.hidden ? wrap.clientWidth : 0;
+  const xs = state.nodes.map(n => n.x);
+  viewK = 1; viewMinX = xs.length ? Math.min(...xs) : 0;
+  if (w && xs.length) {
+    const maxX = Math.max(...xs), need = maxX + NW + 24;
+    if (need > w && maxX > viewMinX) viewK = Math.max(0.6, (w - NW - 24 - viewMinX) / (maxX - viewMinX));
+  }
+  canvas.style.width = (viewK < 1 ? Math.max(0, w) : 1120) + "px";
+}
+const X = (n) => viewMinX + (n.x - viewMinX) * viewK;
 function renderNodes() {
+  computeView();
   canvas.querySelectorAll('.node').forEach(el => el.remove());
   for (const n of state.nodes) {
     const k = KINDS[n.kind];
     const el = document.createElement('div');
     el.className = 'node' + (state.selected?.kind === 'node' && state.selected.id === n.id ? ' selected' : '');
     el.dataset.id = n.id;
-    el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; el.style.borderColor = k.color;
+    el.style.left = X(n) + 'px'; el.style.top = n.y + 'px'; el.style.borderColor = k.color;
     if (n.locked) el.style.borderStyle = 'dashed';
     el.tabIndex = 0; el.setAttribute('role', 'button');
     el.setAttribute('aria-label', `${n.name}。${nodeSub(n)}`);
@@ -1039,7 +1057,7 @@ function renderNodes() {
 function renderLinks() {
   linksSvg.innerHTML = state.links.map(([a, b]) => {
     const A = nodeById(a), B = nodeById(b);
-    return A && B ? `<line x1="${A.x + NW / 2}" y1="${A.y + NH / 2}" x2="${B.x + NW / 2}" y2="${B.y + NH / 2}"/>` : '';
+    return A && B ? `<line x1="${X(A) + NW / 2}" y1="${A.y + NH / 2}" x2="${X(B) + NW / 2}" y2="${B.y + NH / 2}"/>` : '';
   }).join('');
 }
 function quickList() {
@@ -1229,7 +1247,7 @@ function winBody(n, tab) {
     h += `<h3>TLSのバージョン</h3><form id="tls-form"><div class="cfg-grid">
       ${VERSIONS.map(v => `<label for="f-v${v.replace('.', '')}">TLS ${v}${v === '1.0' || v === '1.1' ? '（使用禁止：RFC 8996）' : ''}</label>${sel('v' + v.replace('.', ''), n.versions[v], '有効', '無効', dis)}`).join('')}
       </div><h3>TLS 1.2 の暗号スイート（上ほど優先）</h3><div class="cfg-grid">
-      ${SUITE12.map((s, i) => `<label for="f-s${i}" class="mono" style="font-size:0.85rem">${s}<br><small style="font-family:inherit">${SUITES[s].note}</small></label>${sel('s' + i, n.suites[s], '有効', '無効', dis)}`).join('')}
+      ${SUITE12.map((s, i) => `<label for="f-s${i}" class="mono">${s}<br><small style="font-family:inherit">${SUITES[s].note}</small></label>${sel('s' + i, n.suites[s], '有効', '無効', dis)}`).join('')}
       <span></span><div><button class="btn" ${dis}>保存</button></div></div></form>
       <div class="note">TLS 1.3 を有効にすると、暗号スイート TLS_AES_128_GCM_SHA256 と、(EC)DHE による鍵交換をいつも使います（TLS 1.3 にはRSA鍵交換がない）。</div>`;
   } else if (tab === 'http') {
@@ -1648,6 +1666,68 @@ function runSelfTest() {
     $('report-btn').click();
     check('画面の操作で直して報告すると解決', state.caseRun.solved && infoBody.textContent.includes('原因'), JSON.stringify(state.caseRun.items));
     setView('free');
+    // ---- 見やすさ：文字の大きさと色のコントラスト（WCAG 2.1 AA） ----
+    // 本文（説明・表・記録・ボタンなど）は18px以上。図の中のラベル（機器の箱、凡例、時刻、吹き出し）は15px以上。
+    // コントラストは 4.5:1 以上（大きな文字：24px以上、または18.66px以上の太字は 3:1 以上）。押せないボタンは対象外（WCAG 1.4.3 の例外）。
+    {
+      const nums = (s) => (s.match(/[\d.]+/g) || ['0', '0', '0']).map(Number);
+      const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+      const bgOf = (el) => {
+        const layers = [];
+        for (let e = el; e; e = e.parentElement) {
+          const c = nums(getComputedStyle(e).backgroundColor), a = c.length > 3 ? c[3] : 1;
+          if (a > 0) { layers.push([c[0], c[1], c[2], a]); if (a >= 1) break; }
+        }
+        let col = [255, 255, 255];
+        for (let i = layers.length - 1; i >= 0; i--) { const [r, g, b, a] = layers[i]; col = [r * a + col[0] * (1 - a), g * a + col[1] * (1 - a), b * a + col[2] * (1 - a)]; }
+        return col;
+      };
+      const LABEL = '.node, .device, .legend, .tick, .bubble';
+      const badSize = new Set(), badColor = new Set(); let count = 0;
+      const audit = (scene) => {
+        for (const el of document.querySelectorAll('body *')) {
+          if (el.closest('#selftest-out, script, style, svg, [hidden]')) continue;
+          if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+          if (!el.getClientRects().length) continue;
+          const cs = getComputedStyle(el);
+          if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+          count++;
+          const px = parseFloat(cs.fontSize), bold = parseInt(cs.fontWeight, 10) >= 700;
+          const min = el.closest(LABEL) ? 15 : 18;
+          const name = `${scene}：${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : ''}「${el.textContent.trim().slice(0, 14)}」`;
+          if (px < min - 0.05) badSize.add(`${px.toFixed(1)}px ${el.tagName.toLowerCase()}${typeof el.className === "string" && el.className ? "." + el.className.split(" ").join(".") : ""}${el.parentElement && el.parentElement.className && typeof el.parentElement.className === "string" ? " (" + el.parentElement.className.split(" ")[0] + ")" : ""}`);
+          if (el.closest(':disabled')) continue;
+          const fg = nums(cs.color), bg = bgOf(el), fa = fg.length > 3 ? fg[3] : 1;
+          const f = [0, 1, 2].map(i => fg[i] * fa + bg[i] * (1 - fa));
+          const L1 = lum(f), L2 = lum(bg), ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+          const need = (px >= 24 || (px >= 18.66 && bold)) ? 3 : 4.5;
+          if (ratio < need - 0.005) badColor.add(`${ratio.toFixed(2)}:1 ${name}`);
+        }
+      };
+      const nodesOf = () => state.nodes || state.devices || [];
+      closeWindow?.();
+      setView('home'); audit('はじめに');
+      setView('case'); audit('ケース一覧');
+      for (const cs of CASES) {
+        startCase(cs.id); audit('ケース「' + cs.company + '」');
+        $('hint-btn')?.click(); $('hint-btn')?.click(); $('hint-btn')?.click(); $('report-btn')?.click(); audit('ヒントと報告');
+        state.selected = { kind: 'debrief' }; renderInfo(); audit('解説');
+      }
+      setView('free');
+      for (const cls of ['', 'good', 'bad', 'head', 'summary']) log('見やすさの確認用の記録です', cls);
+      for (const mode of ['simple', 'detail']) {
+        setLogMode(mode);
+        for (const n of nodesOf().slice()) {
+          openWindow(n.id);
+          for (const b of [...document.querySelectorAll('#win-tabs button')]) { b.click(); audit('設定ウィンドウ「' + (n.name || n.id) + '」の「' + b.textContent.trim() + '」'); }
+        }
+      }
+      closeWindow?.();
+      setLogMode('simple');
+      startTutorial(); audit('チュートリアル'); state.tut = null;
+      check(`見やすさ：文字の大きさ（本文18px以上、図の中のラベル15px以上）を ${count} か所で確認`, badSize.size === 0, [...badSize].join(" / "));
+      check('見やすさ：色のコントラストが WCAG AA 以上', badColor.size === 0, [...badColor].slice(0, 10).join(' / '));
+    }
   } catch (err) {
     check('自動テストの途中でエラー', false, String(err && err.stack || err));
   }
@@ -1658,6 +1738,7 @@ function runSelfTest() {
   const pre = document.createElement('pre'); pre.id = 'selftest-out'; pre.textContent = lines.join('\n'); document.body.appendChild(pre);
 }
 if (location.hash === '#selftest') runSelfTest();
+window.addEventListener("resize", () => { renderNodes(); renderLinks(); });
 </script>
 </body>
 </html>

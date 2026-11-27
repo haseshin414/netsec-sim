@@ -103,7 +103,7 @@
   .tools { grid-area: tools; overflow-y: auto; }
   .tools h3 { font-size: 1.05rem; margin: 1.2rem 0 0.4rem; }
   .tools ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
-  .tools .hint { font-size: 0.9rem; color: var(--muted); margin: 0.8rem 0 0; }
+  .tools .hint { font-size: 1rem; color: var(--muted); margin: 0.8rem 0 0; }
   .tool-btn {
     width: 100%;
     font: inherit;
@@ -122,7 +122,7 @@
   }
   .tool-btn:hover:not(:disabled) { background: var(--accent-bg); }
   .tool-btn:disabled { background: #eceff2; color: var(--muted); cursor: not-allowed; }
-  .tool-btn small { display: block; font-size: 0.85rem; font-weight: normal; }
+  .tool-btn small { display: block; font-size: 1rem; font-weight: normal; }
   .tool-btn svg { flex: none; }
   .tool-btn.mode { cursor: pointer; }
   .tool-btn[aria-pressed="true"] { background: var(--accent); color: #ffffff; border-color: var(--accent); }
@@ -547,6 +547,9 @@
     }
     .tools ul { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
   }
+  /* 見やすさ：本文の文字は18px以上、図の中のラベル（機器の箱・凡例・時刻）は15px以上（自動テストで確かめる） */
+  small, .btn-small, .ticket .from, .fiction, .hint-small, .hint, .source, .badge, .win-head small, .tbl, .tbl td, .tbl th, .mono, code, .cfg-grid label { font-size: 1rem; }
+  .node .sub, .device .sub, .node small, .device small { font-size: 0.85rem; }
 </style>
 </head>
 <body>
@@ -3381,6 +3384,68 @@ function runSelfTest() {
     check('直してから報告すると解決', state.caseRun.solved && infoBody.textContent.includes('原因'));
     check('評価が付く', state.caseRun.stars === 2);
     setView('free');
+    // ---- 見やすさ：文字の大きさと色のコントラスト（WCAG 2.1 AA） ----
+    // 本文（説明・表・記録・ボタンなど）は18px以上。図の中のラベル（機器の箱、凡例、時刻、吹き出し）は15px以上。
+    // コントラストは 4.5:1 以上（大きな文字：24px以上、または18.66px以上の太字は 3:1 以上）。押せないボタンは対象外（WCAG 1.4.3 の例外）。
+    {
+      const nums = (s) => (s.match(/[\d.]+/g) || ['0', '0', '0']).map(Number);
+      const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+      const bgOf = (el) => {
+        const layers = [];
+        for (let e = el; e; e = e.parentElement) {
+          const c = nums(getComputedStyle(e).backgroundColor), a = c.length > 3 ? c[3] : 1;
+          if (a > 0) { layers.push([c[0], c[1], c[2], a]); if (a >= 1) break; }
+        }
+        let col = [255, 255, 255];
+        for (let i = layers.length - 1; i >= 0; i--) { const [r, g, b, a] = layers[i]; col = [r * a + col[0] * (1 - a), g * a + col[1] * (1 - a), b * a + col[2] * (1 - a)]; }
+        return col;
+      };
+      const LABEL = '.node, .device, .legend, .tick, .bubble';
+      const badSize = new Set(), badColor = new Set(); let count = 0;
+      const audit = (scene) => {
+        for (const el of document.querySelectorAll('body *')) {
+          if (el.closest('#selftest-out, script, style, svg, [hidden]')) continue;
+          if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+          if (!el.getClientRects().length) continue;
+          const cs = getComputedStyle(el);
+          if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+          count++;
+          const px = parseFloat(cs.fontSize), bold = parseInt(cs.fontWeight, 10) >= 700;
+          const min = el.closest(LABEL) ? 15 : 18;
+          const name = `${scene}：${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : ''}「${el.textContent.trim().slice(0, 14)}」`;
+          if (px < min - 0.05) badSize.add(`${px.toFixed(1)}px ${el.tagName.toLowerCase()}${typeof el.className === "string" && el.className ? "." + el.className.split(" ").join(".") : ""}${el.parentElement && el.parentElement.className && typeof el.parentElement.className === "string" ? " (" + el.parentElement.className.split(" ")[0] + ")" : ""}`);
+          if (el.closest(':disabled')) continue;
+          const fg = nums(cs.color), bg = bgOf(el), fa = fg.length > 3 ? fg[3] : 1;
+          const f = [0, 1, 2].map(i => fg[i] * fa + bg[i] * (1 - fa));
+          const L1 = lum(f), L2 = lum(bg), ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+          const need = (px >= 24 || (px >= 18.66 && bold)) ? 3 : 4.5;
+          if (ratio < need - 0.005) badColor.add(`${ratio.toFixed(2)}:1 ${name}`);
+        }
+      };
+      const nodesOf = () => state.nodes || state.devices || [];
+      closeWindow?.();
+      setView('home'); audit('はじめに');
+      setView('case'); audit('ケース一覧');
+      for (const cs of CASES) {
+        startCase(cs.id); audit('ケース「' + cs.company + '」');
+        $('hint-btn')?.click(); $('hint-btn')?.click(); $('hint-btn')?.click(); $('report-btn')?.click(); audit('ヒントと報告');
+        state.selected = { kind: 'debrief' }; renderInfo(); audit('解説');
+      }
+      setView('free');
+      for (const cls of ['', 'good', 'bad', 'head', 'summary']) log('見やすさの確認用の記録です', cls);
+      for (const mode of ['simple', 'detail']) {
+        setLogMode(mode);
+        for (const n of nodesOf().slice()) {
+          openWindow(n.id);
+          for (const b of [...document.querySelectorAll('#win-tabs button')]) { b.click(); audit('設定ウィンドウ「' + (n.name || n.id) + '」の「' + b.textContent.trim() + '」'); }
+        }
+      }
+      closeWindow?.();
+      setLogMode('simple');
+      startTutorial(); audit('チュートリアル'); state.tut = null;
+      check(`見やすさ：文字の大きさ（本文18px以上、図の中のラベル15px以上）を ${count} か所で確認`, badSize.size === 0, [...badSize].join(" / "));
+      check('見やすさ：色のコントラストが WCAG AA 以上', badColor.size === 0, [...badColor].slice(0, 10).join(' / '));
+    }
   } catch (err) {
     check('自動テストの途中でエラー', false, String(err && err.stack || err));
   }

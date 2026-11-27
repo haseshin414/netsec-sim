@@ -78,11 +78,11 @@
 
   .canvas-wrap { position: relative; flex: 1; min-height: 34rem; margin: 0.6rem 1rem 1rem; border: 2px dashed var(--line); border-radius: var(--radius); overflow: auto; background: #fbfcfd; }
   .canvas { position: relative; width: 1120px; height: 660px; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 40px 40px; }
-  .links, .packets { position: absolute; left: 0; top: 0; width: 1120px; height: 660px; pointer-events: none; }
+  .links, .packets { position: absolute; left: 0; top: 0; width: 100%; height: 660px; pointer-events: none; }
   .links line { stroke: #8a8f95; stroke-width: 3; stroke-dasharray: 6 6; }
   .packets { z-index: 5; }
   .packets text { fill: #fff; font-size: 15px; font-weight: bold; }
-  .bubbles { position: absolute; left: 0; top: 0; width: 1120px; height: 660px; pointer-events: none; z-index: 7; }
+  .bubbles { position: absolute; left: 0; top: 0; width: 100%; height: 660px; pointer-events: none; z-index: 7; }
   .bubble { position: absolute; transform: translate(-50%, -100%); background: #fff; border: 2px solid var(--accent); color: var(--accent); border-radius: 8px; padding: 0.05rem 0.5rem; font-size: 0.85rem; font-weight: bold; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
   .bubble.bad { border-color: var(--danger); color: var(--danger); }
   .bubble.good { border-color: var(--good); color: var(--good); }
@@ -149,6 +149,9 @@
   .cfg-grid input:disabled, .cfg-grid select:disabled { background: #eceff2; }
   :focus-visible { outline: 4px solid var(--select); outline-offset: 2px; }
   @media (max-width: 700px) { .win { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; resize: none; } .cfg-grid { grid-template-columns: 1fr; } }
+  /* 見やすさ：本文の文字は18px以上、図の中のラベル（機器の箱・凡例・時刻）は15px以上（自動テストで確かめる） */
+  small, .btn-small, .ticket .from, .fiction, .hint-small, .hint, .source, .badge, .win-head small, .tbl, .tbl td, .tbl th, .mono, code, .cfg-grid label { font-size: 1rem; }
+  .node .sub, .device .sub, .node small, .device small { font-size: 0.85rem; }
 </style>
 </head>
 <body>
@@ -302,7 +305,7 @@ const INFO = {
       <li><strong>DMARC</strong>：SPFかDKIMのどちらかが、画面に表示される送り主（From）のドメインと「一致して」合格したか。だめなときにどうしてほしいか（受け取る／迷惑メールへ／拒否）</li>
     </ul>
     <div class="note"><strong>注意：</strong>ブラウザの中だけで動く疑似シミュレーションです。本物のメールは送りません。電子署名は本物の暗号ではなく、見た目だけをまねた短い値です。名前は説明用の「.example」（RFC 2606）、アドレスは説明用のもの（RFC 5737）を使います。</div>
-    <p class="source">根拠：RFC 7208（SPF）、RFC 6376（DKIM）、RFC 7489（DMARC）、RFC 8601（Authentication-Results）、RFC 5321（SMTP）、RFC 5322（メールの形式）<br>用語：${BOOK}（電子メールは8章。SPF・DKIM・DMARCは書籍の範囲外の可能性があり、未確認）</p>`,
+    <p class="source">根拠：RFC 7208（SPF）、RFC 6376（DKIM）、RFC 9989（DMARC。2026年5月に RFC 7489 を置き換えた）、RFC 8601（Authentication-Results）、RFC 5321（SMTP）、RFC 5322（メールの形式）<br>用語：${BOOK}（電子メールは8章。SPF・DKIM・DMARCは書籍の範囲外の可能性があり、未確認）</p>`,
   free: `
     <h3>自由に試す</h3>
     <ul>
@@ -328,13 +331,13 @@ const INFO = {
       <li><strong>DKIM</strong>：サービスに自社のドメインで署名してもらい（d=自社ドメイン）、その公開鍵を自社のDNSに公開する</li>
     </ul>
     <p>何もしないと、サービスは自分のドメインで送り・署名するので、SPFもDKIMも「合格」はしても、Fromのドメインと一致しません（DMARCでは不合格）。</p>
-    <p class="source">根拠：RFC 7489 3.1節（識別子の一致）</p>`,
+    <p class="source">根拠：RFC 9989 3.2.10節・4.4節（識別子の一致）</p>`,
   list: `
     <h3>メーリングリストのサーバ</h3>
     <p>届いたメールを、会員全員に配り直すサーバです。多くの場合、エンベロープの送り主を自分のドメインに変えて送り直します（エラーメールを自分で受け取るため）。</p>
     <p>件名に [リスト名] を付けたり、本文の最後に案内（フッタ）を足したりすると、元のDKIM署名が合わなくなります。そのため、DMARCで「拒否」を宣言しているドメインの人の投稿が、届かなくなることがあります。</p>
     <p>対策：件名や本文を変えない／Fromをメーリングリストのアドレスに書き換える／ARC（RFC 8617）で、途中の認証結果を引き継ぐ。</p>
-    <p class="source">根拠：RFC 7489 付録（メーリングリストとの相性）、RFC 7960（DMARCと間接的なメールの流れの問題）、RFC 8617（ARC）</p>`,
+    <p class="source">根拠：RFC 7960（DMARCと間接的なメールの流れの問題）、RFC 8617（ARC）</p>`,
   attacker: `
     <h3>攻撃者のサーバ</h3>
     <p>他社になりすましたメール（フィッシングメールなど）を送るサーバです。Fromには好きなアドレスを書けますが、他社の秘密鍵は持っていないのでDKIMの署名はできず、IPアドレスも他社のSPFには入っていません。</p>`,
@@ -347,8 +350,8 @@ const INFO = {
       <li><strong>DMARC</strong>：Fromのドメインの <code>_dmarc</code> のTXTレコードを調べる。SPFかDKIMのどちらかが「合格」かつ「Fromのドメインと一致（アライメント）」なら合格。不合格なら、p= の指示（none／quarantine／reject）に従う</li>
     </ol>
     <p>結果は <strong>Authentication-Results</strong> ヘッダに書き込まれます。</p>
-    <div class="note"><strong>単純化：</strong>DMARCのレコードがないときは、受信側の独自の判断（迷惑メールの判定など）は行わず、受信箱に入れます。pct=、rua=（集計レポートの送り先）は表示のみで、レポートの送信はしません。組織ドメインは「最後の2つのラベル」としています（本来は Public Suffix List を使う）。SPFの「何も見つからないDNSの問い合わせは2回まで」という制限、IPv6、ptr、マクロは再現していません。</div>
-    <p class="source">根拠：RFC 7208 4節（check_host()）、4.5節（レコードが2つ以上なら permerror）、4.6.4節（DNSの問い合わせは10回まで）、5.2節（include）、RFC 6376 6節（署名の確かめ方）、RFC 7489 3.1節（一致）、6.3節（タグ）、6.6節（受信側の手順）、RFC 8601</p>`,
+    <div class="note"><strong>単純化：</strong>受信側は、p=reject なら必ず拒否します（RFC 9989 5.4節は、ほかの情報も合わせて判断することを求めています）。DMARCのレコードがないときは、受信側の独自の判断（迷惑メールの判定など）は行わず、受信箱に入れます。rua=（集計レポートの送り先）は表示のみで、レポートの送信はしません（レポートは RFC 9990）。組織ドメインは「最後の2つのラベル」としています（本来は RFC 9989 4.10節の「DNSツリーウォーク」でDNSを上にたどって探す）。SPFの「何も見つからないDNSの問い合わせは2回まで」という制限、IPv6、ptr、マクロは再現していません。</div>
+    <p class="source">根拠：RFC 7208 4節（check_host()）、4.5節（レコードが2つ以上なら permerror）、4.6.4節（DNSの問い合わせは10回まで）、5.2節（include）、RFC 6376 6節（署名の確かめ方）、RFC 9989 3.2.10節（一致）、4.7節（タグ）、4.10節（ポリシーの探し方）、5.3節（受信側の手順）、RFC 8601</p>`,
   dns: `
     <h3>DNS（TXTレコード）</h3>
     <p>SPF・DKIM・DMARCの情報は、どれもドメインの持ち主がDNSのTXTレコードとして公開します。</p>
@@ -359,7 +362,7 @@ const INFO = {
     </ul>
     <p>SPFの末尾の all の前の記号：<strong>-</strong>（fail：一覧にないサーバは不合格）、<strong>~</strong>（softfail：不合格寄り）、<strong>?</strong>（neutral：何とも言えない）、<strong>+</strong>（pass：だれでも合格。使ってはいけない）。</p>
     <div class="note"><strong>単純化：</strong>DNSのしくみ（ルートからたどる名前解決）はテーマ2で扱ったので、ここでは1つの「DNS」にまとめています。</div>
-    <p class="source">根拠：RFC 7208 3節・4.6.2節、RFC 6376 3.6.1節、RFC 7489 6.1節・6.3節</p>`,
+    <p class="source">根拠：RFC 7208 3節・4.6.2節、RFC 6376 3.6.1節、RFC 9989 4.7節</p>`,
   mailbox: `
     <h3>受信者のメールボックス</h3>
     <p>受信側のサーバが受け取ったメールは、受信箱か迷惑メールのフォルダに入ります。受け取りを拒否したメールは、送信側のサーバにエラー（550など）が返ります。</p>`,
@@ -472,7 +475,7 @@ const CASES = [
       fix: 'SPFレコードに include:_spf.haishin.example を加える。または、配信サービスで自社ドメインのDKIM署名を有効にし、公開鍵を自社のDNSに登録する（両方行うのが望ましい）。',
       prevent: ['メールを送る外部サービスを使い始めるときは、SPFとDKIMの設定を手順に入れる', 'DMARCの集計レポート（rua）を受け取り、認証に失敗している送信元がないかを定期的に見る', '「+all」や広すぎるIPアドレスの範囲を入れて、なりすましまで通してしまわないようにする'],
       exam: 'SPF・DKIM・DMARCの役割の違い、どの送り主（エンベロープとヘッダ）を調べるかは、情報処理安全確保支援士の午前・午後の両方で頻出です。',
-      refs: 'RFC 7208 4節・5.2節（include）、RFC 7489 6.6節',
+      refs: 'RFC 7208 4節・5.2節（include）、RFC 9989 5.3節',
     },
   },
   {
@@ -519,7 +522,7 @@ const CASES = [
       fix: '2つのレコードを、「v=spf1 ip4:198.51.100.25 include:_spf.cloudmail.example -all」の1つにまとめる。',
       prevent: ['SPFレコードを追加・変更するときは、既存のレコードに「書き足す」形にする', '変更後に、SPFの確認ツールなどで構文と結果を確かめる', 'DKIMも設定し、SPFだけに頼らない（片方が失敗してもDMARCが合格できる）'],
       exam: 'SPFレコードの書き方（ip4、include、-all と ~all の違い）や、permerror の原因は、午後問題の設問で問われることがあります。',
-      refs: 'RFC 7208 3.2節・4.5節（複数のレコードは permerror）、RFC 7489 6.6節',
+      refs: 'RFC 7208 3.2節・4.5節（複数のレコードは permerror）、RFC 9989 5.3節',
     },
   },
   {
@@ -564,7 +567,7 @@ const CASES = [
       fix: '新しいセレクタの公開鍵（s202611._domainkey.hinata-clinic.example）をDNSに登録する。',
       prevent: ['鍵の切り替えは「新しい公開鍵を先にDNSに公開 → 署名を新しい鍵に切り替え → しばらくしてから古い公開鍵を削除」の順で行う', '切り替え後に、テストメールでDKIMの結果を確かめる', 'DMARCの集計レポートで、DKIMの失敗が急に増えていないかを見る'],
       exam: 'DKIMの公開鍵の置き場所（セレクタ._domainkey）と、鍵の切り替え（ローテーション）の手順は、DKIMの運用の基本です。',
-      refs: 'RFC 6376 3.1節（セレクタ）、3.6.2.1節、6.1.2節（公開鍵が得られないとき）、RFC 7489 3.1節',
+      refs: 'RFC 6376 3.1節（セレクタ）、3.6.2.1節、6.1.2節（公開鍵が得られないとき）、RFC 9989 3.2.10節',
     },
   },
   {
@@ -611,7 +614,7 @@ const CASES = [
       fix: '件名へのタグと本文への案内をやめて、元の署名が保たれるようにする。または、Fromをメーリングリストのアドレス（ml@gakkai.example）に書き換え、学会自身のDKIM署名で合格させる。',
       prevent: ['メーリングリストのソフトウェアの「DMARC対策」の設定（Fromの書き換えなど）を使う', 'ARC（RFC 8617）に対応し、途中の認証結果を受信側に引き継ぐ', 'DMARCで reject を使う組織は、メーリングリストなどの間接的な流れへの影響を確かめてから厳しくする'],
       exam: 'DMARCとメーリングリスト・転送の相性の問題は、「SPFは転送に弱く、DKIMは改変に弱い」という理解とあわせて問われます。',
-      refs: 'RFC 7489（DMARC）、RFC 7960（間接的なメールの流れの問題）、RFC 8617（ARC）、RFC 6376 3.5節（h=、bh=）',
+      refs: 'RFC 9989 7.4節（メーリングリストなど間接的な流れと p=reject）、RFC 7960（間接的なメールの流れの問題）、RFC 8617（ARC）、RFC 6376 3.5節（h=、bh=）',
     },
   },
   {
@@ -655,10 +658,10 @@ const CASES = [
       cause: 'DMARCを設定していなかったため、受信側は、SPFやDKIMに失敗したメールをどう扱えばよいか分からず、受信箱に入れていました。',
       why: 'なりすましメールは、攻撃者のサーバ（192.0.2.66）から送られ、SPFは softfail（~all）、DKIMの署名はありません。それでもDMARCのポリシーがなければ、受信側は自分の判断で扱うしかありません。一方で、すぐに p=reject を設定すると、配信サービスのメールマガジンも拒否されます。配信サービスは自分のドメインで送り・署名するため、SPFもDKIMもFromのドメイン（nagisa-tsuhan.example）と一致しないからです。',
       fix: '配信サービスで自社ドメインのDKIM署名を有効にし、公開鍵をDNSに登録する。そのうえで、DMARCレコード「v=DMARC1; p=reject」（段階的に進めるなら p=quarantine）を公開する。',
-      caution: '実際には、いきなり reject にせず、p=none で集計レポート（rua）を受け取り、正しいメールがすべて合格することを確かめてから、quarantine → reject と段階的に強めます。お客様への注意の呼びかけも行います。',
+      caution: '実際には、いきなり reject にせず、p=none で集計レポート（rua）を受け取り、正しいメールがすべて合格することを確かめてから、quarantine → reject と段階的に強めます。お客様への注意の呼びかけも行います。なお、RFC 9989 7.4節は、p=reject にするドメインは SPF だけに頼らず必ず DKIM で署名すること（MUST）、社員がメーリングリストに投稿するようなドメインは p=reject にすべきでないこと（SHOULD NOT）を求めています。通販のお知らせ専用のサブドメインを分けるなどの工夫も考えます。',
       prevent: ['自社のドメインから送るすべての経路（自社サーバ、配信サービス、各種クラウドサービス）を洗い出す', 'すべての経路でDKIM署名を行い、DMARCは集計レポートを見ながら reject まで進める', 'メールを送らないドメイン（サブドメインを含む）にも「v=spf1 -all」と「p=reject」を設定する', 'BIMI などで、正しいメールを見分けやすくする方法もある'],
       exam: 'なりすましメール対策としてのDMARC、アライメント（識別子の一致）、ポリシーの段階的な導入は、情報処理安全確保支援士の試験で繰り返し出題されます。',
-      refs: 'RFC 7489 3.1節（一致）、6.3節（p=）、6.6.3節（ポリシーの探し方）、RFC 6376',
+      refs: 'RFC 9989 3.2.10節（一致）、4.7節（p=）、4.10.1節（ポリシーの探し方）、7.4節（p=reject には DKIM が必須）、付録C（RFC 7489 からの変更）、RFC 6376',
     },
   },
   {
@@ -720,7 +723,7 @@ const CASES = [
       fix: '解約済みの include:_spf.oldsvc1.example と include:spf.oldsvc2.example を取り除く（評価に必要なDNSの回数が8回になる）。',
       prevent: ['使わなくなった送信経路は、SPFレコードからも取り除く（棚卸し）', 'include の先がさらに include していないかを含めて、DNSを引く回数を数える', 'すべての経路でDKIM署名も行い、SPFだけに頼らない'],
       exam: 'SPFの「DNSの問い合わせは10回まで」という制限は、SPFの設計（DNSへの負荷を抑える）とあわせて理解しておきたい点です。',
-      refs: 'RFC 7208 4.6.4節（DNSの問い合わせの上限）、5.2節（include）、RFC 7489',
+      refs: 'RFC 7208 4.6.4節（DNSの問い合わせの上限）、5.2節（include）、RFC 9989',
     },
   },
 ];
@@ -881,7 +884,7 @@ function simulate(W, action) {
     L(`受信側：DKIM（d=${s.d}）の結果は ${r}。理由：${why}。`, r === 'pass' ? 'good' : 'bad', 'recv', `DKIM ${r}`);
   }
 
-  // ---- DMARC（RFC 7489） ----
+  // ---- DMARC（RFC 9989） ----
   const fromDom = domainOf(mail.from), org = orgDomain(fromDom);
   L(`受信側：【DMARC】画面に表示される送り主（From）のドメイン ${fromDom} の、DMARCのレコードを調べます。`, '', 'recv', 'DMARCを確かめる');
   const parseDmarc = (vals) => {
@@ -1010,7 +1013,7 @@ function renderBubbles(list) {
     const n = nodeById(id); if (!n) continue;
     const div = document.createElement('div');
     div.className = `bubble ${b.cls}`;
-    div.style.left = (n.x + NW / 2) + 'px';
+    div.style.left = (X(n) + NW / 2) + 'px';
     div.style.top = (n.y < 40 ? n.y + NH + 30 : n.y - 6) + 'px';
     div.textContent = b.tags.slice(-2).join('／');
     bubbles.appendChild(div);
@@ -1062,7 +1065,7 @@ function drawPackets() {
     if (h.t !== player.tick + 1) continue;
     const a = nodeById(h.from), b = nodeById(h.to);
     if (!a || !b) continue;
-    const x = a.x + NW / 2 + (b.x - a.x) * k, y = a.y + NH / 2 + (b.y - a.y) * k;
+    const x = X(a) + NW / 2 + (X(b) - X(a)) * k, y = a.y + NH / 2 + (b.y - a.y) * k;
     const { text, color } = msgLabel(h.msg);
     const w = text.length * 15 + 18;
     const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -1083,14 +1086,29 @@ function renderLayout() {
   $('work-title').textContent = v === 'home' ? 'はじめに' : v === 'case' ? (inCase() ? `ケース${CASES.indexOf(currentCase()) + 1}：${currentCase().company}` : 'ケース一覧') : '作業エリア';
   document.querySelectorAll('.views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v ? 'true' : 'false'));
 }
+// 作業エリアが狭いときは、機器の横の間隔だけを縮めて、横スクロールなしで全部見えるようにする（機器の大きさと文字は変えない）
+let viewK = 1, viewMinX = 0;
+function computeView() {
+  const wrap = $("canvas-wrap");
+  const w = wrap && !wrap.hidden ? wrap.clientWidth : 0;
+  const xs = state.nodes.map(n => n.x);
+  viewK = 1; viewMinX = xs.length ? Math.min(...xs) : 0;
+  if (w && xs.length) {
+    const maxX = Math.max(...xs), need = maxX + NW + 24;
+    if (need > w && maxX > viewMinX) viewK = Math.max(0.6, (w - NW - 24 - viewMinX) / (maxX - viewMinX));
+  }
+  canvas.style.width = (viewK < 1 ? Math.max(0, w) : 1120) + "px";
+}
+const X = (n) => viewMinX + (n.x - viewMinX) * viewK;
 function renderNodes() {
+  computeView();
   canvas.querySelectorAll('.node').forEach(el => el.remove());
   for (const n of state.nodes) {
     const k = KINDS[n.kind];
     const el = document.createElement('div');
     el.className = 'node' + (state.selected?.kind === 'node' && state.selected.id === n.id ? ' selected' : '');
     el.dataset.id = n.id;
-    el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; el.style.borderColor = k.color;
+    el.style.left = X(n) + 'px'; el.style.top = n.y + 'px'; el.style.borderColor = k.color;
     if (n.locked) el.style.borderStyle = 'dashed';
     el.tabIndex = 0; el.setAttribute('role', 'button');
     const sub = n.host || n.ip || '';
@@ -1105,7 +1123,7 @@ function renderNodes() {
 function renderLinks() {
   linksSvg.innerHTML = state.links.map(([a, b]) => {
     const A = nodeById(a), B = nodeById(b);
-    return A && B ? `<line x1="${A.x + NW / 2}" y1="${A.y + NH / 2}" x2="${B.x + NW / 2}" y2="${B.y + NH / 2}"/>` : '';
+    return A && B ? `<line x1="${X(A) + NW / 2}" y1="${A.y + NH / 2}" x2="${X(B) + NW / 2}" y2="${B.y + NH / 2}"/>` : '';
   }).join('');
 }
 function sendList() {
@@ -1637,6 +1655,68 @@ function runSelfTest() {
     $('report-btn').click();
     check('直してから報告すると解決', state.caseRun.solved && infoBody.textContent.includes('原因'));
     setView('free');
+    // ---- 見やすさ：文字の大きさと色のコントラスト（WCAG 2.1 AA） ----
+    // 本文（説明・表・記録・ボタンなど）は18px以上。図の中のラベル（機器の箱、凡例、時刻、吹き出し）は15px以上。
+    // コントラストは 4.5:1 以上（大きな文字：24px以上、または18.66px以上の太字は 3:1 以上）。押せないボタンは対象外（WCAG 1.4.3 の例外）。
+    {
+      const nums = (s) => (s.match(/[\d.]+/g) || ['0', '0', '0']).map(Number);
+      const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+      const bgOf = (el) => {
+        const layers = [];
+        for (let e = el; e; e = e.parentElement) {
+          const c = nums(getComputedStyle(e).backgroundColor), a = c.length > 3 ? c[3] : 1;
+          if (a > 0) { layers.push([c[0], c[1], c[2], a]); if (a >= 1) break; }
+        }
+        let col = [255, 255, 255];
+        for (let i = layers.length - 1; i >= 0; i--) { const [r, g, b, a] = layers[i]; col = [r * a + col[0] * (1 - a), g * a + col[1] * (1 - a), b * a + col[2] * (1 - a)]; }
+        return col;
+      };
+      const LABEL = '.node, .device, .legend, .tick, .bubble';
+      const badSize = new Set(), badColor = new Set(); let count = 0;
+      const audit = (scene) => {
+        for (const el of document.querySelectorAll('body *')) {
+          if (el.closest('#selftest-out, script, style, svg, [hidden]')) continue;
+          if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+          if (!el.getClientRects().length) continue;
+          const cs = getComputedStyle(el);
+          if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+          count++;
+          const px = parseFloat(cs.fontSize), bold = parseInt(cs.fontWeight, 10) >= 700;
+          const min = el.closest(LABEL) ? 15 : 18;
+          const name = `${scene}：${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : ''}「${el.textContent.trim().slice(0, 14)}」`;
+          if (px < min - 0.05) badSize.add(`${px.toFixed(1)}px ${el.tagName.toLowerCase()}${typeof el.className === "string" && el.className ? "." + el.className.split(" ").join(".") : ""}${el.parentElement && el.parentElement.className && typeof el.parentElement.className === "string" ? " (" + el.parentElement.className.split(" ")[0] + ")" : ""}`);
+          if (el.closest(':disabled')) continue;
+          const fg = nums(cs.color), bg = bgOf(el), fa = fg.length > 3 ? fg[3] : 1;
+          const f = [0, 1, 2].map(i => fg[i] * fa + bg[i] * (1 - fa));
+          const L1 = lum(f), L2 = lum(bg), ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+          const need = (px >= 24 || (px >= 18.66 && bold)) ? 3 : 4.5;
+          if (ratio < need - 0.005) badColor.add(`${ratio.toFixed(2)}:1 ${name}`);
+        }
+      };
+      const nodesOf = () => state.nodes || state.devices || [];
+      closeWindow?.();
+      setView('home'); audit('はじめに');
+      setView('case'); audit('ケース一覧');
+      for (const cs of CASES) {
+        startCase(cs.id); audit('ケース「' + cs.company + '」');
+        $('hint-btn')?.click(); $('hint-btn')?.click(); $('hint-btn')?.click(); $('report-btn')?.click(); audit('ヒントと報告');
+        state.selected = { kind: 'debrief' }; renderInfo(); audit('解説');
+      }
+      setView('free');
+      for (const cls of ['', 'good', 'bad', 'head', 'summary']) log('見やすさの確認用の記録です', cls);
+      for (const mode of ['simple', 'detail']) {
+        setLogMode(mode);
+        for (const n of nodesOf().slice()) {
+          openWindow(n.id);
+          for (const b of [...document.querySelectorAll('#win-tabs button')]) { b.click(); audit('設定ウィンドウ「' + (n.name || n.id) + '」の「' + b.textContent.trim() + '」'); }
+        }
+      }
+      closeWindow?.();
+      setLogMode('simple');
+      startTutorial(); audit('チュートリアル'); state.tut = null;
+      check(`見やすさ：文字の大きさ（本文18px以上、図の中のラベル15px以上）を ${count} か所で確認`, badSize.size === 0, [...badSize].join(" / "));
+      check('見やすさ：色のコントラストが WCAG AA 以上', badColor.size === 0, [...badColor].slice(0, 10).join(' / '));
+    }
   } catch (err) {
     check('自動テストの途中でエラー', false, String(err && err.stack || err));
   }
@@ -1647,6 +1727,7 @@ function runSelfTest() {
   const pre = document.createElement('pre'); pre.id = 'selftest-out'; pre.textContent = lines.join('\n'); document.body.appendChild(pre);
 }
 if (location.hash === '#selftest') runSelfTest();
+window.addEventListener("resize", () => { renderNodes(); renderLinks(); });
 </script>
 </body>
 </html>
