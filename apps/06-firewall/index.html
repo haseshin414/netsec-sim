@@ -2384,12 +2384,6 @@ function simulate(W, action) {
   }
 
   function forward(t, d, ifc, p, f) {
-    if (p.ttl <= 1) {
-      L(t, `${d.name}：ポート${ifc.port}で${describe(f)}を受け取りました。TTLが ${p.ttl} で、1減らすと0になるため捨てます。送信元 ${p.src} へ「ICMP 時間超過」を返します。`, f, 'bad', d.id, 'TTL切れ→捨てる');
-      out.notes.push('転送の途中でTTLが0になり、パケットが捨てられました（経路がループしている可能性があります）。');
-      icmpErr(t, d, p, 11, 0);
-      return;
-    }
     // インターネット側のルータ：プライベートアドレスの付いたパケットは運ばない（RFC 1918 3節）
     if (d.filterPrivate && (isPrivate(p.src) || isPrivate(p.dst))) {
       L(t, `${d.name}：${describe(f)}（${p.src} → ${p.dst}）を受け取りました。プライベートアドレスはインターネットでは使えないため、運ばずに捨てます。`, f, 'bad', d.id, 'プライベートアドレス→捨てる');
@@ -2402,6 +2396,13 @@ function simulate(W, action) {
       L(t, `${d.name}：ポート${ifc.port}で${describe(f)}を受け取りました。宛先 ${p.dst} への経路が経路表にないため捨てます。送信元 ${p.src} へ「ICMP 宛先到達不能」を返します。`, f, 'bad', d.id, '経路がない→捨てる');
       out.notes.push(`${d.name} の経路表に、${p.dst} への経路がありませんでした。`);
       icmpErr(t, d, p, 3, 0);
+      return;
+    }
+    // 経路を調べてから TTL を確かめる（経路がなければ、TTLが1でも「宛先到達不能」を返す）
+    if (p.ttl <= 1) {
+      L(t, `${d.name}：ポート${ifc.port}で${describe(f)}を受け取りました。TTLが ${p.ttl} で、1減らすと0になるため捨てます。送信元 ${p.src} へ「ICMP 時間超過」を返します。`, f, 'bad', d.id, 'TTL切れ→捨てる');
+      out.notes.push('転送の途中でTTLが0になり、パケットが捨てられました（経路がループしている可能性があります）。');
+      icmpErr(t, d, p, 11, 0);
       return;
     }
     let p2 = { ...p, ttl: p.ttl - 1 };
