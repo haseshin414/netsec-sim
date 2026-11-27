@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ネットワーク・セキュリティ シミュレーション教材</title>
+<style>
+  :root {
+    --bg: #f4f6f8; --surface: #ffffff; --text: #111111; --muted: #3d4650; --line: #5b6670;
+    --accent: #0a4a8a; --accent-bg: #e3eefa; --good: #1d6b35; --radius: 10px;
+    font-size: 18px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: "Yu Gothic UI", "Hiragino Sans", "Meiryo", system-ui, sans-serif; line-height: 1.7; }
+  header { background: var(--accent); color: #fff; padding: 1.2rem 1.5rem; }
+  header h1 { margin: 0; font-size: 1.6rem; }
+  header p { margin: 0.3rem 0 0; }
+  main { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+  h2 { color: var(--accent); font-size: 1.3rem; border-bottom: 3px solid var(--accent-bg); padding-bottom: 0.3rem; margin-top: 2rem; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: 1rem; padding: 0; list-style: none; }
+  .card { background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius); padding: 1rem 1.2rem; display: flex; flex-direction: column; }
+  .card h3 { margin: 0 0 0.4rem; font-size: 1.15rem; }
+  .card .num { display: inline-block; min-width: 2.2rem; color: var(--accent); }
+  .card p { margin: 0 0 0.6rem; flex: 1; }
+  .card .cases { color: var(--muted); }
+  .card a.open { align-self: flex-start; display: inline-block; background: var(--accent); color: #fff; font-weight: bold; text-decoration: none; padding: 0.45rem 1.2rem; border-radius: 999px; border: 2px solid var(--accent); }
+  .card a.open:hover, .card a.open:focus-visible { background: #fff; color: var(--accent); outline: 3px solid var(--accent); outline-offset: 2px; }
+  .card.soon { border-style: dashed; }
+  .card .state { font-weight: bold; color: var(--muted); }
+  ol.steps li { margin-bottom: 0.3rem; }
+  .note { background: var(--accent-bg); border-radius: var(--radius); padding: 0.8rem 1rem; }
+  a { color: var(--accent); }
+  footer { color: var(--muted); border-top: 1px solid var(--line); margin-top: 2.5rem; padding-top: 1rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ネットワーク・セキュリティ シミュレーション教材</h1>
+  <p>機器を置いて、つないで、設定すると、通信の流れと結果が目に見えて変わります。</p>
+</header>
+<main>
+  <section>
+    <h2>使い方</h2>
+    <ol class="steps">
+      <li>学びたいテーマの「開く」を押す（ブラウザだけで動きます。本物の通信はしません）</li>
+      <li>最初の「はじめに」画面から「チュートリアル」を始めて、画面の見方を覚える</li>
+      <li>「ケース」で、架空の会社で起きたトラブルを調べて直す。全員の通信が回復すると解決です</li>
+      <li>「自由に試す」で、設定を変えて結果を確かめる</li>
+    </ol>
+    <p class="note">情報処理安全確保支援士の学習向けです。説明には RFC などの番号と節を付け、用語は『マスタリングTCP/IP 入門編 第6版』に合わせています。ケースに出てくる会社・団体・人物はすべて架空です。</p>
+  </section>
+
+  <section>
+    <h2>テーマ</h2>
+    <ul class="cards" id="themes">
+      <li class="card">
+        <h3><span class="num">1</span>パケットの流れ</h3>
+        <p>イーサネット、ARP、IP、ルーティング、TCP。スイッチがMACアドレスを覚える様子や、ルータがTTLを減らす様子を1コマずつ見る。</p>
+        <p class="cases">ケース：ゲートウェイの設定ミス、IPアドレスの重複、ブロードキャストストーム、経路の誤り、ARPスプーフィング ほか</p>
+        <a class="open" href="apps/01-packet/index.html">開く</a>
+      </li>
+      <li class="card">
+        <h3><span class="num">2</span>DNS</h3>
+        <p>名前解決（ルート → TLD → 権威DNSサーバ）、キャッシュとTTL、ゾーンの編集、キャッシュポイズニング。</p>
+        <p class="cases">ケース：ネガティブキャッシュ、MXの誤り、シリアル番号の上げ忘れ、サブドメインテイクオーバー ほか</p>
+        <a class="open" href="apps/02-dns/index.html">開く</a>
+      </li>
+      <li class="card">
+        <h3><span class="num">3</span>メール認証（SPF・DKIM・DMARC）</h3>
+        <p>受信側のサーバが、送り主を SPF → DKIM → DMARC の順に確かめる様子と、受信箱・迷惑メール・拒否の理由。</p>
+        <p class="cases">ケース：配信サービスの登録漏れ、SPFの重複、DKIMの鍵、メーリングリスト、なりすまし対策 ほか</p>
+        <a class="open" href="apps/03-mail/index.html">開く</a>
+      </li>
+      <li class="card">
+        <h3><span class="num">4</span>TLS（HTTPS）</h3>
+        <p>ハンドシェイクと証明書の確認、HSTS。カフェのWi-Fiにいる攻撃者（SSLストリッピング、なりすまし）も試せる。</p>
+        <p class="cases">ケース：証明書の期限切れ、名前の不一致、中間証明書、古いTLS、秘密鍵の漏えい ほか</p>
+        <a class="open" href="apps/04-tls/index.html">開く</a>
+      </li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>資料</h2>
+    <ul>
+      <li><a href="README.md">この教材について（README）</a></li>
+      <li><a href="docs/references.md">根拠の一覧（RFC・書籍）</a></li>
+      <li><a href="docs/roadmap.md">進み具合</a></li>
+    </ul>
+  </section>
+
+  <footer>
+    <p>この教材は、AIコーディングツール Claude Code を使って作成しました。再現している動きと単純化した点は、各テーマの画面と docs/&lt;テーマ&gt;/spec.md に書いています。</p>
+  </footer>
+</main>
+</body>
+</html>
