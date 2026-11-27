@@ -552,6 +552,7 @@
   .node .sub, .device .sub, .node small, .device small { font-size: 0.85rem; }
   .chk { display: block; font-weight: normal; }
   .chk input { width: auto; margin-right: 0.4rem; }
+  .tbl.nowrap td, .tbl.nowrap th { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -2499,11 +2500,11 @@ function aclTabHtml(d, dis) {
     </form>
     <h3>ルール（上から順に調べ、最初に当てはまったものに従う）</h3>`;
   h += A.rules.length
-    ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>番号</th><th>動作</th><th>プロトコル</th><th>送信元</th><th>送信元ポート</th><th>宛先</th><th>宛先ポート</th><th></th></tr></thead><tbody>${A.rules.map((r, k) => `<tr>
-        <td>${k + 1}</td><td><strong>${r.act === 'allow' ? '許可' : '拒否'}</strong></td><td>${r.proto === 'any' ? 'すべて' : r.proto}</td>
+    ? `<div class="tbl-wrap"><table class="tbl nowrap"><thead><tr><th>番号</th><th>並べ替え・削除</th><th>動作</th><th>プロトコル</th><th>送信元</th><th>送信元ポート</th><th>宛先</th><th>宛先ポート</th></tr></thead><tbody>${A.rules.map((r, k) => `<tr>
+        <td>${k + 1}</td><td><button class="btn sub btn-small" data-rule-up="${k}" ${dis || k === 0 ? 'disabled' : ''}>上へ</button> <button class="btn sub btn-small" data-rule-down="${k}" ${dis || k === A.rules.length - 1 ? 'disabled' : ''}>下へ</button> <button class="btn sub btn-small" data-rule-del="${k}" ${dis}>削除</button></td><td><strong>${r.act === 'allow' ? '許可' : '拒否'}</strong></td><td>${r.proto === 'any' ? 'すべて' : r.proto}</td>
         <td class="mono">${r.src || 'any'}</td><td class="mono">${r.sport === '' || r.sport === undefined ? 'すべて' : r.sport}</td><td class="mono">${r.dst || 'any'}</td><td class="mono">${r.dport === '' || r.dport === undefined ? 'すべて' : r.dport}</td>
-        <td><button class="btn sub btn-small" data-rule-up="${k}" ${dis || k === 0 ? 'disabled' : ''}>上へ</button> <button class="btn sub btn-small" data-rule-down="${k}" ${dis || k === A.rules.length - 1 ? 'disabled' : ''}>下へ</button> <button class="btn sub btn-small" data-rule-del="${k}" ${dis}>削除</button></td></tr>`).join('')}
-        <tr><td>―</td><td><strong>拒否</strong></td><td colspan="6">どのルールにも当てはまらないパケット（暗黙の拒否）</td></tr></tbody></table></div>`
+        </tr>`).join('')}
+        <tr><td>―</td><td></td><td><strong>拒否</strong></td><td colspan="5">どのルールにも当てはまらないパケット（暗黙の拒否）</td></tr></tbody></table></div>`
     : '<p>（ルールがありません。フィルタを使うと、すべて拒否されます）</p>';
   h += `<h3>ルールを追加</h3>
     <form id="rule-form" class="cfg-grid">
@@ -2851,7 +2852,7 @@ function renderWindow() {
 
   win.hidden = false;
   win.dataset.key = key;
-  $('win-title').textContent = `${d.name}（${labelOf(d)}）`;
+  $('win-title').textContent = d.name === labelOf(d) ? d.name : `${d.name}（${labelOf(d)}）`;
   $('win-tabs').innerHTML = tabs.map(([id, label]) =>
     `<button role="tab" id="tab-${id}" aria-selected="${id === state.win.tab}" data-tab="${id}">${label}</button>`).join('');
   winBodyEl.innerHTML = winBody(d, state.win.tab);
