@@ -12,6 +12,16 @@ const THEME = {
   homeIntro: `<p>PCをネットワークにつなぐと、IPアドレス・サブネットマスク・デフォルトゲートウェイが自動で設定されます。これは <strong>DHCP</strong> のはたらきです。<strong>DISCOVER → OFFER → REQUEST → ACK</strong> の4つのメッセージで、DHCPサーバからアドレスを借ります。その流れを1コマずつ見る教材です。</p>`,
   tutBlurb: 'ガイドに沿って、PC1がDHCPサーバからIPアドレスを受け取る4つのメッセージを見て、サーバの「貸し出し表」を確かめます（約5分）。',
   freeBlurb: 'サンプルを読み込み、PCの「基本設定」で「DHCPで受け取る」を選んで、アドレスを受け取り直したり、DHCPサーバの範囲を変えたりして試します。',
+  learn: [
+    'PCがIPアドレスを自動で受け取るまでの4つのメッセージ（DISCOVER・OFFER・REQUEST・ACK）',
+    'ルータを越えて受け取るための「DHCPリレー」と、サーバの貸し出し表',
+    '持ち込まれた機器が偽のDHCPサーバになる危険と、その防ぎ方',
+  ],
+  caseSteps: [
+    '問い合わせを読み、困っている人のPCを <strong>ダブルクリック →「通信を試す」→「IPアドレスを受け取り直す」</strong> で、何が起きるか確かめる',
+    '受け取ったアドレス・ゲートウェイと記録を見て、DHCPサーバの <strong>範囲・貸し出し表</strong> や、ルータの <strong>DHCPリレー</strong> を確かめる',
+    '直したら、もう一度受け取り直して通信を試し、<strong>「対応完了を報告」</strong> を押す',
+  ],
   info: {},
   tutorialRun({ check, R, NT }) {
     openWindow(R('PC1').id);

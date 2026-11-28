@@ -152,17 +152,48 @@
   /* 見やすさ：本文の文字は18px以上、図の中のラベル（機器の箱・凡例・時刻）は15px以上（自動テストで確かめる） */
   small, .btn-small, .ticket .from, .fiction, .hint-small, .hint, .source, .badge, .win-head small, .tbl, .tbl td, .tbl th, .mono, code, .cfg-grid label { font-size: 1rem; }
   .node .sub, .device .sub, .node small, .device small { font-size: 0.85rem; }
+
+  /* ===== 使い方の案内（テーマ一覧へ戻る・今いる場所・はじめの一歩・ケースの手順） ===== */
+  .head-left { min-width: 0; }
+  header a.back { color: #ffffff; font-weight: bold; font-size: 1rem; text-underline-offset: 3px; }
+  header a.back:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
+  header #app-sub.where { font-weight: bold; }
+  .start-main { border: 3px solid var(--accent); border-radius: var(--radius); background: var(--accent-bg); padding: 1rem 1.2rem; margin: 0 0 1rem; }
+  .start-main h3 { margin: 0 0 0.3rem; font-size: 1.25rem; color: var(--accent); }
+  .start-main p { margin: 0.2rem 0 0.6rem; }
+  .btn.big { font-size: 1.2rem; padding: 0.7rem 1.6rem; }
+  .start-sub { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin: 0 0 1.2rem; }
+  .start-sub span { color: var(--muted); }
+  .case-top { position: sticky; top: 0; z-index: 5; background: var(--surface); padding-bottom: 0.4rem; border-bottom: 2px solid var(--accent-bg); margin-bottom: 0.6rem; }
+  .case-top h2 { margin-bottom: 0.2rem; }
+  .case-top .stars-line { margin: 0 0 0.3rem; }
+  .case-top h3.steps-title { margin: 0.3rem 0 0.2rem; }
+  .case-steps { margin: 0.2rem 0 0.4rem; padding: 0.4rem 0.6rem 0.4rem 2rem; background: var(--accent-bg); border-radius: 6px; }
+  .case-steps li { margin: 0.1rem 0; }
+  .case-top .btn-row { margin: 0.4rem 0 0; }
+  .layout .tools.case-mode { overflow: visible; }
+  .ok-text { color: var(--good); }
+  .player .idle { color: var(--text); }
+  .tools.dim { opacity: 0.45; }
+  .guide.floating { position: fixed; left: 1rem; bottom: 1rem; z-index: 250; width: min(34rem, calc(100vw - 2rem)); margin: 0; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3); max-height: 45vh; overflow-y: auto; }
+  .guide.floating.right { left: auto; right: 1rem; }
+  .tut-list { padding-left: 1.4rem; }
+  .tut-list li.now { font-weight: bold; }
+  .tut-list li.done { color: var(--muted); }
+  .win-close { white-space: nowrap; flex: none; }
 </style>
 </head>
 <body>
 
 <header>
-  <div>
-    <h1>メール認証 シミュレーター（SPF・DKIM・DMARC）</h1>
-    <p>届いたメールが本当にその会社から来たのかを、受信側のサーバがどう確かめるかを見てみよう</p>
+  <div class="head-left">
+    <a class="back" id="back-link" href="../../index.html">← テーマ一覧へ</a>
+    <h1 id="app-title">メール認証 シミュレーター（SPF・DKIM・DMARC）</h1>
+    <p id="app-sub">届いたメールが本当にその会社から来たのかを、受信側のサーバがどう確かめるかを見てみよう</p>
   </div>
   <nav class="views" aria-label="表示の切り替え">
     <button data-view="home" aria-pressed="true">はじめに</button>
+    <button data-view="tut" aria-pressed="false">チュートリアル</button>
     <button data-view="case" aria-pressed="false">ケース</button>
     <button data-view="free" aria-pressed="false">自由に試す</button>
   </nav>
@@ -174,12 +205,12 @@
   <section class="panel work" aria-labelledby="work-title">
     <div class="work-head">
       <h2 id="work-title">作業エリア</h2>
-      <div class="player" id="player" hidden>
+      <div class="player" id="player">
         <span id="tick-count"></span>
         <button class="btn btn-small" id="play-btn">一時停止</button>
         <button class="btn sub btn-small" id="step-btn">1コマ進む</button>
         <button class="btn sub btn-small" id="end-btn">最後まで</button>
-        <label>速さ
+        <label id="speed-label">速さ
           <select id="speed">
             <option value="1800">ゆっくり</option>
             <option value="1000" selected>ふつう</option>
@@ -198,7 +229,7 @@
       <span class="chip" style="background:#a61b1b">拒否</span>
       <span>／機器をダブルクリックで設定を開く</span>
     </div>
-    <div class="guide" id="guide" hidden></div>
+    <div class="guide floating" id="guide" role="status" hidden></div>
     <div class="canvas-wrap" id="canvas-wrap">
       <div class="canvas" id="canvas">
         <svg class="links" id="links" aria-hidden="true"></svg>
@@ -988,7 +1019,6 @@ function startSim(msgId) {
   logSim({ t: 0, text: `―― 「${sim.result.msg.label}」を送る ――`, cls: 'head' });
   state.busy = true; state.simCount++;
   Object.assign(player, { sim, tick: 0, progress: 0, playing: true, stepOnce: false, last: 0 });
-  $('player').hidden = false;
   render(); showTick(0);
   requestAnimationFrame(loop);
 }
@@ -1044,12 +1074,18 @@ function finish() {
   state.lastResult = r;
   player.sim = null; state.busy = false;
   packets.innerHTML = ''; bubbles.innerHTML = '';
-  $('player').hidden = true;
   state.selected = { kind: 'result' };
   render();
 }
 function updatePlayerUI() {
-  if (!player.sim) return;
+  // 通信を送る前は、再生の操作は使えない。何をすればよいかを文字で出す
+  const idle = !player.sim;
+  for (const id of ['play-btn', 'step-btn', 'end-btn']) $(id).hidden = idle;
+  $('speed-label').hidden = idle;
+  if (idle) {
+    $('tick-count').innerHTML = '<span class="idle"><strong>まず機器から通信を送ってください</strong>（左の欄の「メールを送る」のボタン）。送ると、ここで再生・1コマずつ進められます</span>';
+    return;
+  }
   $('tick-count').textContent = `コマ ${player.tick} / ${player.sim.maxT}`;
   $('play-btn').textContent = player.playing ? '一時停止' : '再生';
   $('step-btn').disabled = player.playing;
@@ -1077,14 +1113,18 @@ function drawPackets() {
 /* =====================================================================
    画面を描く
    ===================================================================== */
-function render() { renderLayout(); renderNodes(); renderLinks(); renderTools(); renderInfo(); renderWindow(); renderPane(); updateTutorial(); }
+function render() { renderLayout(); renderNodes(); renderLinks(); renderTools(); renderInfo(); renderWindow(); renderPane(); updateTutorial(); updatePlayerUI(); renderWhere(); }
 const paneShown = () => state.view === 'home' || (state.view === 'case' && !state.caseId);
 function renderLayout() {
   const v = state.view, ps = paneShown();
   $('layout').classList.toggle('no-tools', ps);
   $('tools').hidden = ps; $('canvas-wrap').hidden = ps; $('legend').hidden = ps; $('pane').hidden = !ps;
   $('work-title').textContent = v === 'home' ? 'はじめに' : v === 'case' ? (inCase() ? `ケース${CASES.indexOf(currentCase()) + 1}：${currentCase().company}` : 'ケース一覧') : '作業エリア';
-  document.querySelectorAll('.views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v ? 'true' : 'false'));
+  $('player').hidden = ps;
+  $('layout').classList.toggle('tut-on', !!state.tut);
+  $('tools').classList.toggle('case-mode', inCase());
+  if (!state.tut) { $('tools').classList.remove('dim'); $('tools').inert = false; }
+  renderWhere();
 }
 // 作業エリアが狭いときは、機器の横の間隔だけを縮めて、横スクロールなしで全部見えるようにする（機器の大きさと文字は変えない）
 let viewK = 1, viewMinX = 0;
@@ -1142,19 +1182,15 @@ function renderTools() {
     $('tut-btn').onclick = () => startTutorial();
   } else {
     const cs = currentCase(), r = state.caseRun, idx = CASES.indexOf(cs);
-    t.innerHTML = `<h2>ケース${idx + 1}</h2>
-      <p><strong>${cs.company}</strong><br>難しさ <span class="stars">${'★'.repeat(cs.level)}${'☆'.repeat(3 - cs.level)}</span></p>
+    t.innerHTML = caseTop(cs, r, idx, dis) + `
+      ${caseResults(r)}
       <div class="ticket"><p class="from">問い合わせ：${cs.ticket.from}</p>${cs.ticket.body.map(p => `<p>${p}</p>`).join('')}</div>
       <h3>あなたの仕事</h3>
       <p>原因を調べて直し、正しいメールは受信箱に届き、なりすましは止まるようにしてください。直したら「対応完了を報告」を押します。</p>
       <p class="hint-small">できること：自社（${esc(state.editable.join('、'))}）のDNSレコードを変える／送信側・メーリングリストの設定を変える。点線の枠の機器は変えられません。</p>
       ${sendList()}
-      <div class="btn-row"><button class="btn" id="report-btn" ${dis}>対応完了を報告</button></div>
-      ${r.items ? `<h3>判定の結果${r.solved ? '：解決！' : ''}</h3><ul class="checklist">${r.items.map(([l, v]) => `<li><span class="${v ? 'ok' : 'ng'}">${v ? '○' : '✕'}</span> ${l}</li>`).join('')}</ul>` : ''}
-      ${r.solved ? `<div class="msg ok"><strong>解決しました ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</strong><br>説明の欄に解説があります。<button class="btn sub btn-small" id="debrief-btn">解説を見る</button></div>` : ''}
-      <h3>ヒント（${r.hints} / 3）</h3>
+      ${r.hints ? `<h3>ヒント（${r.hints} / 3）</h3>` : ''}
       ${cs.hints.slice(0, r.hints).map((h, i) => `<div class="hint-box"><strong>ヒント${i + 1}：</strong>${h}</div>`).join('')}
-      ${r.hints < 3 ? `<button class="btn sub btn-small" id="hint-btn">ヒント${r.hints + 1}を見る</button>` : ''}
       <div class="btn-row"><button class="btn sub btn-small" id="case-reset" ${dis}>最初からやり直す</button><button class="btn sub btn-small" id="case-list" ${dis}>ケース一覧へ戻る</button></div>
       <p class="fiction">※会社・人物・出来事・ドメイン名は架空です。実在の企業・団体とは関係ありません。</p>`;
     $('report-btn').onclick = () => reportCase();
@@ -1205,7 +1241,8 @@ function debriefPanel() {
     ${e.caution ? `<div class="note"><strong>実際の対応では：</strong>${e.caution}</div>` : ''}
     <h3>再発を防ぐには</h3><ul>${e.prevent.map(x => `<li>${x}</li>`).join('')}</ul>
     <h3>情報処理安全確保支援士の試験との関係</h3><p>${e.exam}</p>
-    <p class="source">根拠：${e.refs}</p>`;
+    <p class="source">根拠：${e.refs}</p>
+    ${nextButtons()}`;
 }
 function renderInfo() {
   const s = state.selected;
@@ -1224,7 +1261,7 @@ function renderInfo() {
   } else if (s?.kind === 'debrief') {
     infoBody.innerHTML = debriefPanel();
   } else {
-    infoBody.innerHTML = state.view === 'free' ? INFO.free : INFO.home;
+    infoBody.innerHTML = state.tut ? tutInfo() : state.view === 'free' ? INFO.free : state.view === 'home' ? learnInfo() : INFO.home;
   }
 }
 
@@ -1249,6 +1286,7 @@ function openWindow(id, tab) {
 function closeWindow() { state.win = null; renderWindow(); updateTutorial(); }
 function placeWindow() {
   if (state.winPos) { win.style.left = state.winPos.x + 'px'; win.style.top = state.winPos.y + 'px'; return; }
+  windowWidth();
   win.style.left = Math.max(8, window.innerWidth - win.offsetWidth - 16) + 'px';
   win.style.top = Math.max(8, Math.min(96, window.innerHeight - win.offsetHeight - 8)) + 'px';
 }
@@ -1412,15 +1450,7 @@ function saveRecord(name, type, value, editIdx) {
 function renderPane() {
   const pane = $('pane');
   if (state.view === 'home') {
-    pane.innerHTML = `
-      <p>メールの送り主が本物かを、受信側のサーバがどう確かめるかを見る教材です。次の順に進めるのがおすすめです。</p>
-      <div class="cards">
-        <div class="card"><h3>① チュートリアル</h3><p>ふつうのメールと、なりすましメールを送り比べ、SPF・DKIM・DMARCの結果の読み方を覚えます（約5分）。</p><button class="btn" data-go="tut">チュートリアルを始める</button></div>
-        <div class="card"><h3>② ケースに挑戦</h3><p>架空の会社で起きたメールのトラブルやなりすましを、調べて直します。全${CASES.length}件。</p><button class="btn" data-go="case">ケース一覧へ</button></div>
-        <div class="card"><h3>③ 自由に試す</h3><p>DNSのレコードや送信側の設定を変えて、結果がどう変わるかを試します。</p><button class="btn sub" data-go="free">作業エリアへ</button></div>
-      </div>
-      ${INFO.home}`;
-    pane.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => (b.dataset.go === 'tut' ? startTutorial() : setView(b.dataset.go)); });
+    homePane(pane);
   } else if (state.view === 'case' && !state.caseId) {
     pane.innerHTML = `<p>架空の会社から届いた問い合わせをもとに、メールの認証の設定を調べて直します。直したら「対応完了を報告」を押すと、自動で判定します。</p>
       <div class="cards">${CASES.map((c, i) => { const pr = state.progress[c.id]; return `<div class="card ${pr ? 'solved' : ''}">
@@ -1479,26 +1509,230 @@ function startTutorial() {
 function updateTutorial() {
   const g = $('guide');
   document.querySelectorAll('.tut-target').forEach(el => el.classList.remove('tut-target'));
-  if (!state.tut || state.view !== 'free') { g.hidden = true; return; }
+  if (!state.tut || state.view !== 'free') { g.hidden = true; applyTutDim(); return; }
   while (!TUT[state.tut.i].last && TUT[state.tut.i].done()) state.tut.i++;
   const s = TUT[state.tut.i];
   g.hidden = false;
-  g.innerHTML = `<h3>チュートリアル（${state.tut.i + 1} / ${TUT.length}）</h3><p>${s.text}</p><div class="btn-row">${s.last ? '<button class="btn" id="tut-case">ケースへ進む</button>' : ''}<button class="btn sub btn-small" id="tut-close">チュートリアルを閉じる</button></div>`;
-  $('tut-close').onclick = () => { state.tut = null; updateTutorial(); };
-  const tc = $('tut-case'); if (tc) tc.onclick = () => { state.tut = null; setView('case'); };
-  s.target()?.classList.add('tut-target');
+  tutGuide(g, s);
 }
 function setView(v) {
+  if (v === 'tut') { startTutorial(); return; }
   if (state.busy) finish();
-  if (v !== 'free') state.tut = null;
+  state.tut = null;
   if (v === 'free' && state.view !== 'free') { state.caseId = null; state.caseRun = null; loadScenario(SAMPLE()); }
   state.view = v;
   if (state.selected?.kind === 'debrief') state.selected = null;
   render();
 }
 document.querySelectorAll('.views button').forEach(b => { b.onclick = () => setView(b.dataset.view); });
+
+// 使い方の案内で使う、このテーマの言葉
+const GUIDE = {
+  homeIntro: '<p>メールの送り主が本物かを、受信側のサーバがどう確かめるかを見る教材です。</p>',
+  tutBlurb: 'ふつうのメールと、なりすましメールを送り比べ、SPF・DKIM・DMARCの結果の読み方を覚えます（約5分）。',
+  freeBlurb: 'DNSのレコードや送信側の設定を変えて、結果がどう変わるかを試します。',
+  learn: [
+    '受信側のサーバが、送り主を SPF → DKIM → DMARC の順に確かめる流れ',
+    '受信箱・迷惑メール・拒否が、どの結果で決まるか',
+    'なりすまし対策のためのDNSレコードの書き方と、よくある設定ミス',
+  ],
+  caseSteps: [
+    '問い合わせを読み、この欄の下の <strong>「メールを送る」</strong> でメールを送って、症状を自分で確かめる',
+    '説明の欄の結果（SPF・DKIM・DMARC）を見て、<strong>DNSのレコードや送信側の設定</strong> を確かめる',
+    '直したら、もう一度メールを送ってから <strong>「対応完了を報告」</strong> を押す',
+  ],
+  view: [
+    '<strong>作業エリア</strong>：メールとDNSの問い合わせが、色つきの札で機器の間を動きます。機器の上の <strong>吹き出し</strong> に、その機器がしたことが出ます',
+    '<strong>設定ウィンドウ</strong>：機器をダブルクリックで開きます。DNSではレコード、送信側のサーバでは送信の設定を見られます',
+    '<strong>説明の欄</strong>：メールを送り終えると、SPF・DKIM・DMARCの結果と、受信箱に入ったかどうかが出ます',
+  ],
+};
+
+/* =====================================================================
+   使い方の案内（テーマ一覧へ戻る・今いる場所・はじめの一歩・ケースの手順）
+   テーマ1〜8で同じ見た目・同じ言葉にそろえている
+   ===================================================================== */
+function loadTutDone() { try { return localStorage.getItem(PROGRESS_KEY + ':tut') === '1'; } catch (e) { return false; } }
+function saveTutDone() { state.tutDone = true; try { localStorage.setItem(PROGRESS_KEY + ':tut', '1'); } catch (e) { /* 保存できなくても動く */ } }
+state.tutDone = loadTutDone();
+const GUIDE_SUB = $('app-sub').textContent;
+// 今いる場所（上の帯で光らせる切り替え）：チュートリアル中は「チュートリアル」
+function currentPlace() { return state.tut ? 'tut' : state.view; }
+function whereText() {
+  const p = currentPlace();
+  if (p === 'tut') return `いまの場所：チュートリアル（${state.tut.i + 1} / ${TUT.length}）`;
+  if (p === 'case') {
+    if (!inCase()) return 'いまの場所：ケース一覧';
+    const cs = currentCase();
+    return `いまの場所：ケース${CASES.indexOf(cs) + 1}：${cs.company}（${state.caseRun?.solved ? '解決済み' : '解決前'}）`;
+  }
+  if (p === 'free') return 'いまの場所：自由に試す';
+  return GUIDE_SUB;
+}
+function renderWhere() {
+  const sub = $('app-sub'), place = currentPlace();
+  sub.textContent = whereText();
+  sub.classList.toggle('where', place !== 'home');
+  document.querySelectorAll('.views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === place ? 'true' : 'false'));
+}
+// 解決したあとの「次のケースへ」「ケース一覧へ」（最後のケースでは「次」は出さない）
+function nextButtons() {
+  const idx = CASES.indexOf(currentCase()), next = CASES[idx + 1];
+  return `<div class="btn-row next-row">${next ? `<button class="btn" data-go-case="${next.id}">次のケースへ（ケース${idx + 2}）</button>` : ''}<button class="btn sub" data-go-list="1">ケース一覧へ</button></div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-go-case], [data-go-list]');
+  if (!b || b.disabled) return;
+  if (b.dataset.goCase) { startCase(b.dataset.goCase); render(); }
+  else { state.caseId = null; state.caseRun = null; state.selected = null; setView('case'); }
+});
+// はじめに画面の右の欄：このテーマで学べること（3行）
+function learnInfo() {
+  return `<h3>このテーマで学べること</h3><ul>${GUIDE.learn.map(x => `<li>${x}</li>`).join('')}</ul>
+    <p class="source">ブラウザの中だけで動く疑似シミュレーションです。本物の通信はしません。</p>`;
+}
+// チュートリアル中の右の欄：手順の一覧（今の手順を太字に）
+function tutInfo() {
+  const i = state.tut.i;
+  return `<h3>チュートリアルの手順</h3><ol class="tut-list">${TUT.map((s, k) => `<li class="${k < i ? 'done' : k === i ? 'now' : ''}">${k < i ? '（済）' : k === i ? '▶ ' : ''}${s.text.replace(/<[^>]+>/g, '').split('。')[0]}</li>`).join('')}</ol>
+    <p class="hint-small">画面の下の案内に従って進めます。光っている場所を押すと、次へ進みます。</p>`;
+}
+// はじめに画面：まだチュートリアルを終えていない人には「チュートリアル」、終えた人には「続きのケース」を1つだけ大きく出す
+function homePane(pane) {
+  const solved = CASES.filter(c => state.progress[c.id]).length;
+  const nextIdx = CASES.findIndex(c => !state.progress[c.id]);
+  let main;
+  if (!state.tutDone) {
+    main = `<h3>はじめての方は、ここから</h3><p>${GUIDE.tutBlurb}</p><button class="btn big" data-go="tut">チュートリアルを始める</button>`;
+  } else if (nextIdx >= 0) {
+    main = `<h3>続きから</h3><p>次は <strong>ケース${nextIdx + 1}：${CASES[nextIdx].company}</strong>（${CASES[nextIdx].title}）です。解決済み ${solved} / ${CASES.length} 件。</p><button class="btn big" data-go-case="${CASES[nextIdx].id}">続きのケース（ケース${nextIdx + 1}）から</button>`;
+  } else {
+    main = `<h3>全${CASES.length}件のケースを解決しました</h3><p>★を増やしたいケースに、もう一度挑戦できます。</p><button class="btn big" data-go="case">ケース一覧へ</button>`;
+  }
+  pane.innerHTML = `
+    <div class="start-main">${main}</div>
+    <div class="start-sub">
+      <span>ほかの入口：</span>
+      ${state.tutDone ? '<button class="btn sub btn-small" data-go="tut">チュートリアルをもう一度</button>' : ''}
+      <button class="btn sub btn-small" data-go="case">ケース一覧（解決 ${solved} / ${CASES.length}）</button>
+      <button class="btn sub btn-small" data-go="free">自由に試す</button>
+    </div>
+    <h3>このテーマについて</h3>
+    ${GUIDE.homeIntro}
+    <h3>進め方</h3>
+    <ol>
+      <li><strong>チュートリアル</strong>：案内に沿って操作を覚えます（約5分）</li>
+      <li><strong>ケース</strong>：架空の会社で起きたトラブルを、調べて直します。全${CASES.length}件で、だんだん難しくなります</li>
+      <li><strong>自由に試す</strong>：${GUIDE.freeBlurb}</li>
+    </ol>
+    <h3>画面の見方</h3>
+    <ul>${GUIDE.view.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  pane.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => setView(b.dataset.go); });
+}
+// ケースの左の欄の上の部分（手順と、報告・ヒントのボタン）。スクロールしても上に残る
+function caseTop(cs, r, idx, dis) {
+  return `<div class="case-top">
+      <h2>ケース${idx + 1}：${cs.company}</h2>
+      <p class="stars-line">難しさ <span class="stars">${'★'.repeat(cs.level)}${'☆'.repeat(3 - cs.level)}</span>${r.solved ? '　<strong class="ok-text">解決済み</strong>' : ''}</p>
+      <h3 class="steps-title">調べ方の手順</h3>
+      <ol class="case-steps">${GUIDE.caseSteps.map(s => `<li>${s}</li>`).join('')}</ol>
+      <div class="btn-row">
+        <button class="btn" id="report-btn" ${dis}>対応完了を報告</button>
+        ${r.hints < 3 ? `<button class="btn sub" id="hint-btn">ヒント${r.hints + 1}を見る（${r.hints} / 3）</button>` : ''}
+      </div>
+    </div>`;
+}
+// 判定の結果（確かめたことごとに ✓／✗）と、解決したときの案内
+function caseResults(r) {
+  return `${r.solved ? `<div class="msg ok"><strong>解決しました ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</strong><br>説明の欄に解説があります。<button class="btn sub btn-small" id="debrief-btn">解説を見る</button>${nextButtons()}</div>` : ''}
+    ${r.items ? `<h3>判定の結果（確かめたこと）${r.solved ? '：解決！' : `：まだ ${r.items.filter(([, v]) => !v).length} 件`}</h3><ul class="checklist">${r.items.map(([label, v]) => `<li><span class="${v ? 'ok' : 'ng'}">${v ? '✓ できた' : '✗ まだ'}</span>　${label}</li>`).join('')}</ul>` : ''}`;
+}
+// チュートリアルの案内（画面の下に固定。光らせる場所に重なるときは反対側へ）
+let lastTutStep = -1;
+function tutGuide(g, s) {
+  if (s.last && !state.tutDone) saveTutDone();
+  g.innerHTML = `<h3>チュートリアル（${state.tut.i + 1} / ${TUT.length}）</h3><p>${s.text}</p>` +
+    `<div class="btn-row">${s.last ? `<button class="btn" data-go-case="${CASES[0].id}">次はケース1に挑戦</button>` : ''}<button class="btn sub btn-small" id="tut-close">チュートリアルを閉じる</button></div>`;
+  $('tut-close').onclick = () => { state.tut = null; render(); };
+  const el = s.target();
+  g.classList.remove('right');
+  if (el) {
+    el.classList.add('tut-target');
+    // 光らせる場所が画面の外にあるときは、そこまでスクロールする（設定ウィンドウの中はスクロールしない）
+    if (!el.closest('.win')) {
+      const rc = el.getBoundingClientRect();
+      if (rc.bottom < 0 || rc.top > window.innerHeight) el.scrollIntoView({ block: 'center' });
+    }
+    const overlap = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+    const rc = el.getBoundingClientRect();
+    if (overlap(rc, g.getBoundingClientRect())) {
+      g.classList.add('right');
+      if (overlap(rc, g.getBoundingClientRect())) g.classList.remove('right');
+    }
+  }
+  applyTutDim();
+  if (lastTutStep !== state.tut.i) { lastTutStep = state.tut.i; renderWhere(); renderInfo(); }
+}
+// チュートリアルの間は、左の欄を薄くして使えなくする（光らせる場所が左の欄にあるときは別）
+function applyTutDim() {
+  const t = $('tools'), tgt = document.querySelector('.tut-target');
+  const dim = !!state.tut && state.view === 'free' && !(tgt && t.contains(tgt));
+  t.classList.toggle('dim', dim);
+  t.inert = dim;
+  if (!state.tut) lastTutStep = -1;
+}
+// 設定ウィンドウの幅：画面の45%（600〜860px）。作業エリアの右（説明の欄の上）に寄せ、左の欄を隠さない
+function windowWidth() { if (window.innerWidth > 900) win.style.width = Math.round(Math.min(860, Math.max(600, window.innerWidth * 0.45))) + 'px'; }
+
+// ---- 自動テスト：使い方の案内 ----
+function guideTests(check, rerenderCase) {
+  const panel = $('tools');
+  check('案内：「テーマ一覧へ」のリンクが ../../index.html を指す', $('back-link')?.getAttribute('href') === '../../index.html' && $('back-link').textContent.includes('テーマ一覧へ'));
+  const pressed = () => [...document.querySelectorAll('.views button[aria-pressed="true"]')].map(b => b.dataset.view).join(',');
+  setView('home');
+  check('案内：はじめにで「はじめに」が光る', pressed() === 'home');
+  state.tutDone = false; render();
+  check('案内：チュートリアル前は「チュートリアルを始める」が大きく1つ', $('pane').querySelectorAll('.start-main .btn.big').length === 1 && $('pane').querySelector('.start-main').textContent.includes('チュートリアルを始める'));
+  check('案内：はじめにの右の欄は「学べること」3行', infoBody.textContent.includes('このテーマで学べること') && infoBody.querySelectorAll('li').length === 3);
+  state.tutDone = true; render();
+  check('案内：チュートリアル後は「続きのケース」が大きく出る', /続きのケース|全\d+件/.test($('pane').querySelector('.start-main').textContent));
+  setView('tut');
+  check('案内：チュートリアル中は「チュートリアル」が光る', pressed() === 'tut' && $('app-sub').textContent.includes('チュートリアル'));
+  check('案内：チュートリアル中は、光らせる場所のない左の欄を使えない', $('layout').classList.contains('tut-on') && (panel.inert || panel.contains(document.querySelector('.tut-target'))));
+  check('案内：チュートリアル中の右の欄は手順の一覧', infoBody.textContent.includes('チュートリアルの手順'));
+  check('案内：チュートリアルの案内は作業エリアを押し出さない（画面に固定）', getComputedStyle($('guide')).position === 'fixed');
+  setView('free');
+  check('案内：自由に試すで「自由に試す」が光り、左の欄が使える', pressed() === 'free' && !panel.inert && !state.tut);
+  check('案内：送る前の再生欄に「まず機器から通信を送ってください」', !$('player').hidden && $('player').textContent.includes('まず機器から通信を送ってください') && $('play-btn').hidden);
+  setView('case');
+  check('案内：ケース一覧で「ケース」が光る', pressed() === 'case' && $('app-sub').textContent.includes('ケース一覧'));
+  startCase(CASES[2].id); render();
+  check('案内：ケース中は「ケース3：会社名（解決前）」と出る', $('app-sub').textContent.includes(`ケース3：${CASES[2].company}（解決前）`));
+  window.scrollTo(0, 0);
+  const vis = (el) => { if (!el) return false; const b = el.getBoundingClientRect(); return b.height > 0 && b.top >= 0 && b.bottom <= 768 && b.right <= 1366; };
+  check('案内：ケースの画面で「調べ方の手順」「対応完了を報告」「ヒント」が最初から見える（1366×768）', vis(document.querySelector('.case-steps')) && vis($('report-btn')) && vis($('hint-btn')),
+    ['.case-steps', '#report-btn', '#hint-btn'].map(q => { const e = document.querySelector(q); return e ? `${q}:${Math.round(e.getBoundingClientRect().bottom)}` : q + ':なし'; }).join(' '));
+  check('案内：報告とヒントのボタンは、スクロールしても上に残る', getComputedStyle(document.querySelector('.case-top')).position === 'sticky');
+  { const list = state.nodes || state.devices; openWindow((list.find(n => !n.locked && !n.disguise) || list[0]).id); }
+  { const wr = win.getBoundingClientRect(), pr = panel.getBoundingClientRect();
+    check('案内：設定ウィンドウは右に寄せ、問い合わせの欄を隠さない', window.innerWidth < 1000 || wr.left >= pr.right, `${Math.round(wr.left)} / ${Math.round(pr.right)}`); }
+  closeWindow();
+  $('report-btn').click();
+  { const lis = [...panel.querySelectorAll('.checklist li')];
+    check('案内：判定の結果に、確かめたことごとに ✓／✗ が出る', lis.length === state.caseRun.items.length && lis.length > 0 && lis.every(li => /^[✓✗]/.test(li.textContent.trim())) && lis.some(li => li.textContent.includes('✗'))); }
+  state.caseRun.solved = true; state.caseRun.stars = 1; rerenderCase();
+  check('案内：解決画面に「次のケースへ」と「ケース一覧へ」', !!panel.querySelector(`[data-go-case="${CASES[3].id}"]`) && !!panel.querySelector('[data-go-list]'));
+  panel.querySelector(`[data-go-case="${CASES[3].id}"]`).click();
+  check('案内：「次のケースへ」で次のケースが始まる', state.caseId === CASES[3].id && !state.caseRun.solved);
+  startCase(CASES[CASES.length - 1].id); render(); state.caseRun.solved = true; rerenderCase();
+  check('案内：最後のケースでは「次のケースへ」が出ない', !panel.querySelector('[data-go-case]') && !!panel.querySelector('[data-go-list]'));
+  state.progress = loadProgress(); state.tutDone = loadTutDone();
+}
+
 setLogMode('simple');
 loadScenario(SAMPLE());
+// テーマ一覧の「チュートリアルから始める」で開いたときは、すぐにチュートリアルを始める
+if (location.hash === '#tut') startTutorial();
 
 /* =====================================================================
    自動テスト（ファイル名の後ろに #selftest を付けて開くと実行される）
@@ -1614,6 +1848,8 @@ function runSelfTest() {
     check('ケース6 解約済みを除くと合格', ok('kogane'));
     setTxt('kogane-shoji.example', /spf1/, 'v=spf1 include:_spf.cloudmail.example include:_spf.haishin.example a mx ip4:198.51.100.25 -all');
     check('ケース6 使っている経路まで消すと不合格', !ok('kogane'));
+
+    guideTests(check, renderTools);
 
     // ---- 画面の操作 ----
     setView('home');

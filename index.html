@@ -11,22 +11,35 @@
     font-size: 18px;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--text); font-family: "Yu Gothic UI", "Hiragino Sans", "Meiryo", system-ui, sans-serif; line-height: 1.7; }
   header { background: var(--accent); color: #fff; padding: 1.2rem 1.5rem; }
   header h1 { margin: 0; font-size: 1.6rem; }
   header p { margin: 0.3rem 0 0; }
   main { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
   h2 { color: var(--accent); font-size: 1.3rem; border-bottom: 3px solid var(--accent-bg); padding-bottom: 0.3rem; margin-top: 2rem; }
+  .first { background: var(--surface); border: 3px solid var(--accent); border-radius: var(--radius); padding: 1rem 1.3rem; margin-top: 0.5rem; }
+  .first h2 { margin-top: 0; border: none; padding: 0; }
+  .first p { margin: 0.2rem 0 0.8rem; }
+  a.big { display: inline-block; background: var(--accent); color: #fff; font-weight: bold; font-size: 1.2rem; text-decoration: none; padding: 0.7rem 1.6rem; border-radius: 999px; border: 2px solid var(--accent); }
+  a.big:hover, a.big:focus-visible { background: #fff; color: var(--accent); outline: 3px solid var(--accent); outline-offset: 2px; }
+  .order { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; padding: 0; list-style: none; margin: 0.4rem 0; }
+  .order li { background: var(--surface); border: 2px solid var(--line); border-radius: 999px; padding: 0.15rem 0.8rem; }
+  .order li.arrow { border: none; background: none; padding: 0; color: var(--muted); }
+  .order a { color: var(--accent); font-weight: bold; text-decoration: none; }
+  .order a:hover, .order a:focus-visible { text-decoration: underline; }
+  .group { color: var(--muted); margin: 0.8rem 0 0.2rem; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: 1rem; padding: 0; list-style: none; }
   .card { background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius); padding: 1rem 1.2rem; display: flex; flex-direction: column; }
   .card h3 { margin: 0 0 0.4rem; font-size: 1.15rem; }
   .card .num { display: inline-block; min-width: 2.2rem; color: var(--accent); }
-  .card p { margin: 0 0 0.6rem; flex: 1; }
-  .card .cases { color: var(--muted); }
+  .card p { margin: 0 0 0.6rem; }
+  .card .grow { flex: 1; }
+  .card .cases, .card .meta { color: var(--muted); }
+  .card .meta strong { color: var(--text); }
+  .card .progress { font-weight: bold; color: var(--good); }
   .card a.open { align-self: flex-start; display: inline-block; background: var(--accent); color: #fff; font-weight: bold; text-decoration: none; padding: 0.45rem 1.2rem; border-radius: 999px; border: 2px solid var(--accent); }
   .card a.open:hover, .card a.open:focus-visible { background: #fff; color: var(--accent); outline: 3px solid var(--accent); outline-offset: 2px; }
-  .card.soon { border-style: dashed; }
-  .card .state { font-weight: bold; color: var(--muted); }
   ol.steps li { margin-bottom: 0.3rem; }
   .note { background: var(--accent-bg); border-radius: var(--radius); padding: 0.8rem 1rem; }
   a { color: var(--accent); }
@@ -39,6 +52,31 @@
   <p>機器を置いて、つないで、設定すると、通信の流れと結果が目に見えて変わります。</p>
 </header>
 <main>
+  <section class="first" aria-labelledby="first-title">
+    <h2 id="first-title">はじめての人へ</h2>
+    <p>まずは <strong>テーマ1「パケットの流れ」のチュートリアル</strong>（約5分）で、画面の見方と操作を覚えましょう。ほかのテーマも、同じ見方・同じ操作で使えます。</p>
+    <a class="big" id="start-link" href="apps/01-packet/index.html#tut">テーマ1のチュートリアルから始める</a>
+  </section>
+
+  <section>
+    <h2>おすすめの順番</h2>
+    <p>ネットワークのしくみ（下の層）から、名前やアプリケーション（上の層）へ進むと、つながりが分かりやすくなります。</p>
+    <p class="group">ネットワークのしくみ</p>
+    <ol class="order" aria-label="ネットワークのしくみの順番">
+      <li><a href="apps/01-packet/index.html">1 パケットの流れ</a></li><li class="arrow" aria-hidden="true">→</li>
+      <li><a href="apps/08-traceroute/index.html">8 traceroute</a></li><li class="arrow" aria-hidden="true">→</li>
+      <li><a href="apps/07-dhcp/index.html">7 DHCP</a></li><li class="arrow" aria-hidden="true">→</li>
+      <li><a href="apps/05-nat/index.html">5 NAT</a></li><li class="arrow" aria-hidden="true">→</li>
+      <li><a href="apps/06-firewall/index.html">6 ファイアウォール</a></li>
+    </ol>
+    <p class="group">名前とアプリケーション</p>
+    <ol class="order" aria-label="名前とアプリケーションの順番">
+      <li><a href="apps/02-dns/index.html">2 DNS</a></li><li class="arrow" aria-hidden="true">→</li>
+      <li><a href="apps/03-mail/index.html">3 メール認証</a></li><li class="arrow" aria-hidden="true">→</li>
+      <li><a href="apps/04-tls/index.html">4 TLS（HTTPS）</a></li>
+    </ol>
+  </section>
+
   <section>
     <h2>使い方</h2>
     <ol class="steps">
@@ -46,59 +84,77 @@
       <li>最初の「はじめに」画面から「チュートリアル」を始めて、画面の見方を覚える</li>
       <li>「ケース」で、架空の会社で起きたトラブルを調べて直す。全員の通信が回復すると解決です</li>
       <li>「自由に試す」で、設定を変えて結果を確かめる</li>
+      <li>どの画面からも、左上の「← テーマ一覧へ」でこのページに戻れます</li>
     </ol>
     <p class="note">情報処理安全確保支援士の学習向けです。説明には RFC などの番号と節を付け、用語は『マスタリングTCP/IP 入門編 第6版』に合わせています。ケースに出てくる会社・団体・人物はすべて架空です。</p>
   </section>
 
   <section>
     <h2>テーマ</h2>
+    <p>目安の時間は、チュートリアル（約5分）とケース6件（1件5〜15分）を合わせたおおよその時間です。人によって違います。進み具合は、このパソコンのこのブラウザに記録されたものを表示します。</p>
     <ul class="cards" id="themes">
-      <li class="card">
+      <li class="card" data-key="netsec-sim-progress-v1">
         <h3><span class="num">1</span>パケットの流れ</h3>
-        <p>イーサネット、ARP、IP、ルーティング、TCP。スイッチがMACアドレスを覚える様子や、ルータがTTLを減らす様子を1コマずつ見る。</p>
+        <p class="grow">イーサネット、ARP、IP、ルーティング、TCP。スイッチがMACアドレスを覚える様子や、ルータがTTLを減らす様子を1コマずつ見る。</p>
         <p class="cases">ケース：ゲートウェイの設定ミス、IPアドレスの重複、ブロードキャストストーム、経路の誤り、ARPスプーフィング ほか</p>
+        <p class="meta"><strong>先にやっておくとよいテーマ：</strong>なし（最初にどうぞ）<br><strong>目安：</strong>約1時間</p>
+        <p class="progress" hidden></p>
         <a class="open" href="apps/01-packet/index.html">開く</a>
       </li>
-      <li class="card">
+      <li class="card" data-key="netsec-sim-dns-progress-v1">
         <h3><span class="num">2</span>DNS</h3>
-        <p>名前解決（ルート → TLD → 権威DNSサーバ）、キャッシュとTTL、ゾーンの編集、キャッシュポイズニング。</p>
+        <p class="grow">名前解決（ルート → TLD → 権威DNSサーバ）、キャッシュとTTL、ゾーンの編集、キャッシュポイズニング。</p>
         <p class="cases">ケース：ネガティブキャッシュ、MXの誤り、シリアル番号の上げ忘れ、サブドメインテイクオーバー ほか</p>
+        <p class="meta"><strong>先にやっておくとよいテーマ：</strong>1（IPアドレス）<br><strong>目安：</strong>約1時間</p>
+        <p class="progress" hidden></p>
         <a class="open" href="apps/02-dns/index.html">開く</a>
       </li>
-      <li class="card">
+      <li class="card" data-key="netsec-sim-mail-progress-v1">
         <h3><span class="num">3</span>メール認証（SPF・DKIM・DMARC）</h3>
-        <p>受信側のサーバが、送り主を SPF → DKIM → DMARC の順に確かめる様子と、受信箱・迷惑メール・拒否の理由。</p>
+        <p class="grow">受信側のサーバが、送り主を SPF → DKIM → DMARC の順に確かめる様子と、受信箱・迷惑メール・拒否の理由。</p>
         <p class="cases">ケース：配信サービスの登録漏れ、SPFの重複、DKIMの鍵、メーリングリスト、なりすまし対策 ほか</p>
+        <p class="meta"><strong>先にやっておくとよいテーマ：</strong>2（DNSのレコード）<br><strong>目安：</strong>約1時間</p>
+        <p class="progress" hidden></p>
         <a class="open" href="apps/03-mail/index.html">開く</a>
       </li>
-      <li class="card">
+      <li class="card" data-key="netsec-sim-tls-progress-v1">
         <h3><span class="num">4</span>TLS（HTTPS）</h3>
-        <p>ハンドシェイクと証明書の確認、HSTS。カフェのWi-Fiにいる攻撃者（SSLストリッピング、なりすまし）も試せる。</p>
+        <p class="grow">ハンドシェイクと証明書の確認、HSTS。カフェのWi-Fiにいる攻撃者（SSLストリッピング、なりすまし）も試せる。</p>
         <p class="cases">ケース：証明書の期限切れ、名前の不一致、中間証明書、古いTLS、秘密鍵の漏えい ほか</p>
+        <p class="meta"><strong>先にやっておくとよいテーマ：</strong>2（名前とIPアドレス）<br><strong>目安：</strong>約1時間</p>
+        <p class="progress" hidden></p>
         <a class="open" href="apps/04-tls/index.html">開く</a>
       </li>
-      <li class="card">
+      <li class="card" data-key="netsec-sim-nat-progress-v1">
         <h3><span class="num">5</span>NAT（アドレス変換）</h3>
-        <p>社内のプライベートアドレスが、インターネットへ出るときに書き換わる様子（NAPT）と変換表、外から入るためのポート転送。</p>
+        <p class="grow">社内のプライベートアドレスが、インターネットへ出るときに書き換わる様子（NAPT）と変換表、外から入るためのポート転送。</p>
         <p class="cases">ケース：NATの設定漏れ、ポート転送の誤り、リモートデスクトップの公開、回線切り替え ほか</p>
+        <p class="meta"><strong>先にやっておくとよいテーマ：</strong>1（ルータと経路表）<br><strong>目安：</strong>約1時間</p>
+        <p class="progress" hidden></p>
         <a class="open" href="apps/05-nat/index.html">開く</a>
       </li>
-      <li class="card">
+      <li class="card" data-key="netsec-sim-firewall-progress-v1">
         <h3><span class="num">6</span>ファイアウォール</h3>
-        <p>ルールを上から順に調べ、最初に当てはまったもので通すか止めるかを決める様子。ステートフルと状態テーブル、DMZ。</p>
+        <p class="grow">ルールを上から順に調べ、最初に当てはまったもので通すか止めるかを決める様子。ステートフルと状態テーブル、DMZ。</p>
         <p class="cases">ケース：ルールの順序、戻りのパケット、DMZとデータベース、広すぎる許可、出口対策 ほか</p>
+        <p class="meta"><strong>先にやっておくとよいテーマ：</strong>1、5（NATも使います）<br><strong>目安：</strong>約1時間</p>
+        <p class="progress" hidden></p>
         <a class="open" href="apps/06-firewall/index.html">開く</a>
       </li>
-      <li class="card">
+      <li class="card" data-key="netsec-sim-dhcp-progress-v1">
         <h3><span class="num">7</span>DHCP</h3>
-        <p>PCがIPアドレスを自動で受け取るまでの4つのメッセージ（DISCOVER・OFFER・REQUEST・ACK）、貸し出し表、ルータのDHCPリレー。</p>
+        <p class="grow">PCがIPアドレスを自動で受け取るまでの4つのメッセージ（DISCOVER・OFFER・REQUEST・ACK）、貸し出し表、ルータのDHCPリレー。</p>
         <p class="cases">ケース：ゲートウェイの誤り、範囲の不足、リレーの設定漏れ、偽のDHCPサーバ ほか</p>
+        <p class="meta"><strong>先にやっておくとよいテーマ：</strong>1（IPアドレスとゲートウェイ）<br><strong>目安：</strong>約1時間</p>
+        <p class="progress" hidden></p>
         <a class="open" href="apps/07-dhcp/index.html">開く</a>
       </li>
-      <li class="card">
+      <li class="card" data-key="netsec-sim-traceroute-progress-v1">
         <h3><span class="num">8</span>traceroute</h3>
-        <p>TTLを1つずつ増やした ping で、ルータから返る「時間超過」を並べて道すじを調べる。「*」の意味、経路のループ、帰り道。</p>
+        <p class="grow">TTLを1つずつ増やした ping で、ルータから返る「時間超過」を並べて道すじを調べる。「*」の意味、経路のループ、帰り道。</p>
         <p class="cases">ケース：経路の打ち間違い、ループ、帰り道の漏れ、ロンゲストマッチ、「*」に惑わされる ほか</p>
+        <p class="meta"><strong>先にやっておくとよいテーマ：</strong>1（TTLと経路表）<br><strong>目安：</strong>約1時間</p>
+        <p class="progress" hidden></p>
         <a class="open" href="apps/08-traceroute/index.html">開く</a>
       </li>
     </ul>
@@ -117,5 +173,29 @@
     <p>この教材は、AIコーディングツール Claude Code を使って作成しました。再現している動きと単純化した点は、各テーマの画面と docs/&lt;テーマ&gt;/spec.md に書いています。</p>
   </footer>
 </main>
+<script>
+'use strict';
+// 各テーマがこのブラウザに記録した進み具合（解いたケース、チュートリアル）を読んで、カードに出す。
+// 読めないとき（記録がない、ブラウザが保存を許していない など）は何も出さない。
+const CASES_PER_THEME = 6;
+let anyProgress = false;
+for (const card of document.querySelectorAll('.card[data-key]')) {
+  const key = card.dataset.key, out = card.querySelector('.progress');
+  try {
+    const solved = Object.keys(JSON.parse(localStorage.getItem(key) || '{}')).length;
+    const tut = localStorage.getItem(key + ':tut') === '1';
+    if (!solved && !tut) continue;
+    anyProgress = true;
+    out.textContent = `進み具合：ケース ${solved} / ${CASES_PER_THEME} 解決` + (tut ? '・チュートリアル済み' : '');
+    out.hidden = false;
+  } catch (e) { /* 読めないときは出さない */ }
+}
+// 一度でも進めたことがある人には、「はじめての人へ」の言葉を変える
+if (anyProgress) {
+  document.getElementById('first-title').textContent = '続きから';
+  document.querySelector('.first p').innerHTML = '各テーマのカードに、これまでの進み具合が出ています。テーマを開くと、「はじめに」画面から続きのケースに進めます。テーマ1のチュートリアルをもう一度見ることもできます。';
+  document.getElementById('start-link').textContent = 'テーマ1のチュートリアルをもう一度';
+}
+</script>
 </body>
 </html>
