@@ -43,7 +43,7 @@
 ## 作り方について
 この教材は、AIコーディングツール Claude Code を使って作成しました。
 何を作るか・どこまで正確に再現するかの設計と、説明の根拠（RFC・書籍）の確認は自分で行っています。
-報告書の画面は全テーマ共通の部品 `src/shared/report-kit.js`（と `.css`）で、`perl tools/sync-report-kit.pl` で各テーマに入れます。
+報告書の画面は全テーマ共通の部品 `src/shared/report-kit.js`（と `.css`）で、`perl tools/sync-report-kit.pl` で各テーマに入れます。見た目の上書き（角・枠線・上の帯など）は `src/shared/look.css` で、同じ道具で入れます。
 テーマ5以降は、共通の土台 `src/l3/engine.html` とテーマごとの内容 `src/l3/themes/` を、`bash tools/build-l3.sh` で組み合わせて `apps/` のファイルを作ります（できあがったファイルは1つだけで動きます）。
 作業のルールは [CLAUDE.md](CLAUDE.md) に、再現している動きと単純化した点は、各テーマの仕様（docs/<テーマ>/spec.md）にまとめています。
 

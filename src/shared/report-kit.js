@@ -114,7 +114,7 @@ function renderReport() {
   })() : '';
   d.innerHTML = `<div class="rep-box">
     <div class="rep-head"><h2 id="report-title" tabindex="-1">報告書：ケース${idx + 1}　${cs.company}</h2>
-      <p>${result ? '答え合わせです。選択肢ごとに、なぜ正しいか・なぜ違うかを読みましょう。' : '直した内容を、ほかの人に説明するつもりで答えましょう。'}</p></div>
+      <p>${result ? '答え合わせ。選択肢ごとに理由を書いています。' : '上司に出すつもりで、原因と対策を選んでください。'}</p></div>
     <div class="rep-body">
       ${group('cause', '(1) 原因', '何が原因でしたか。1つ選んでください。', 'radio')}
       ${group('mech', '(2) なぜその症状になったか（しくみ）', '症状が出たしくみを、1つ選んでください。', 'radio')}

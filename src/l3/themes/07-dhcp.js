@@ -18,9 +18,9 @@ const THEME = {
     '持ち込まれた機器が偽のDHCPサーバになる危険と、その防ぎ方',
   ],
   caseSteps: [
-    '問い合わせを読み、困っている人のPCを <strong>ダブルクリック →「通信を試す」→「IPアドレスを受け取り直す」</strong> で、何が起きるか確かめる',
-    '受け取ったアドレス・ゲートウェイと記録を見て、DHCPサーバの <strong>範囲・貸し出し表</strong> や、ルータの <strong>DHCPリレー</strong> を確かめる',
-    '直したら、もう一度受け取り直して通信を試し、<strong>「対応完了を報告」</strong> を押す',
+    'PCを <strong>ダブルクリック →「通信を試す」→「IPアドレスを受け取り直す」</strong>',
+    '受け取った値と記録を見て、<strong>範囲・貸し出し表・DHCPリレー</strong> を確かめる',
+    '直して、受け取り直して試してから <strong>「対応完了を報告」</strong>',
   ],
   info: {},
   tutorialRun({ check, R, NT }) {

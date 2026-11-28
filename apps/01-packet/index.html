@@ -612,6 +612,69 @@
   .rep-msg { margin: 0; color: #a61b1b; font-weight: bold; min-height: 0; }
   .rep-msg:empty { display: none; }
   /*@@REPORT-KIT-CSS-END@@*/
+  /*@@LOOK-CSS@@*/
+  /* ===== 見た目の上書き（全テーマ共通。src/shared/look.css） =====
+     飾りを減らす：角は小さく、枠は細く、上の帯は白。色は「強調したい物」だけに使う */
+  :root { --bg: #f1f1ee; --radius: 3px; --soft: #d4d6d9; }
+  body { background: var(--bg); }
+  header { background: #ffffff; color: var(--text); border-bottom: 1px solid var(--line); padding: 0.5rem 1.25rem; }
+  header h1 { font-size: 1.35rem; }
+  header p { color: var(--muted); }
+  header #app-sub.where { color: var(--text); }
+  header a.back { color: var(--accent); font-weight: normal; }
+  header a.back:focus-visible { outline: 3px solid var(--select); }
+  .views { gap: 0; }
+  .views button { border: 1px solid var(--line); border-radius: 0; color: var(--text); padding: 0.3rem 0.9rem; margin-left: -1px; }
+  .views button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+  .views button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+  .views button[aria-pressed="true"] { background: var(--text); color: #ffffff; border-color: var(--text); }
+  .layout { gap: 0.8rem; padding: 0.8rem 1.25rem; }
+  .panel { border: 1px solid var(--soft); border-radius: var(--radius); }
+  .panel h2 { color: var(--text); font-size: 1.15rem; border-bottom: 1px solid var(--soft); }
+  .work-head h2, .log-head h2, .case-top h2 { border-bottom: none; padding-bottom: 0; }
+  .btn, .remove-btn, .tool-btn, .win-close { border-radius: var(--radius); }
+  .btn { border-width: 1px; }
+  .btn.sub { border-color: var(--line); color: var(--text); }
+  .btn.big { font-size: 1.1rem; padding: 0.5rem 1.3rem; }
+  .tool-btn { border-width: 1px; }
+  .start-main { border: none; border-left: 4px solid var(--accent); border-radius: 0; background: transparent; padding: 0.2rem 0 0.2rem 1rem; }
+  .start-main h3 { color: var(--text); font-size: 1.15rem; }
+  .start-sub span { color: var(--muted); }
+  .case-top { border-bottom: 1px solid var(--soft); }
+  .case-steps { background: transparent; padding: 0 0 0 1.4rem; border-radius: 0; }
+  .ticket { border: none; border-left: 3px solid var(--line); border-radius: 0; background: #f7f7f4; }
+  .card { border: 1px solid var(--soft); border-radius: var(--radius); }
+  .card h3 { color: var(--text); }
+  .card.solved { border-color: var(--soft); border-left: 4px solid var(--good); }
+  .legend .chip, .legend span.chip { border-radius: 2px; }
+  .player { border-radius: var(--radius); background: #eceeef; }
+  .canvas-wrap { border: 1px solid var(--soft); border-radius: var(--radius); background: #ffffff; }
+  .canvas-wrap.drop-ready, .canvas-wrap.cable-mode { border: 2px solid var(--accent); }
+  .mode-banner { border-radius: var(--radius); }
+  .device, .node { border-width: 2px; border-radius: var(--radius); }
+  .bubble { border-radius: 2px; box-shadow: none; border-width: 1px; }
+  .guide { border-width: 2px; border-radius: var(--radius); }
+  .guide.floating { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); }
+  .msg, .note, .hint-box { border-radius: 0; border-left-width: 4px; }
+  .tbl th { background: #eceeef; }
+  .log li.head { border-top: 1px solid var(--line); color: var(--text); }
+  .win { border: 1px solid var(--text); border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); }
+  .win-head { background: #2b3138; }
+  .win-close { border-width: 1px; }
+  .win-tabs { background: #eceeef; border-bottom: 1px solid var(--line); gap: 0; }
+  .win-tabs button { border: 1px solid var(--line); border-bottom: none; border-radius: 0; color: var(--text); margin-left: -1px; }
+  .win-tabs button[aria-selected="true"] { background: #ffffff; color: var(--text); box-shadow: inset 0 3px 0 var(--accent); }
+  .cfg-grid input, .cfg-grid select, .form-tbl input, .form-tbl select { border-width: 1px; border-radius: 2px; }
+  .rep-box { border: 1px solid #111111; border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); }
+  .rep-head h2 { color: #111111; }
+  .rep-head, .rep-foot { border-color: var(--soft); }
+  .rep-foot { border-radius: 0 0 var(--radius) var(--radius); }
+  .rep-q { border: none; border-top: 1px solid var(--soft); border-radius: 0; padding: 0.3rem 0 0.4rem; }
+  .rep-q legend { color: #111111; padding: 0 0.4rem 0 0; }
+  .rep-opt { border-width: 1px; border-radius: 2px; }
+  .rep-opt.done.chosen { border-width: 2px; }
+  .rep-you { border-radius: 2px; }
+  /*@@LOOK-CSS-END@@*/
 </style>
 </head>
 <body>
@@ -3257,9 +3320,9 @@ const GUIDE = {
     'TCPの3ウェイハンドシェイクと、よくあるトラブル（設定ミス、ループ、ARPスプーフィング）',
   ],
   caseSteps: [
-    '問い合わせを読み、困っている人のPCを <strong>ダブルクリック →「通信を試す」</strong> で、症状を自分で確かめる',
-    '吹き出しと記録で、どこで止まったかを見て、関係する機器を開き、<strong>表や設定</strong> を確かめる',
-    '直したら、もう一度通信を試してから <strong>「対応完了を報告」</strong> を押す',
+    '困っている人のPCを <strong>ダブルクリック →「通信を試す」</strong>',
+    '止まった所の機器を開き、<strong>表や設定</strong> を見る',
+    '直して、もう一度試してから <strong>「対応完了を報告」</strong>',
   ],
   view: [
     '<strong>作業エリア</strong>：機器とケーブル。パケットが色つきの札で動き、機器の上の <strong>吹き出し</strong> に、その機器がしたことが出ます',
@@ -3324,7 +3387,7 @@ function homePane(pane) {
   const nextIdx = CASES.findIndex(c => !state.progress[c.id]);
   let main;
   if (!state.tutDone) {
-    main = `<h3>はじめての方は、ここから</h3><p>${GUIDE.tutBlurb}</p><button class="btn big" data-go="tut">チュートリアルを始める</button>`;
+    main = `<h3>まずはチュートリアル</h3><p>${GUIDE.tutBlurb}</p><button class="btn big" data-go="tut">チュートリアルを始める</button>`;
   } else if (nextIdx >= 0) {
     main = `<h3>続きから</h3><p>次は <strong>ケース${nextIdx + 1}：${CASES[nextIdx].company}</strong>（${CASES[nextIdx].title}）です。解決済み ${solved} / ${CASES.length} 件。</p><button class="btn big" data-go-case="${CASES[nextIdx].id}">続きのケース（ケース${nextIdx + 1}）から</button>`;
   } else {
@@ -3338,14 +3401,7 @@ function homePane(pane) {
       <button class="btn sub btn-small" data-go="case">ケース一覧（解決 ${solved} / ${CASES.length}）</button>
       <button class="btn sub btn-small" data-go="free">自由に試す</button>
     </div>
-    <h3>このテーマについて</h3>
     ${GUIDE.homeIntro}
-    <h3>進め方</h3>
-    <ol>
-      <li><strong>チュートリアル</strong>：案内に沿って操作を覚えます（約5分）</li>
-      <li><strong>ケース</strong>：架空の会社で起きたトラブルを、調べて直します。全${CASES.length}件で、だんだん難しくなります</li>
-      <li><strong>自由に試す</strong>：${GUIDE.freeBlurb}</li>
-    </ol>
     <h3>画面の見方</h3>
     <ul>${GUIDE.view.map(x => `<li>${x}</li>`).join('')}</ul>`;
   pane.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => setView(b.dataset.go); });
@@ -3717,7 +3773,7 @@ function renderReport() {
   })() : '';
   d.innerHTML = `<div class="rep-box">
     <div class="rep-head"><h2 id="report-title" tabindex="-1">報告書：ケース${idx + 1}　${cs.company}</h2>
-      <p>${result ? '答え合わせです。選択肢ごとに、なぜ正しいか・なぜ違うかを読みましょう。' : '直した内容を、ほかの人に説明するつもりで答えましょう。'}</p></div>
+      <p>${result ? '答え合わせ。選択肢ごとに理由を書いています。' : '上司に出すつもりで、原因と対策を選んでください。'}</p></div>
     <div class="rep-body">
       ${group('cause', '(1) 原因', '何が原因でしたか。1つ選んでください。', 'radio')}
       ${group('mech', '(2) なぜその症状になったか（しくみ）', '症状が出たしくみを、1つ選んでください。', 'radio')}

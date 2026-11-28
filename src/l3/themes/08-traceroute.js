@@ -18,9 +18,9 @@ const THEME = {
     '経路表の「ロンゲストマッチ」（いちばん細かい経路が選ばれる）',
   ],
   caseSteps: [
-    '問い合わせを読み、困っている人のPCを <strong>ダブルクリック →「通信を試す」→「traceroute で道すじを調べる」</strong>',
-    '結果の表で、どこまで進んで止まったかを見て、そのあたりのルータの <strong>経路表・設定</strong> を確かめる',
-    '直したら、もう一度 traceroute と通信を試し、<strong>「対応完了を報告」</strong> を押す',
+    'PCを <strong>ダブルクリック →「通信を試す」→「traceroute で道すじを調べる」</strong>',
+    '止まった所の近くのルータの <strong>経路表・設定</strong> を確かめる',
+    '直して、もう一度試してから <strong>「対応完了を報告」</strong>',
   ],
   info: {},
   tutorialRun({ check, R, NT }) {
