@@ -181,6 +181,39 @@
   .tut-list li.now { font-weight: bold; }
   .tut-list li.done { color: var(--muted); }
   .win-close { white-space: nowrap; flex: none; }
+  /*@@REPORT-KIT-CSS@@*/
+  /* ===== 報告書（全テーマ共通。src/shared/report-kit.css） ===== */
+  .report-dlg { position: fixed; inset: 0; z-index: 900; background: rgba(17, 17, 17, 0.55); display: flex; align-items: center; justify-content: center; padding: 1rem; font-size: 19px; line-height: 1.6; }
+  .report-dlg[hidden] { display: none !important; }
+  .rep-box { background: #ffffff; color: #111111; border: 3px solid #0a4a8a; border-radius: 10px; width: min(980px, 100%); max-height: calc(100vh - 2rem); display: flex; flex-direction: column; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+  .rep-head { padding: 0.6rem 1.1rem 0.3rem; border-bottom: 2px solid #5b6670; }
+  .rep-head h2 { margin: 0; font-size: 1.3rem; color: #0a4a8a; outline: none; }
+  .rep-head p { margin: 0.2rem 0 0.3rem; }
+  .rep-body { overflow-y: auto; padding: 0.4rem 1.1rem 0.6rem; flex: 1 1 auto; }
+  .rep-foot { border-top: 2px solid #5b6670; padding: 0.5rem 1.1rem 0.7rem; background: #f4f6f8; border-radius: 0 0 10px 10px; }
+  .rep-foot .btn-row { margin: 0.2rem 0 0; }
+  .rep-q { border: 2px solid #5b6670; border-radius: 8px; margin: 0.7rem 0; padding: 0.3rem 0.8rem 0.6rem; }
+  .rep-q legend { font-weight: bold; color: #0a4a8a; padding: 0 0.3rem; font-size: 1.1rem; }
+  .rep-lead { margin: 0.1rem 0 0.4rem; }
+  .rep-opt { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.45rem 0.6rem; margin: 0.3rem 0; border: 2px solid #c3cad1; border-radius: 6px; cursor: pointer; }
+  .rep-opt:hover { border-color: #0a4a8a; }
+  .rep-opt input { width: 1.25rem; height: 1.25rem; margin-top: 0.25rem; flex: none; accent-color: #0a4a8a; }
+  .rep-opt:has(input:checked) { border-color: #0a4a8a; background: #e3eefa; }
+  .rep-opt:focus-within { outline: 3px solid #d35400; outline-offset: 1px; }
+  .rep-opt.done { display: block; cursor: default; }
+  .rep-opt.done.chosen { border-color: #0a4a8a; border-width: 3px; }
+  .rep-kind { font-weight: bold; color: #3d4650; margin-right: 0.3rem; }
+  .rep-mark { font-weight: bold; margin-right: 0.6rem; }
+  .rep-mark.ok { color: #1d6b3a; }
+  .rep-mark.ng { color: #a61b1b; }
+  .rep-you { display: inline-block; font-weight: bold; color: #ffffff; background: #0a4a8a; border-radius: 4px; padding: 0 0.4rem; }
+  .rep-why { margin-top: 0.25rem; padding-left: 0.8rem; border-left: 4px solid #c3cad1; color: #111111; }
+  .rep-exam { margin: 0.6rem 0 0.3rem; }
+  .rep-score { margin: 0 0 0.3rem; }
+  .rep-score .stars { color: #8a4b00; letter-spacing: 0.1em; }
+  .rep-msg { margin: 0; color: #a61b1b; font-weight: bold; min-height: 0; }
+  .rep-msg:empty { display: none; }
+  /*@@REPORT-KIT-CSS-END@@*/
 </style>
 </head>
 <body>
@@ -1185,9 +1218,10 @@ function resultPanel(r) {
 function debriefPanel() {
   const cs = currentCase(), r = state.caseRun;
   if (!cs || !r?.solved) return INFO.home;
+  if (!r.report) return reportPending();
   const e = cs.explain;
   return `<h3>解決しました <span class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</span></h3>
-    <p>判定 ${r.reports} 回／ヒント ${r.hints} 個</p>
+    <p>判定 ${r.reports} 回／ヒント ${r.hints} 個</p>${reportSummary(r)}
     <h3>原因</h3><p>${e.cause}</p><h3>なぜその症状になったか</h3><p>${e.why}</p><h3>対応</h3><p>${e.fix}</p>
     ${e.caution ? `<div class="note"><strong>実際の対応では：</strong>${e.caution}</div>` : ''}
     <h3>再発を防ぐには</h3><ul>${e.prevent.map(x => `<li>${x}</li>`).join('')}</ul>
@@ -1464,11 +1498,7 @@ function reportCase() {
   r.reports++; r.items = items;
   if (items.every(([, v]) => v)) {
     r.solved = true;
-    r.stars = (r.hints === 0 && r.reports <= 1) ? 3 : (r.hints <= 1 && r.reports <= 3) ? 2 : 1;
-    const prev = state.progress[cs.id];
-    if (!prev || prev.stars < r.stars) { state.progress[cs.id] = { stars: r.stars }; saveProgress(); }
-    log(`ケース解決！ 評価 ${'★'.repeat(r.stars)}（判定 ${r.reports} 回、ヒント ${r.hints} 個）`, 'good');
-    state.selected = { kind: 'debrief' };
+    caseSolved(cs, r);
   } else {
     log(`対応完了を報告しましたが、まだ解決していない点があります（${items.filter(([, v]) => !v).length} 件）。`, 'bad');
   }
@@ -1556,6 +1586,7 @@ function whereText() {
   return GUIDE_SUB;
 }
 function renderWhere() {
+  syncReport();
   const sub = $('app-sub'), place = currentPlace();
   sub.textContent = whereText();
   sub.classList.toggle('where', place !== 'home');
@@ -1630,7 +1661,7 @@ function caseTop(cs, r, idx, dis) {
 }
 // 判定の結果（確かめたことごとに ✓／✗）と、解決したときの案内
 function caseResults(r) {
-  return `${r.solved ? `<div class="msg ok"><strong>解決しました ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</strong><br>説明の欄に解説があります。<button class="btn sub btn-small" id="debrief-btn">解説を見る</button>${nextButtons()}</div>` : ''}
+  return `${solvedMsg(r)}
     ${r.items ? `<h3>判定の結果（確かめたこと）${r.solved ? '：解決！' : `：まだ ${r.items.filter(([, v]) => !v).length} 件`}</h3><ul class="checklist">${r.items.map(([label, v]) => `<li><span class="${v ? 'ok' : 'ng'}">${v ? '✓ できた' : '✗ まだ'}</span>　${label}</li>`).join('')}</ul>` : ''}`;
 }
 // チュートリアルの案内（画面の下に固定。光らせる場所に重なるときは反対側へ）
@@ -1706,15 +1737,471 @@ function guideTests(check, rerenderCase) {
   $('report-btn').click();
   { const lis = [...panel.querySelectorAll('.checklist li')];
     check('案内：判定の結果に、確かめたことごとに ✓／✗ が出る', lis.length === state.caseRun.items.length && lis.length > 0 && lis.every(li => /^[✓✗]/.test(li.textContent.trim())) && lis.some(li => li.textContent.includes('✗'))); }
-  state.caseRun.solved = true; state.caseRun.stars = 1; rerenderCase();
+  state.caseRun.solved = true; state.caseRun.inv = 1; state.caseRun.report = { first: { score: 4 }, last: { score: 4 }, tries: 1 }; state.caseRun.stars = 1; rerenderCase();
   check('案内：解決画面に「次のケースへ」と「ケース一覧へ」', !!panel.querySelector(`[data-go-case="${CASES[3].id}"]`) && !!panel.querySelector('[data-go-list]'));
   panel.querySelector(`[data-go-case="${CASES[3].id}"]`).click();
   check('案内：「次のケースへ」で次のケースが始まる', state.caseId === CASES[3].id && !state.caseRun.solved);
-  startCase(CASES[CASES.length - 1].id); render(); state.caseRun.solved = true; rerenderCase();
+  startCase(CASES[CASES.length - 1].id); render(); state.caseRun.solved = true; state.caseRun.inv = 1; state.caseRun.report = { first: { score: 4 }, last: { score: 4 }, tries: 1 }; rerenderCase();
   check('案内：最後のケースでは「次のケースへ」が出ない', !panel.querySelector('[data-go-case]') && !!panel.querySelector('[data-go-list]'));
   state.progress = loadProgress(); state.tutDone = loadTutDone();
 }
 
+/*@@REPORTS@@*/
+// ===== 報告書のデータ（ケースごと）。各問いの最初の選択肢が正解。再発防止は、最初の2つが正解（技術・運用ルール）。画面では並べ替えて出す =====
+const REPORT_SALT = 3;
+const REPORTS = {
+  sazanami: {
+    exam: 'PKIの基本：証明書の有効期間と、期限切れの証明書が信用されない理由、更新の運用を説明する',
+    ref: 'RFC 5280 4.1.2.5節（有効期間）・6.1.3節（検証）、RFC 8446 6.2節（certificate_expired）',
+    cause: [
+      ['Webサーバの証明書の有効期限（2026年11月28日）が切れていた', '正しい。同じ名前の新しい証明書に替える必要がありました。'],
+      ['証明書のSANに、予約サイトの名前が入っていなかった', '違う。名前は合っていました。ブラウザが示した理由は、有効期間の外であることでした。'],
+      ['中間CAの証明書を送っていなかった', '違う。チェーンはたどれていました。中間CAが足りないときは、発行元が分からない（unknown_ca）という理由になります。'],
+      ['予約サイトが攻撃者に乗っ取られ、偽の証明書を出していた', '違う。証明書は旅館のサーバの正しいものでした。期限が切れていただけです。'],
+    ],
+    mech: [
+      ['ブラウザは証明書の有効期間を確かめ、期限切れなら接続を中止する。期限切れの証明書は、鍵が漏れても失効の情報が配られなくなっている可能性があり、信用できないため', '正しい。期限が切れると、失効の情報で守られなくなります。'],
+      ['期限が切れると、証明書の公開鍵が自動で消されるため、暗号化できなくなる', '違う。公開鍵は証明書の中に残っています。ブラウザが、期限切れの証明書を信用しないのです。'],
+      ['期限が切れると、CAがサーバへの接続を止める', '違う。CAは接続に関わりません。期限を確かめて接続を中止するのは、ブラウザです。'],
+      ['ブラウザは、証明書の発行日から1年たつと、自動で警告を出す', '違う。ブラウザが見るのは、証明書に書かれた有効期間（notBefore と notAfter）です。'],
+    ],
+    prevent: [
+      ['tech', '証明書の更新を自動化する（ACME：RFC 8555 など）', '正しい。証明書の有効期間は年々短くなっているので、手作業に頼らないのが確実です。'],
+      ['rule', '証明書を台帳で管理し、期限の30日前などに担当者へ通知が届くようにする', '正しい。担当者が替わっても、期限に気づけます。'],
+      ['tech', '有効期間が10年の証明書を、自分で作って使う', '違う。自分で作った証明書は、ブラウザが信頼しません（信頼されたCAの署名がないため）。'],
+      ['tech', 'お客様のブラウザで、警告を無視する設定をしてもらう', '違う。偽のサイトの警告も見落とすようになります。'],
+      ['rule', '期限が切れたら、お客様から連絡が来たときに更新するルールにする', '違う。その間、予約サイトが使えません。'],
+      ['rule', '証明書の更新は、制作を頼んだ業者に任せ、旅館では期限を把握しない', '違う。業者との契約が切れたときなどに、誰も気づかなくなります。'],
+    ],
+  },
+  ichou: {
+    exam: '証明書の名前の確認：SANとCNの関係、ワイルドカード証明書が当てはまる範囲を説明する',
+    ref: 'RFC 9525（サーバの名前の確認。SANを使い、CNは使わない）、RFC 5280 4.2.1.6節（SAN）',
+    cause: [
+      ['証明書のSANに www.ichou-eye.example しかなく、ichou-eye.example（wwwなし）が入っていなかった', '正しい。QRコードは wwwなしの名前を開いていました。'],
+      ['証明書の有効期限が切れていた', '違う。期限切れなら、検索から開いた www の名前でも警告が出ます。www では問題ありませんでした。'],
+      ['QRコードが、偽のサイトに誘導していた', '違う。QRコードの名前は正しいクリニックのものでした。証明書に、その名前が入っていなかったのです。'],
+      ['スマートフォンのブラウザが古く、TLSに対応していなかった', '違う。www の名前では安全に接続できていました。'],
+    ],
+    mech: [
+      ['ブラウザは開いた名前が証明書のSANにあるかを確かめる。CNに wwwなしの名前があっても、今のブラウザはCNを使わない', '正しい。ワイルドカード *.ichou-eye.example でも、wwwなしの名前には当てはまりません。'],
+      ['ブラウザは、CNに書かれた名前だけを確かめるので、SANは関係ない', '違う。逆です。今のブラウザはSANを確かめ、CNは名前の確認に使いません（RFC 9525）。'],
+      ['wwwなしの名前は、HTTPSで開けない決まりになっている', '違う。証明書のSANに入っていれば、wwwなしでもHTTPSで開けます。'],
+      ['QRコードから開くと、ブラウザは証明書を確かめずに警告を出す', '違う。開き方にかかわらず、ブラウザは同じように証明書を確かめます。'],
+    ],
+    prevent: [
+      ['tech', 'SANに ichou-eye.example と www.ichou-eye.example の両方を入れた証明書を使う', '正しい。どちらの名前で開いても、名前の確認に合格します。'],
+      ['rule', '証明書を申請するときに、サイトを開く可能性のある名前（wwwあり・なし、QRコード、メールの中のリンク）を洗い出し、公開前にすべての名前で接続を確かめる手順にする', '正しい。チラシやQRコードを作る担当者とも、使う名前をそろえます。'],
+      ['tech', 'ワイルドカード証明書（*.ichou-eye.example）だけに替える', '違う。ワイルドカードは1つ下の階層の名前にだけ当てはまり、wwwなしの名前には使えません。'],
+      ['tech', '証明書のCNを wwwなしの名前に書き換える', '違う。今のブラウザはCNを名前の確認に使わないので、効果がありません。'],
+      ['rule', 'チラシには、wwwなしの名前も含めて、思いついた名前を自由に載せてよいことにする', '違う。証明書に入っていない名前を載せると、同じ警告が出ます。'],
+      ['rule', '患者さんに、警告が出ても先に進んでよいと案内する', '違う。偽のサイトの警告まで無視する習慣がついてしまいます。'],
+    ],
+  },
+  kurumi: {
+    exam: '信頼の連鎖：サーバ証明書 → 中間CA → ルートCAの関係と、ブラウザとプログラムで結果が違う理由を説明する',
+    ref: 'RFC 8446 4.4.2節（Certificate：中間CAの証明書も送る）、RFC 5280 6節（証明書のパスの検証）',
+    cause: [
+      ['サーバが自分の証明書だけを送り、中間CAの証明書を送っていなかった', '正しい。チェーンの設定が足りませんでした。'],
+      ['取引先のシステムの時計が狂っていて、証明書の有効期間の外と判断された', '違う。理由は unknown_ca（発行元が分からない）で、期限ではありませんでした。'],
+      ['くるみ製菓の証明書が、信頼されていない自作のものだった', '違う。証明書は正しいCAが発行したものでした。社内のブラウザでは問題なく開けていました。'],
+      ['取引先のシステムが、TLS 1.3 に対応していなかった', '違う。バージョンの問題なら、protocol_version のアラートになります。'],
+    ],
+    mech: [
+      ['受け取った側はサーバ証明書 → 中間CA → ルートCA と署名をたどるが、中間CAが届かないのでたどれなかった。ブラウザは覚えていた中間証明書や自動の取り寄せで補えたが、プログラムは補わなかった', '正しい。ブラウザで開けるからといって、設定が正しいとは限りません。'],
+      ['プログラムは、ルートCAの証明書をサーバから受け取る必要があるが、それが送られていなかった', '違う。ルートCAの証明書は、受け取る側に最初から入っているものを使います。足りなかったのは中間CAです。'],
+      ['ブラウザは証明書を確かめないので、どんな証明書でも開ける', '違う。ブラウザも確かめています。足りない中間証明書を、自分で補っていただけです。'],
+      ['中間CAの証明書は、有効期限が切れると自動でサーバから送られなくなる', '違う。何を送るかは、サーバの設定で決まります。今回は、最初から設定されていませんでした。'],
+    ],
+    prevent: [
+      ['tech', 'CAから届いた「フルチェーン」のファイル（中間証明書を含む）をサーバに設定する', '正しい。中間CAの証明書も一緒に送るようになります。'],
+      ['rule', '証明書を入れ替えたら、ブラウザだけでなく確認ツール（openssl s_client など）でもチェーンを確かめる手順にする', '正しい。ブラウザは足りない分を補うので、ブラウザだけの確認では気づけません。'],
+      ['tech', '取引先のシステムで、証明書の確認を止めてもらう', '違う。なりすましを見分けられなくなります。'],
+      ['tech', 'サーバの証明書を、ルートCAの証明書に差し替える', '違う。ルートCAの証明書は、サーバの名前を証明するものではありません。'],
+      ['rule', '証明書の入れ替えは、社内のブラウザで開けることを確かめたら完了とする', '違う。今回はまさにそれで見落としました。'],
+      ['rule', 'つながらない取引先には、ブラウザから手作業で発注してもらう', '違う。取引先の手間が増え、原因も残ります。'],
+    ],
+  },
+  nanohana: {
+    exam: 'TLSのバージョンと暗号スイート：古いバージョン（TLS 1.0／1.1）が使えなくなった理由と、推奨される設定を説明する',
+    ref: 'RFC 8996（TLS 1.0／1.1 の廃止）、RFC 9325（推奨設定）、RFC 8446 4.1.3節・6.2節（protocol_version）',
+    cause: [
+      ['サーバが TLS 1.0／1.1 しか使えない設定のままで、TLS 1.2 以上だけを使う新しいブラウザと共通のバージョンがなかった', '正しい。ブラウザの更新をきっかけに、つながらなくなりました。'],
+      ['ブラウザの更新で、社内ポータルの証明書が消された', '違う。ブラウザは証明書を消しません。ハンドシェイクの最初の段階で、バージョンが合わずに失敗していました。'],
+      ['社内ポータルの証明書の有効期限が切れていた', '違う。期限切れなら certificate_expired です。今回は protocol_version のアラートでした。'],
+      ['社内のファイアウォールが、443番の通信を止めていた', '違う。TCPの接続はでき、TLSのハンドシェイクの途中でアラートが返っていました。'],
+    ],
+    mech: [
+      ['ブラウザは使えるバージョンの一覧を送り、サーバはそこから1つを選ぶ。共通のものがないので、サーバは protocol_version を返して中止した', '正しい。TLS 1.0／1.1 は RFC 8996 で使用禁止になり、主なブラウザも使えなくしました。'],
+      ['ブラウザは、サーバが使える一番古いバージョンに合わせて接続する', '違う。ブラウザが送る一覧の中から、サーバが選びます。ブラウザの一覧にないバージョンは使えません。'],
+      ['TLSのバージョンが合わないときは、自動で暗号化なし（HTTP）でつながる', '違う。自動でHTTPに切り替わることはありません。接続は中止されます。'],
+      ['TLS 1.0 と 1.2 は、同じハンドシェイクを使うので、バージョンは関係ない', '違う。バージョンは、ハンドシェイクの最初に必ず合意します。'],
+    ],
+    prevent: [
+      ['tech', 'TLS 1.2／1.3 を有効にして 1.0／1.1 を無効にし、暗号スイートは ECDHE と AEAD（GCMなど）のものだけにする', '正しい。RFC 9325 の推奨に合わせた設定です。'],
+      ['rule', 'TLSの設定を公的な推奨（RFC 9325 や政府機関のガイドライン）に合わせて定期的に見直し、サーバのソフトウェアも更新し続ける運用にする', '正しい。ブラウザの変化に、先回りして対応できます。'],
+      ['tech', '社員のブラウザを古い版に戻し、自動更新を止める', '違う。古いブラウザは、ほかの脆弱性も残ったままになります。'],
+      ['tech', '社内ポータルをHTTP（暗号化なし）に切り替える', '違う。社内でも、通信の盗み見を防げなくなります。'],
+      ['rule', '社内のシステムは、外から見えないので暗号の設定は見直さなくてよいことにする', '違う。社内の通信も、盗み見や改ざんの対象になります。今回のように使えなくなる問題も起きます。'],
+      ['rule', 'ブラウザの更新は、問題が起きたら社員が各自で元に戻すルールにする', '違う。社員ごとに状態がばらばらになり、管理できなくなります。'],
+    ],
+  },
+  kohaku: {
+    exam: '中間者攻撃と対策：SSLストリッピングのしくみと、HSTS（プリロードを含む）の効果と限界を評価する',
+    ref: 'RFC 6797 2.3節（脅威）、6.1節（Strict-Transport-Security ヘッダ）、8.3節（HTTPSへの切り替え）、12.3節（プリロード）',
+    cause: [
+      ['「https://」を付けずに入力したため最初の要求がHTTPで送られ、カフェのWi-Fiにいた攻撃者がHTTPSへの転送を横取りしていた（SSLストリッピング）', '正しい。サイトにHSTSが設定されていませんでした。'],
+      ['管理画面のパスワードが短く、総当たりで見破られた', '違う。不正ログインは、カフェで入力した翌日に起きていました。パスワードは、通信の横取りで盗まれました。'],
+      ['サーバの証明書の秘密鍵が漏れていた', '違う。ブラウザとの間はHTTP（暗号化なし）のままでした。証明書は使われていません。'],
+      ['こはく商店のサーバが乗っ取られていた', '違う。サーバ自体は正常でした。攻撃者は、ブラウザとサーバの間にいました。'],
+    ],
+    mech: [
+      ['HTTPSへの転送は最初のHTTPの要求への返事なので、その手前の攻撃者は握りつぶせる。攻撃者は自分だけHTTPSでサーバとつながり、ブラウザとはHTTPのままにした', '正しい。入力したパスワードは、平文で攻撃者に渡りました。'],
+      ['攻撃者は、サーバとブラウザの間のHTTPSの暗号を解読した', '違う。HTTPSの暗号は破られていません。ブラウザとの間を、そもそもHTTPのままにさせていました。'],
+      ['ブラウザは、HTTPのページでも鍵のマークを出すので、気づけなかった', '違う。HTTPのページには鍵のマークは出ません。それに気づくのが、利用者には難しいのです。'],
+      ['HSTSが設定されていても、ブラウザは毎回HTTPで最初の要求を送る', '違う。HSTSを受け取ったブラウザは、max-age の間はその名前を最初からHTTPSで開きます。'],
+    ],
+    prevent: [
+      ['tech', 'HSTSを十分に長い max-age で設定し、初めての接続も守るためにプリロードリストへの登録も検討する', '正しい。HSTSは「最初の1回」を守れないので、プリロードで補います。'],
+      ['rule', '管理画面には多要素認証を使い、公衆Wi-Fiでは管理作業をしない（必要ならVPNを使う）ルールを決める', '正しい。パスワードが盗まれても、すぐには入られません。'],
+      ['tech', 'HTTPからHTTPSへの転送（301）をやめる', '違う。転送がなくなると、HTTPで開いた人はずっとHTTPのままになります。転送は残したうえで、HSTSを加えます。'],
+      ['tech', 'サーバの証明書を、より高価な種類のものに替える', '違う。攻撃者は、ブラウザとの間をHTTPのままにさせています。証明書の種類を変えても防げません。'],
+      ['rule', 'パスワードを、毎月変えるルールにする', '違う。盗まれた直後に使われれば、防げません。'],
+      ['rule', 'カフェで作業したときは、翌日にログの確認をするルールにする', '違う。気づくのは早くなるかもしれませんが、盗まれること自体は防げません。'],
+    ],
+  },
+  mizunara: {
+    exam: '鍵が漏れたときの対応：証明書の失効、前方秘匿性（PFS）のない鍵交換で過去の通信まで読まれる理由、再発防止を評価する',
+    ref: 'RFC 8446 1.2節（RSA鍵交換の削除）・付録E.1（前方秘匿性）、RFC 5280 5節（CRL）、RFC 6960（OCSP）',
+    cause: [
+      ['サーバの秘密鍵が漏れていた。さらに、鍵交換にRSA鍵交換（前方秘匿性なし）を使っていた', '正しい。漏れた鍵で、なりすましも、過去の通信の解読もできる状態でした。'],
+      ['証明書の有効期限が切れていた', '違う。証明書は有効でした。有効であることが、なりすましに悪用される理由です。'],
+      ['証明書のSANに、余計な名前が入っていた', '違う。名前は関係ありません。秘密鍵が漏れたことが問題です。'],
+      ['お客様のブラウザが古く、HSTSに対応していなかった', '違う。HSTSは、HTTPSを使わせるしくみです。漏れた秘密鍵によるなりすましは防げません。'],
+    ],
+    mech: [
+      ['秘密鍵と有効な証明書があれば、攻撃者は本物のサーバに完全になりすませる。RSA鍵交換では、録られていた過去の通信も、漏れた秘密鍵で読めてしまう', '正しい。新しい証明書に替えるだけでなく、古い証明書を失効させる必要があります。'],
+      ['新しい証明書に替えれば、古い証明書はすぐに使えなくなる', '違う。古い証明書は期限まで有効です。失効させないと、なりすましに使われ続けます。'],
+      ['ECDHE の鍵交換でも、漏れた秘密鍵で過去の通信をすべて読める', '違う。ECDHE は通信ごとに使い捨ての鍵を作るので、後で秘密鍵が漏れても過去の通信は読めません（前方秘匿性）。'],
+      ['秘密鍵が漏れても、公開鍵が公開されていなければ悪用できない', '違う。公開鍵はもともと証明書に入っていて、誰でも見られます。秘密鍵が漏れたことが問題です。'],
+    ],
+    prevent: [
+      ['tech', '鍵交換を ECDHE だけにし（TLS 1.3 を使う）、秘密鍵を公開の場所に置かないよう、秘密情報の検出ツールを使う', '正しい。前方秘匿性があれば、鍵が漏れても過去の通信は守られます。'],
+      ['rule', '秘密鍵が漏れたときの手順（新しい鍵、証明書の再発行、古い証明書の失効、お客様への連絡）を、前もって決めておく', '正しい。手順があれば、失効の漏れなどを防げます。'],
+      ['tech', '古い証明書はそのまま使い続け、秘密鍵のファイル名だけを変える', '違う。中身が同じなら、漏れた鍵のままです。'],
+      ['tech', '証明書の有効期間を、もっと長いものにする', '違う。期間が長いほど、漏れた鍵が悪用できる期間も長くなります。'],
+      ['rule', '鍵が漏れたことは、お客様に知らせずに社内だけで対応する', '違う。過去の通信が読まれた可能性があるので、影響を受けたお客様への連絡や、必要な報告が必要です。'],
+      ['rule', '秘密鍵は、担当者のPCにだけ保存するルールにする', '違う。PCの紛失や感染で漏れるおそれがあり、引き継ぎもできません。保管の場所と方法を決める必要があります。'],
+    ],
+  },
+};
+/*@@REPORTS-END@@*/
+/*@@REPORT-KIT@@*/
+// ===== 報告書（全テーマ共通。src/shared/report-kit.js を tools/sync-report-kit.pl で各テーマに入れる） =====
+// 通信の判定に合格したあと、原因・しくみ・再発防止策を選んで提出する。
+// 評価（★）は「調べ方（ヒントの数・判定の回数）」と「報告書（最初の提出の正解数）」の低いほうになる。
+// データ（REPORTS）は、最初の選択肢が正解の形で書く。画面では決まった規則で並べ替えて、正解の位置が偏らないようにする。
+const REPORT_KIND = { tech: '技術の対策', rule: '運用・ルールの対策' };
+const REPORT_RULE = '評価の決め方：<strong>調べ方</strong>（ヒントなし・1回目の判定で合格 → ★3、ヒント1個まで・判定3回まで → ★2、それ以外 → ★1）と、<strong>報告書</strong>（最初の提出で4問中4問正解 → ★3、2〜3問 → ★2、0〜1問 → ★1）の、<strong>低いほう</strong>が評価になります。報告書は何度でも出し直せますが、評価は最初の提出で決まります。';
+// 再発防止策の正解2つの位置（ケースごとに順に使う）
+const REPORT_PAIRS = [[1, 4], [0, 3], [2, 5], [3, 4], [0, 5], [1, 2], [2, 4], [0, 1], [3, 5]];
+
+function reportData(cs) {
+  if (cs._report) return cs._report;
+  const R = (typeof REPORTS !== 'undefined' && REPORTS[cs.id]) || cs.report;
+  if (!R) return null;
+  const idx = CASES.indexOf(cs), salt = (typeof REPORT_SALT === 'number' ? REPORT_SALT : 0);
+  const tidy = (w) => String(w).replace(/^(正しい|違う)。/, '');
+  const place = (list, pos) => { const ok = list[0], rest = list.slice(1); rest.splice(pos, 0, ok); return rest; };
+  const one = (arr, pos) => place(arr.map(([t, why], i) => ({ t, why: tidy(why), ok: i === 0 })), pos % arr.length);
+  // 再発防止：0=技術の正解、1=運用・ルールの正解、2〜=間違い（kind は各選択肢の3番目）
+  const pv = R.prevent.map(([kind, t, why], i) => ({ kind, t, why: tidy(why), ok: i < 2 }));
+  const pair = REPORT_PAIRS[(idx + salt) % REPORT_PAIRS.length].filter(p => p < pv.length);
+  const order = new Array(pv.length).fill(null);
+  const goods = (idx % 2) ? [pv[1], pv[0]] : [pv[0], pv[1]];
+  order[pair[0]] = goods[0]; order[pair[1]] = goods[1];
+  const bads = pv.slice(2);
+  for (let i = 0; i < order.length; i++) if (!order[i]) order[i] = bads.shift();
+  cs._report = {
+    exam: R.exam, ref: R.ref,
+    cause: one(R.cause, idx + salt),
+    mech: one(R.mech, idx * 3 + salt + 1),
+    prevent: order,
+  };
+  return cs._report;
+}
+
+// 調べ方の評価（判定に合格したときに決まる）
+function investStars(r) { return (r.hints === 0 && r.reports <= 1) ? 3 : (r.hints <= 1 && r.reports <= 3) ? 2 : 1; }
+function reportStars(score) { return score >= 4 ? 3 : score >= 2 ? 2 : 1; }
+
+// 判定に合格したとき（各テーマの reportCase から呼ぶ）
+function caseSolved(cs, r) {
+  r.inv = investStars(r);
+  r.stars = 0;
+  r.report = null;
+  r.picks = { cause: -1, mech: -1, prevent: [] };
+  log(`通信が回復しました（判定 ${r.reports} 回、ヒント ${r.hints} 個）。最後に報告書を書いてください。`, 'good');
+  state.selected = null;
+  state.reportOpen = true;
+  r.view = 'form';
+}
+
+// 解決したときの左の欄のメッセージ
+function solvedMsg(r) {
+  if (!r.solved) return '';
+  if (!r.report) return `<div class="msg ok"><strong>通信が回復しました</strong><br>最後に、原因と再発防止策をまとめた<strong>報告書</strong>を書くと、評価と解説が出ます。<div class="btn-row"><button class="btn" data-report-open="1">報告書を書く</button></div></div>`;
+  return `<div class="msg ok"><strong>解決しました ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</strong>（報告書 ${r.report.first.score} / 4 問正解）<br>説明の欄に解説があります。<div class="btn-row"><button class="btn sub btn-small" id="debrief-btn">解説を見る</button><button class="btn sub btn-small" data-report-open="1">報告書を見る</button></div>${nextButtons()}</div>`;
+}
+
+// 解説の欄：報告書を出す前は、解説を出さない（答えが分かってしまうため）
+function reportPending() {
+  return `<h3>報告書を書いてください</h3><p>通信は回復しました。報告書（原因・しくみ・再発防止策）を提出すると、評価と解説が出ます。</p><button class="btn" data-report-open="1">報告書を書く</button>`;
+}
+function reportSummary(r) {
+  if (!r.report) return '';
+  const f = r.report.first;
+  return `<p>報告書（最初の提出）：4問中 <strong>${f.score}</strong> 問正解 → 報告書の評価 ${'★'.repeat(reportStars(f.score))}／調べ方の評価 ${'★'.repeat(r.inv)}</p><p class="hint-small">${REPORT_RULE}</p>`;
+}
+
+function reportDlg() {
+  let d = document.getElementById('report-dlg');
+  if (!d) {
+    d = document.createElement('div');
+    d.id = 'report-dlg'; d.className = 'report-dlg'; d.hidden = true;
+    d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'report-title');
+    document.body.appendChild(d);
+    d.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeReport(); });
+  }
+  return d;
+}
+function reportShown() { const d = document.getElementById('report-dlg'); return !!d && !d.hidden; }
+
+function openReport() {
+  const r = state.caseRun;
+  if (!inCase() || !r?.solved) return false;   // 判定に合格する前は出さない
+  state.reportOpen = true;
+  r.view = r.report ? 'result' : 'form';
+  renderReport();
+  return true;
+}
+function closeReport() {
+  state.reportOpen = false;
+  const d = reportDlg(); d.hidden = true;
+  const lay = document.getElementById('layout'); if (lay) lay.inert = false;
+}
+
+function renderReport() {
+  const d = reportDlg(), cs = currentCase(), r = state.caseRun;
+  if (!state.reportOpen || !inCase() || !r?.solved || !reportData(cs)) { d.hidden = true; const lay = document.getElementById('layout'); if (lay) lay.inert = false; return; }
+  const R = reportData(cs), p = r.picks, result = r.view === 'result' && r.report;
+  const last = result ? r.report.last : null;
+  const idx = CASES.indexOf(cs);
+  const opt = (q, o, i, type) => {
+    const chosen = result ? (q === 'prevent' ? last.prevent.includes(i) : last[q] === i) : (q === 'prevent' ? p.prevent.includes(i) : p[q] === i);
+    const kind = o.kind ? `<span class="rep-kind">［${REPORT_KIND[o.kind]}］</span>` : '';
+    if (!result) {
+      return `<label class="rep-opt"><input type="${type}" name="rep-${q}" value="${i}" ${chosen ? 'checked' : ''}><span>${kind}${o.t}</span></label>`;
+    }
+    const mark = o.ok ? '<span class="rep-mark ok">✓ 正しい</span>' : '<span class="rep-mark ng">✗ 違う</span>';
+    return `<div class="rep-opt done ${chosen ? 'chosen' : ''}"><div>${mark}${chosen ? '<span class="rep-you">あなたの答え</span>' : ''}</div><div>${kind}${o.t}</div><div class="rep-why">${o.why}</div></div>`;
+  };
+  const group = (q, title, lead, type) => `<fieldset class="rep-q"><legend>${title}</legend><p class="rep-lead">${lead}</p>${R[q].map((o, i) => opt(q, o, i, type)).join('')}</fieldset>`;
+  const scoreLine = result ? (() => {
+    const f = r.report.first;
+    return `<p class="rep-score">今回の答え：4問中 <strong>${last.score}</strong> 問正解。<br>評価（最初の提出で決定）：<strong class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</strong>（調べ方 ${'★'.repeat(r.inv)}、報告書 ${f.score} / 4 問）</p>`;
+  })() : '';
+  d.innerHTML = `<div class="rep-box">
+    <div class="rep-head"><h2 id="report-title" tabindex="-1">報告書：ケース${idx + 1}　${cs.company}</h2>
+      <p>${result ? '答え合わせです。選択肢ごとに、なぜ正しいか・なぜ違うかを読みましょう。' : '直した内容を、ほかの人に説明するつもりで答えましょう。'}</p></div>
+    <div class="rep-body">
+      ${group('cause', '(1) 原因', '何が原因でしたか。1つ選んでください。', 'radio')}
+      ${group('mech', '(2) なぜその症状になったか（しくみ）', '症状が出たしくみを、1つ選んでください。', 'radio')}
+      ${result && R.ref ? `<p class="source">しくみの根拠：${R.ref}</p>` : ''}
+      ${group('prevent', '(3) 再発防止策', '<strong>2つ</strong>選んでください。正解は「技術の対策」と「運用・ルールの対策」が1つずつです。', 'checkbox')}
+      <p class="rep-exam"><strong>支援士試験での問われ方：</strong>${R.exam}</p>
+      <p class="hint-small">${REPORT_RULE}</p>
+    </div>
+    <div class="rep-foot">
+      ${scoreLine}
+      <p class="rep-msg" id="rep-msg" role="status"></p>
+      <div class="btn-row">
+        ${result
+          ? `<button class="btn" id="rep-debrief">解説を見る</button><button class="btn sub" id="rep-retry">もう一度答える</button><button class="btn sub" id="rep-close">閉じる</button>`
+          : `<button class="btn" id="rep-submit">提出する</button><button class="btn sub" id="rep-close">${r.report ? '答え合わせに戻る' : 'あとで書く'}</button>`}
+      </div>
+    </div></div>`;
+  const wasHidden = d.hidden;
+  d.hidden = false;
+  const lay = document.getElementById('layout'); if (lay) lay.inert = true;
+  if (!result) {
+    d.querySelectorAll('input').forEach(inp => {
+      inp.onchange = () => {
+        const q = inp.name.slice(4), v = Number(inp.value);
+        if (q === 'prevent') p.prevent = [...d.querySelectorAll('input[name="rep-prevent"]:checked')].map(x => Number(x.value));
+        else p[q] = v;
+        const m = document.getElementById('rep-msg'); if (m) m.textContent = '';
+      };
+    });
+    document.getElementById('rep-submit').onclick = () => submitReport();
+    document.getElementById('rep-close').onclick = () => { if (r.report) { r.view = 'result'; renderReport(); } else closeReport(); };
+  } else {
+    document.getElementById('rep-debrief').onclick = () => { closeReport(); state.selected = { kind: 'debrief' }; render(); };
+    document.getElementById('rep-retry').onclick = () => { r.picks = { cause: -1, mech: -1, prevent: [] }; r.view = 'form'; renderReport(); };
+    document.getElementById('rep-close').onclick = () => closeReport();
+  }
+  if (wasHidden || r._lastView !== r.view) { const h = document.getElementById('report-title'); if (h) h.focus({ preventScroll: true }); d.querySelector('.rep-body').scrollTop = 0; }
+  r._lastView = r.view;
+}
+
+// 画面を描き直すたびに呼ぶ：出す場面でなければ隠し、出すべきなのに隠れていれば出す（出ているときは描き直さない）
+function syncReport() {
+  const d = document.getElementById('report-dlg'), r = state.caseRun;
+  const want = state.reportOpen && inCase() && r?.solved;
+  if (!want) { if (d && !d.hidden) { d.hidden = true; const lay = document.getElementById('layout'); if (lay) lay.inert = false; } return; }
+  if (!d || d.hidden) { r.view = r.view || (r.report ? 'result' : 'form'); renderReport(); }
+}
+
+function scoreReport(R, p) {
+  return (R.cause[p.cause]?.ok ? 1 : 0) + (R.mech[p.mech]?.ok ? 1 : 0) + p.prevent.filter(i => R.prevent[i]?.ok).length;
+}
+function submitReport() {
+  const cs = currentCase(), r = state.caseRun, R = reportData(cs), p = r.picks;
+  const msg = document.getElementById('rep-msg');
+  const missing = [p.cause < 0 && '(1) 原因', p.mech < 0 && '(2) しくみ', p.prevent.length !== 2 && `(3) 再発防止策（2つ。いま${p.prevent.length}つ）`].filter(Boolean);
+  if (missing.length) { if (msg) msg.textContent = `まだ答えていない問いがあります：${missing.join('、')}`; return false; }
+  const score = scoreReport(R, p);
+  const ans = { cause: p.cause, mech: p.mech, prevent: p.prevent.slice(), score };
+  if (!r.report) {
+    r.report = { first: ans, last: ans, tries: 1 };
+    r.stars = Math.min(r.inv, reportStars(score));
+    const prev = state.progress[cs.id];
+    if (!prev || prev.stars < r.stars) { state.progress[cs.id] = { stars: r.stars }; saveProgress(); }
+    log(`報告書を提出しました：4問中 ${score} 問正解。ケース解決！ 評価 ${'★'.repeat(r.stars)}（判定 ${r.reports} 回、ヒント ${r.hints} 個）`, 'good');
+  } else {
+    r.report.last = ans; r.report.tries++;
+    log(`報告書を出し直しました：4問中 ${score} 問正解（評価は最初の提出のまま）。`, 'muted');
+  }
+  r.view = 'result';
+  renderReport();
+  render();
+  return true;
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-report-open]');
+  if (b && !b.disabled) openReport();
+});
+
+// ---- 自動テスト：報告書 ----
+function reportTests(check) {
+  const KEY = typeof PROGRESS_KEY !== 'undefined' ? PROGRESS_KEY : null;
+  let saved = null; try { saved = KEY ? localStorage.getItem(KEY) : null; } catch (e) { /* 読めなくてもよい */ }
+  // データの決まり
+  const bad = [];
+  for (const cs of CASES) {
+    const R = reportData(cs);
+    if (!R) { bad.push(cs.id + '：データなし'); continue; }
+    const okN = (a) => a.filter(o => o.ok).length;
+    if (R.cause.length !== 4 || okN(R.cause) !== 1) bad.push(cs.id + '：原因');
+    if (R.mech.length !== 4 || okN(R.mech) !== 1) bad.push(cs.id + '：しくみ');
+    if (R.prevent.length < 5 || R.prevent.length > 6 || okN(R.prevent) !== 2) bad.push(cs.id + '：再発防止の数');
+    const goods = R.prevent.filter(o => o.ok).map(o => o.kind).sort().join(',');
+    if (goods !== 'rule,tech') bad.push(cs.id + '：再発防止の正解の種類 ' + goods);
+    if (R.prevent.some(o => !REPORT_KIND[o.kind])) bad.push(cs.id + '：種類の名前');
+    if (!R.prevent.some(o => !o.ok && o.kind === 'tech') || !R.prevent.some(o => !o.ok && o.kind === 'rule')) bad.push(cs.id + '：間違いの選択肢に技術と運用の両方がない');
+    if ([...R.cause, ...R.mech, ...R.prevent].some(o => !o.t || !o.why)) bad.push(cs.id + '：理由のない選択肢');
+    if (!R.exam || !R.ref) bad.push(cs.id + '：試験での問われ方・根拠');
+  }
+  check(`報告書：全${CASES.length}件に報告書のデータがあり、選択肢の数と正解の数が決まりどおり`, bad.length === 0, bad.join(' / '));
+  check('報告書：再発防止の正解は「技術」と「運用・ルール」が1つずつ', CASES.every(cs => reportData(cs).prevent.filter(o => o.ok).map(o => o.kind).sort().join() === 'rule,tech'));
+  const pos = (q) => new Set(CASES.map(cs => reportData(cs)[q].findIndex(o => o.ok)));
+  const ppos = new Set(CASES.map(cs => reportData(cs).prevent.map((o, i) => o.ok ? i : '').join('')));
+  check('報告書：正解の位置がケースごとに偏らない（原因・しくみ・再発防止で、それぞれ3通り以上）', pos('cause').size >= 3 && pos('mech').size >= 3 && ppos.size >= 3, `${pos('cause').size}/${pos('mech').size}/${ppos.size}`);
+
+  const cs = CASES[0];
+  startCase(cs.id); render();
+  const r = state.caseRun;
+  check('報告書：判定に合格する前は報告書が出ない', !openReport() && !reportShown() && !document.querySelector('#tools [data-report-open], #case-panel [data-report-open]'));
+  $('report-btn').click();
+  check('報告書：直す前の報告では報告書が出ない', !r.solved && !reportShown());
+  // 合格したことにする（通信の判定は、各テーマのケースのテストで確かめている）
+  r.reports = 1; r.hints = 0; r.solved = true; caseSolved(cs, r); render(); renderReport();
+  const d = reportDlg();
+  check('報告書：判定に合格すると報告書が出る', reportShown() && d.querySelectorAll('input[name="rep-cause"]').length === 4 && d.querySelectorAll('input[name="rep-prevent"]').length >= 5);
+  { const b = $('rep-submit')?.getBoundingClientRect();
+    check('報告書：幅1366×高さ768で「提出する」が見える', !!b && b.height > 0 && b.top >= 0 && b.bottom <= Math.min(768, window.innerHeight) && b.right <= Math.min(1366, window.innerWidth), b ? `${Math.round(b.top)}-${Math.round(b.bottom)}` : 'なし'); }
+  { const R = reportData(cs), html = d.innerHTML, txt = d.textContent;
+    const leak = [...R.cause, ...R.mech, ...R.prevent].some(o => txt.includes(o.why.replace(/<[^>]+>/g, '').slice(0, 20)));
+    check('報告書：提出する前は、画面にもHTMLにも正解の印がない', !d.querySelector('.rep-mark, .rep-why, .ok, .ng, [data-ok]') && !/✓ 正しい|✗ 違う/.test(txt) && !leak && !/data-ok|class="[^"]*\bok\b/.test(html)); }
+  check('報告書：評価の決め方が画面に書いてある', d.textContent.includes('評価の決め方') && d.textContent.includes('低いほう'));
+  check('報告書：解決画面には「報告書を書く」が出て、出す前は「次のケースへ」が出ない', !!document.querySelector('[data-report-open]') && !document.querySelector('#tools [data-go-case], #case-panel [data-go-case]'));
+  state.selected = { kind: 'debrief' }; renderInfo();
+  check('報告書：出す前は解説（原因）を出さない', !infoBody.textContent.includes(cs.explain.cause.replace(/<[^>]+>/g, '').slice(0, 15)));
+  // 答えずに提出
+  $('rep-submit').click();
+  check('報告書：答えていない問いがあると提出できない', !r.report && $('rep-msg').textContent.includes('まだ答えていない'));
+  const R = reportData(cs);
+  const pick = reportPick;
+  // 間違えた答えで最初に提出 → ★は上がらない
+  pick(false); $('rep-submit').click();
+  check('報告書：間違えると★が上がらない（調べ方は★3でも、報告書0問なら★1）', r.report?.first.score === 0 && r.stars === 1, `${r.report?.first.score} ${r.stars}`);
+  { const n = R.cause.length + R.mech.length + R.prevent.length;
+    check('報告書：提出すると、選択肢ごとに「正しい／違う」と理由が出る', d.querySelectorAll('.rep-why').length === n && d.querySelectorAll('.rep-mark').length === n && d.querySelectorAll('.rep-you').length === 4); }
+  // 出し直し（全問正解）→ 評価は最初のまま
+  $('rep-retry').click(); pick(true); $('rep-submit').click();
+  check('報告書：出し直しても、評価は最初の提出で決まる', r.report.tries === 2 && r.report.last.score === 4 && r.report.first.score === 0 && r.stars === 1 && state.progress[cs.id]?.stars >= 1);
+  $('rep-debrief').click();
+  check('報告書：提出後は解説が出て、報告書の結果と評価の決め方も載る', !reportShown() && infoBody.textContent.includes(cs.explain.cause.replace(/<[^>]+>/g, '').slice(0, 15)) && infoBody.textContent.includes('報告書（最初の提出）') && infoBody.textContent.includes('評価の決め方'));
+  check('報告書：提出後は「次のケースへ」が出る', !!document.querySelector(`[data-go-case="${CASES[1].id}"]`));
+  // 正しく答えると★が上がる
+  startCase(cs.id); render();
+  const r2 = state.caseRun; r2.reports = 1; r2.hints = 0; r2.solved = true; caseSolved(cs, r2); render(); renderReport();
+  pick(true); $('rep-submit').click();
+  check('報告書：正しく答えると★が上がる（調べ方★3・報告書4問正解なら★3）', r2.report.first.score === 4 && r2.stars === 3);
+  closeReport();
+  check('報告書：閉じると画面がまた使える', !reportShown() && !document.getElementById('layout')?.inert);
+  // 後片付け（進み具合を元に戻す）
+  try { if (KEY) { if (saved === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, saved); } } catch (e) { /* 書けなくてもよい */ }
+  state.progress = loadProgress();
+  state.caseId = null; state.caseRun = null; state.selected = null; state.reportOpen = false;
+}
+
+// テスト用：正しい答え（good=true）か、間違いの答えを選ぶ
+function reportPick(good) {
+  const R = reportData(currentCase()), d = reportDlg();
+  const sel = (q) => { const i = R[q].findIndex(o => good ? o.ok : !o.ok); d.querySelector(`input[name="rep-${q}"][value="${i}"]`).click(); };
+  sel('cause'); sel('mech');
+  R.prevent.map((o, i) => [o, i]).filter(([o]) => good ? o.ok : !o.ok).slice(0, 2).forEach(([, i]) => d.querySelector(`input[name="rep-prevent"][value="${i}"]`).click());
+}
+// テスト用：報告書を開いて答え、提出して閉じる
+function reportAnswer(good) {
+  if (!openReport()) return false;
+  reportPick(good);
+  const ok = submitReport();
+  closeReport(); state.selected = { kind: 'debrief' }; render();
+  return ok;
+}
+
+// 見やすさのテストで、報告書（答える前・答え合わせ）も確かめる
+function reportAudit(cs, audit) {
+  const r = state.caseRun;
+  if (!r || !reportData(cs)) return;
+  const KEY = typeof PROGRESS_KEY !== 'undefined' ? PROGRESS_KEY : null;
+  let saved = null; try { saved = KEY ? localStorage.getItem(KEY) : null; } catch (e) { /* 読めなくてもよい */ }
+  r.solved = true; caseSolved(cs, r); render(); renderReport();
+  audit('報告書「' + cs.company + '」');
+  const R = reportData(cs), d = reportDlg();
+  d.querySelector(`input[name="rep-cause"][value="${R.cause.findIndex(o => o.ok)}"]`).click();
+  d.querySelector(`input[name="rep-mech"][value="${R.mech.findIndex(o => !o.ok)}"]`).click();
+  R.prevent.forEach((o, i) => { if (o.ok) d.querySelector(`input[name="rep-prevent"][value="${i}"]`).click(); });
+  submitReport(); audit('報告書の答え合わせ「' + cs.company + '」');
+  closeReport();
+  state.selected = { kind: 'debrief' }; renderInfo(); audit('解説（報告書のあと）「' + cs.company + '」');
+  try { if (KEY) { if (saved === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, saved); } } catch (e) { /* 書けなくてもよい */ }
+  state.progress = loadProgress();
+}
+/*@@REPORT-KIT-END@@*/
 setLogMode('simple');
 loadScenario(SAMPLE());
 // テーマ一覧の「チュートリアルから始める」で開いたときは、すぐにチュートリアルを始める
@@ -1856,6 +2343,7 @@ function runSelfTest() {
     check('ケース6 RSA鍵交換を残すと不合格', !ok('mizunara'));
 
     guideTests(check, renderTools);
+    reportTests(check);
 
     // ---- 画面の操作 ----
     setView('home');
@@ -1900,7 +2388,9 @@ function runSelfTest() {
     openWindow('ca');
     winBodyEl.querySelector('[data-revoke="leaf-mzn"]').click();
     $('report-btn').click();
-    check('画面の操作で直して報告すると解決', state.caseRun.solved && infoBody.textContent.includes('原因'), JSON.stringify(state.caseRun.items));
+    check('画面の操作で直して報告すると解決', state.caseRun.solved && reportShown(), JSON.stringify(state.caseRun.items));
+    reportAnswer(true);
+    check('報告書を出すと解説（原因）が出る', infoBody.textContent.includes('原因'));
     setView('free');
     // ---- 見やすさ：文字の大きさと色のコントラスト（WCAG 2.1 AA） ----
     // 本文（説明・表・記録・ボタンなど）は18px以上。図の中のラベル（機器の箱、凡例、時刻、吹き出し）は15px以上。
@@ -1948,6 +2438,7 @@ function runSelfTest() {
         startCase(cs.id); audit('ケース「' + cs.company + '」');
         $('hint-btn')?.click(); $('hint-btn')?.click(); $('hint-btn')?.click(); $('report-btn')?.click(); audit('ヒントと報告');
         state.selected = { kind: 'debrief' }; renderInfo(); audit('解説');
+        reportAudit(cs, audit);
       }
       setView('free');
       for (const cls of ['', 'good', 'bad', 'head', 'summary']) log('見やすさの確認用の記録です', cls);

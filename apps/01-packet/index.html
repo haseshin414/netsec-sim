@@ -579,6 +579,39 @@
   .tut-list li.now { font-weight: bold; }
   .tut-list li.done { color: var(--muted); }
   .win-close { white-space: nowrap; flex: none; }
+  /*@@REPORT-KIT-CSS@@*/
+  /* ===== 報告書（全テーマ共通。src/shared/report-kit.css） ===== */
+  .report-dlg { position: fixed; inset: 0; z-index: 900; background: rgba(17, 17, 17, 0.55); display: flex; align-items: center; justify-content: center; padding: 1rem; font-size: 19px; line-height: 1.6; }
+  .report-dlg[hidden] { display: none !important; }
+  .rep-box { background: #ffffff; color: #111111; border: 3px solid #0a4a8a; border-radius: 10px; width: min(980px, 100%); max-height: calc(100vh - 2rem); display: flex; flex-direction: column; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+  .rep-head { padding: 0.6rem 1.1rem 0.3rem; border-bottom: 2px solid #5b6670; }
+  .rep-head h2 { margin: 0; font-size: 1.3rem; color: #0a4a8a; outline: none; }
+  .rep-head p { margin: 0.2rem 0 0.3rem; }
+  .rep-body { overflow-y: auto; padding: 0.4rem 1.1rem 0.6rem; flex: 1 1 auto; }
+  .rep-foot { border-top: 2px solid #5b6670; padding: 0.5rem 1.1rem 0.7rem; background: #f4f6f8; border-radius: 0 0 10px 10px; }
+  .rep-foot .btn-row { margin: 0.2rem 0 0; }
+  .rep-q { border: 2px solid #5b6670; border-radius: 8px; margin: 0.7rem 0; padding: 0.3rem 0.8rem 0.6rem; }
+  .rep-q legend { font-weight: bold; color: #0a4a8a; padding: 0 0.3rem; font-size: 1.1rem; }
+  .rep-lead { margin: 0.1rem 0 0.4rem; }
+  .rep-opt { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.45rem 0.6rem; margin: 0.3rem 0; border: 2px solid #c3cad1; border-radius: 6px; cursor: pointer; }
+  .rep-opt:hover { border-color: #0a4a8a; }
+  .rep-opt input { width: 1.25rem; height: 1.25rem; margin-top: 0.25rem; flex: none; accent-color: #0a4a8a; }
+  .rep-opt:has(input:checked) { border-color: #0a4a8a; background: #e3eefa; }
+  .rep-opt:focus-within { outline: 3px solid #d35400; outline-offset: 1px; }
+  .rep-opt.done { display: block; cursor: default; }
+  .rep-opt.done.chosen { border-color: #0a4a8a; border-width: 3px; }
+  .rep-kind { font-weight: bold; color: #3d4650; margin-right: 0.3rem; }
+  .rep-mark { font-weight: bold; margin-right: 0.6rem; }
+  .rep-mark.ok { color: #1d6b3a; }
+  .rep-mark.ng { color: #a61b1b; }
+  .rep-you { display: inline-block; font-weight: bold; color: #ffffff; background: #0a4a8a; border-radius: 4px; padding: 0 0.4rem; }
+  .rep-why { margin-top: 0.25rem; padding-left: 0.8rem; border-left: 4px solid #c3cad1; color: #111111; }
+  .rep-exam { margin: 0.6rem 0 0.3rem; }
+  .rep-score { margin: 0 0 0.3rem; }
+  .rep-score .stars { color: #8a4b00; letter-spacing: 0.1em; }
+  .rep-msg { margin: 0; color: #a61b1b; font-weight: bold; min-height: 0; }
+  .rep-msg:empty { display: none; }
+  /*@@REPORT-KIT-CSS-END@@*/
 </style>
 </head>
 <body>
@@ -2571,9 +2604,10 @@ function framePanel(f) {
 function debriefPanel() {
   const cs = currentCase(), r = state.caseRun;
   if (!cs || !r?.solved) return INFO.home;
+  if (!r.report) return reportPending();
   const e = cs.explain;
   return `<h3>解決しました <span class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</span></h3>
-    <p>判定 ${r.reports} 回／ヒント ${r.hints} 個</p>
+    <p>判定 ${r.reports} 回／ヒント ${r.hints} 個</p>${reportSummary(r)}
     <h3>原因</h3><p>${e.cause}</p>
     <h3>なぜその症状になったか</h3><p>${e.why}</p>
     <h3>対応</h3><p>${e.fix}</p>
@@ -3115,11 +3149,7 @@ function reportCase() {
   r.items = items;
   if (ok) {
     r.solved = true;
-    r.stars = (r.hints === 0 && r.reports <= 1) ? 3 : (r.hints <= 1 && r.reports <= 3) ? 2 : 1;
-    const prev = state.progress[cs.id];
-    if (!prev || prev.stars < r.stars) { state.progress[cs.id] = { stars: r.stars }; saveProgress(); }
-    log(`ケース解決！ 評価 ${'★'.repeat(r.stars)}（判定 ${r.reports} 回、ヒント ${r.hints} 個）`, 'good');
-    state.selected = { kind: 'debrief' };
+    caseSolved(cs, r);
   } else {
     log(`対応完了を報告しましたが、まだ回復していない通信があります（${items.filter(([, v]) => !v).length} 件）。`, 'bad');
   }
@@ -3260,6 +3290,7 @@ function whereText() {
   return GUIDE_SUB;
 }
 function renderWhere() {
+  syncReport();
   const sub = $('app-sub'), place = currentPlace();
   sub.textContent = whereText();
   sub.classList.toggle('where', place !== 'home');
@@ -3334,7 +3365,7 @@ function caseTop(cs, r, idx, dis) {
 }
 // 判定の結果（確かめたことごとに ✓／✗）と、解決したときの案内
 function caseResults(r) {
-  return `${r.solved ? `<div class="msg ok"><strong>解決しました ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</strong><br>説明の欄に解説があります。<button class="btn sub btn-small" id="debrief-btn">解説を見る</button>${nextButtons()}</div>` : ''}
+  return `${solvedMsg(r)}
     ${r.items ? `<h3>判定の結果（確かめたこと）${r.solved ? '：解決！' : `：まだ ${r.items.filter(([, v]) => !v).length} 件`}</h3><ul class="checklist">${r.items.map(([label, v]) => `<li><span class="${v ? 'ok' : 'ng'}">${v ? '✓ できた' : '✗ まだ'}</span>　${label}</li>`).join('')}</ul>` : ''}`;
 }
 // チュートリアルの案内（画面の下に固定。光らせる場所に重なるときは反対側へ）
@@ -3410,15 +3441,471 @@ function guideTests(check, rerenderCase) {
   $('report-btn').click();
   { const lis = [...panel.querySelectorAll('.checklist li')];
     check('案内：判定の結果に、確かめたことごとに ✓／✗ が出る', lis.length === state.caseRun.items.length && lis.length > 0 && lis.every(li => /^[✓✗]/.test(li.textContent.trim())) && lis.some(li => li.textContent.includes('✗'))); }
-  state.caseRun.solved = true; state.caseRun.stars = 1; rerenderCase();
+  state.caseRun.solved = true; state.caseRun.inv = 1; state.caseRun.report = { first: { score: 4 }, last: { score: 4 }, tries: 1 }; state.caseRun.stars = 1; rerenderCase();
   check('案内：解決画面に「次のケースへ」と「ケース一覧へ」', !!panel.querySelector(`[data-go-case="${CASES[3].id}"]`) && !!panel.querySelector('[data-go-list]'));
   panel.querySelector(`[data-go-case="${CASES[3].id}"]`).click();
   check('案内：「次のケースへ」で次のケースが始まる', state.caseId === CASES[3].id && !state.caseRun.solved);
-  startCase(CASES[CASES.length - 1].id); render(); state.caseRun.solved = true; rerenderCase();
+  startCase(CASES[CASES.length - 1].id); render(); state.caseRun.solved = true; state.caseRun.inv = 1; state.caseRun.report = { first: { score: 4 }, last: { score: 4 }, tries: 1 }; rerenderCase();
   check('案内：最後のケースでは「次のケースへ」が出ない', !panel.querySelector('[data-go-case]') && !!panel.querySelector('[data-go-list]'));
   state.progress = loadProgress(); state.tutDone = loadTutDone();
 }
 
+/*@@REPORTS@@*/
+// ===== 報告書のデータ（ケースごと）。各問いの最初の選択肢が正解。再発防止は、最初の2つが正解（技術・運用ルール）。画面では並べ替えて出す =====
+const REPORT_SALT = 0;
+const REPORTS = {
+  minato: {
+    exam: '原因の特定：構成図と設定値から「同じネットワーク宛てか、ゲートウェイ経由か」を判断し、通信できない理由を説明する',
+    ref: 'RFC 1122 3.3.1節（宛先が同じネットワークかどうかで、直接送るかゲートウェイに預けるかを決める）、RFC 826（ARP）',
+    cause: [
+      ['田中PCのデフォルトゲートウェイが、存在しないアドレス（192.168.1.254）になっていた', '正しい。この営業所のゲートウェイは 192.168.1.1 で、192.168.1.254 の機器はありません。'],
+      ['田中PCのIPアドレスが、ほかの営業PCと重複していた', '違う。重複していれば、同じネットワークの営業PCとの通信も不安定になり、ほかのPCにも症状が出ます。田中PCの同じネットワーク内への ping は通っていました。'],
+      ['ルータ1に、業務サーバのネットワークへの経路がなかった', '違う。経路がなければ、ほかの営業PCも業務システムを開けないはずです。症状は田中PCだけでした。'],
+      ['業務サーバが、新しいPCからの接続を受け付けない設定になっていた', '違う。パケットは田中PCから先へ出ていません（ゲートウェイのMACアドレスが分からず、送れていない）。サーバまで届いていないので、サーバの設定は関係ありません。'],
+    ],
+    mech: [
+      ['別のネットワーク宛てはゲートウェイに預けるが、そのアドレスのMACアドレスをARPで尋ねても誰も答えないため、送れなかった', '正しい。同じネットワーク（192.168.1.0/24）の相手には直接届けるので ping は通り、別のネットワークの業務サーバ宛てだけが失敗しました。'],
+      ['ルータ1がパケットのTTLを減らしすぎて、途中で捨てた', '違う。パケットはルータ1まで届いていません。TTLが0になる問題は、経路のループなどで起きます。'],
+      ['スイッチが田中PCのMACアドレスをまだ覚えていないため、フレームを捨てた', '違う。スイッチは、宛先を覚えていないフレームを捨てずに、ほかの全ポートへ送ります（フラッディング）。'],
+      ['業務サーバが田中PCのIPアドレスを知らないため、返事を返せなかった', '違う。サーバは届いたパケットの送信元のIPアドレスに返事をします。そもそも要求がサーバに届いていませんでした。'],
+    ],
+    prevent: [
+      ['tech', 'DHCPで、IPアドレスとデフォルトゲートウェイを自動で配る', '正しい。手で入力しなくなるので、打ち間違いが起きません（RFC 2131）。'],
+      ['rule', 'PCの設定手順書とチェックリストを作り、設定後に別のネットワーク宛ての通信まで確かめる', '正しい。同じネットワーク内の ping だけでは、ゲートウェイの誤りに気づけません。確かめる範囲を手順で決めておきます。'],
+      ['tech', 'ルータ1に、田中PCだけのための経路を追加する', '違う。原因は田中PCの設定です。ルータに経路を足しても、田中PCはゲートウェイに預けられないままです。'],
+      ['tech', '田中PCのつながるスイッチのポートを、別のVLANに分ける', '違う。分けると同じネットワークの営業PCとも通信できなくなります。ゲートウェイの誤りとは関係ありません。'],
+      ['rule', 'つながらないときは、まずPCを再起動してから問い合わせるよう全社員に周知する', '違う。手で入力した誤った設定は、再起動しても残ります。'],
+      ['rule', '問題の起きたPCは、すぐに初期化して設定し直す運用にする', '違う。同じ手順で手入力すれば、同じ誤りが起こり得ます。原因の記録も残りません。'],
+    ],
+  },
+  sakura: {
+    exam: '原因の特定：ARP表の内容から、IPアドレスの重複を読み取る。「つながったりつながらなかったり」という症状の理由を説明する',
+    ref: 'RFC 826（ARP：後から届いた応答で表が書き換わる）、RFC 5227（IPv4アドレスの重複の検出）、RFC 9293 3.10.7.1節（待ち受けていないポートへの接続にはRSTを返す）',
+    cause: [
+      ['新しく置いたプリンタに、予約サーバと同じIPアドレス（192.168.10.20）が固定で付いていた', '正しい。同じアドレスを2台が名乗っていたため、受付PCの接続先が入れ替わっていました。'],
+      ['予約サーバが重く、ときどき応答が遅れていた', '違う。サーバが重いだけなら、遅くはなっても「RSTが返って開けない」ことにはなりません。ARP表のMACアドレスが入れ替わっていました。'],
+      ['受付PCとスイッチの間のケーブルが、ときどき抜けかけていた', '違う。ケーブルの問題なら、予約サーバ以外との通信も同じように途切れます。受付PCのARP表で、予約サーバのアドレスのMACアドレスが入れ替わっていたことが手がかりです。'],
+      ['スイッチのMACアドレス表がいっぱいになり、フレームを送れなくなっていた', '違う。表があふれても、スイッチは知らない宛先へフラッディングするので届きます。ここではARP表の中身が原因でした。'],
+    ],
+    mech: [
+      ['ARPで尋ねると2台が応答し、受付PCのARP表に残った方の機器に接続するため、結果が変わった', '正しい。プリンタの応答が残るとプリンタに接続し、443番で待ち受けていないのでRSTが返ります。予約サーバの応答で上書きされると開けます。'],
+      ['予約サーバとプリンタが、交互に止まったり動いたりしていた', '違う。どちらの機器も動き続けています。変わっていたのは、受付PCのARP表に残ったMACアドレスです。'],
+      ['スイッチが2台の機器のうち、近い方にだけフレームを送るため', '違う。スイッチは宛先MACアドレスで送り先を決めます。IPアドレスは見ていません。どのMACアドレスに送るかは、受付PCのARP表で決まります。'],
+      ['DHCPサーバが、同じアドレスを受付PCに何度も配り直していた', '違う。重複していたのはプリンタと予約サーバのアドレスで、どちらも固定で設定されていました。'],
+    ],
+    prevent: [
+      ['tech', '機器にアドレスを付けるときに、そのアドレスが使われていないかをARPで確かめる仕組み（アドレスの重複検出）を有効にする', '正しい。RFC 5227 の方法で、使う前に重複に気づけます。'],
+      ['rule', 'IPアドレスの割り当て台帳を作り、固定で使う番号と、DHCPで配る範囲を分けて管理する', '正しい。業者が機器を置くときも、台帳で空いている番号を確かめてから設定します。'],
+      ['tech', '予約サーバのIPアドレスを、ときどき別の番号に変える', '違う。番号を変えても、台帳がなければまた重複が起こり得ます。PCの設定も直す必要があり、混乱が増えます。'],
+      ['tech', 'スイッチのポートを全部、通信速度を固定する設定にする', '違う。速度の設定は、IPアドレスの重複と関係ありません。'],
+      ['rule', 'つながらないときは、受付の人が予約サーバを再起動するルールにする', '違う。再起動すると一時的に予約サーバの応答が届いて直ったように見えますが、重複は残ります。'],
+      ['rule', 'プリンタなどの周辺機器は、ネットワークにつながないルールにする', '違う。業務に必要な機器まで使えなくなります。アドレスの管理で防げます。'],
+    ],
+  },
+  hikari: {
+    exam: '原因の特定と対策：レイヤ2のループと、冗長化（予備の経路）を安全に使うためのSTPの役割を説明する',
+    ref: 'IEEE 802.1D（MACブリッジ：ブロードキャストは受け取ったポート以外へ送る。STPで輪の一部を止める）',
+    cause: [
+      ['会議室のスイッチが2台のスイッチの両方にケーブルでつながれ、輪（ループ）ができていた', '正しい。「中央 → 島A → 会議室 → 島B → 中央」の輪ができていました。'],
+      ['原稿サーバの台数が足りず、全員の接続を受け付けられなかった', '違う。サーバの処理が追いつかないだけなら、サーバ以外との通信はできます。ここでは社内のどこにもつながりませんでした。'],
+      ['中央のスイッチが故障していた', '違う。故障ならケーブルを1本抜いても直りません。輪を切ると回復したことから、ループが原因です。'],
+      ['誰かのPCがウイルスに感染し、大量の通信を出していた', '違う。症状は似ていますが、増え続けていたのは、輪の中を回るブロードキャストでした。特定のPCが送り続けていたのではありません。'],
+    ],
+    mech: [
+      ['ブロードキャストが輪の中を回り続けて増え、MACアドレス表も書き換わり続けたため、正しく送れなくなった', '正しい。ブロードキャストストームと、MACアドレスのフラッピング（表の書き換わり）が同時に起きていました。'],
+      ['ルータがパケットのTTLを減らし、0になったパケットを捨て続けた', '違う。輪ができたのはスイッチの間（レイヤ2）です。イーサネットのフレームにはTTLがないので、回り続けます。'],
+      ['スイッチが、同じMACアドレスを2つのポートで覚えられないため、全部のフレームを捨てた', '違う。スイッチは表を上書きし続けます（捨てるのではない）。その結果、送る先が次々に変わって届かなくなります。'],
+      ['IPアドレスが2台で重複し、ARPの応答が入れ替わった', '違う。アドレスの重複は起きていません。ARP要求そのものが輪の中で増え続けていました。'],
+    ],
+    prevent: [
+      ['tech', 'スイッチでSTP（スパニングツリー）を有効にし、輪ができても一部のポートを自動で止める', '正しい。予備の経路（冗長化）を残しながら、ループを防げます。'],
+      ['rule', '会議室など誰でも触れる場所のスイッチと配線のルールを決め、つなぎ替えは担当者が行う', '正しい。今回は、会議室でケーブルを追加したことが原因でした。'],
+      ['tech', 'スイッチをすべて、もっと速いもの（10Gbps）に取り替える', '違う。速くしても、輪の中を回るフレームは増え続けます。'],
+      ['tech', '原稿サーバのIPアドレスを、別のネットワークに移す', '違う。ループはスイッチの間で起きているので、サーバのアドレスを変えても防げません。'],
+      ['rule', 'つながらなくなったら、全員がPCを再起動するルールにする', '違う。輪が残っている限り、再起動してもまたストームが起きます。'],
+      ['rule', 'ケーブルの色を部署ごとに決める', '違う。色分けは配線を見分ける助けにはなりますが、それだけでは輪ができるのを防げません。'],
+    ],
+  },
+  hokuto: {
+    exam: '原因の特定：経路表を読み取り、「行きは届くのに帰りが届かない」理由を説明する。ロンゲストマッチの理解も問われる',
+    ref: 'RFC 1812 5.2.4.3節（経路の選び方）、5.2.7.1節（宛先到達不能）、RFC 792（ICMP）',
+    cause: [
+      ['本社ルータの経路に誤りがあった（工場宛ての次の行き先が届かないアドレスで、倉庫宛ての経路はなかった）', '正しい。2か所とも直す必要がありました。'],
+      ['工場ルータと倉庫ルータに、本社への経路がなかった', '違う。工場・倉庫からの要求は、生産管理サーバまで届いていました。行きの経路はあります。'],
+      ['生産管理サーバのデフォルトゲートウェイが間違っていた', '違う。サーバは本社ルータに返事を預けていました。本社ルータから先の経路がなかったのが原因です。'],
+      ['工場と倉庫のPCのIPアドレスが重複していた', '違う。重複していれば、同じネットワーク内でも不安定になります。工場（10.2.1.0/24）と倉庫（10.3.1.0/24）は別のネットワークです。'],
+    ],
+    mech: [
+      ['要求はサーバまで届いたが、返事を中継する本社ルータに工場・倉庫への経路がなく、返事を捨てていた', '正しい。行きの経路と帰りの経路は、それぞれのルータが別々に決めます。本社ルータはサーバに「宛先到達不能」を返していました。'],
+      ['要求が工場ルータでTTL切れになり、捨てられていた', '違う。要求はサーバまで届いていました。TTL切れは経路のループなどで起きます。'],
+      ['本社ルータが、工場からのパケットをファイアウォールで止めていた', '違う。この構成にファイアウォールはありません。本社ルータは経路表を見て、返事の送り先を決められなかったのです。'],
+      ['サーバが、別のネットワークからの接続を受け付けない設定だった', '違う。サーバは返事を返していました（本社ルータが「宛先到達不能」を返したのは、その返事に対してです）。'],
+    ],
+    prevent: [
+      ['tech', '動的ルーティング（OSPFなど）で経路を自動でやりとりし、登録漏れを防ぐ', '正しい。拠点が増えても、経路を手で登録し忘れることがなくなります。'],
+      ['rule', '作業の前後で経路表を保存して見比べ、すべての拠点の組み合わせで往復の通信を確かめる手順にする（変更管理）', '正しい。片方向だけ確かめると、帰りの経路の誤りを見落とします。'],
+      ['tech', '本社ルータのデフォルトルートを消す', '違う。インターネットなどへの通信ができなくなります。工場・倉庫への経路がないことは直りません。'],
+      ['tech', '工場と倉庫のネットワークを、本社と同じアドレスの範囲（10.1.1.0/24）にそろえる', '違う。アドレスが重なり、ルータで分けられなくなります。'],
+      ['rule', '経路の設定は、作業者1人だけが分かるように記録を残さない', '違う。記録がないと、誤りを見つけにくく、引き継ぎもできません。'],
+      ['rule', '工場と倉庫の利用者に、本社のサーバは使わないよう周知する', '違う。業務に必要な通信をやめさせるだけで、原因は残ります。'],
+    ],
+  },
+  aoba: {
+    exam: '攻撃の手口と対策：ARPスプーフィングによる中間者攻撃のしくみと、ダイナミックARPインスペクション・802.1X などの対策の妥当性を評価する',
+    ref: 'RFC 826（ARPには、応答が本物かを確かめる仕組みがない）、IEEE 802.1X（ポート単位の認証）',
+    cause: [
+      ['会議室の情報コンセントにつながれた不審な機器が、「ゲートウェイは自分だ」という偽のARPを送っていた（ARPスプーフィング）', '正しい。経理PCのARP表で、ゲートウェイのIPアドレスに不審な機器のMACアドレスが結びついていました。'],
+      ['経理PCがウイルスに感染し、通信が遅くなっていた', '違う。遅いのは、通信が不審な機器を経由していたためです。ARP表とMACアドレス表を見ると、外から来た機器だと分かります。'],
+      ['ゲートウェイのルータが故障しかけて、遅くなっていた', '違う。ルータの故障なら、全員の通信が遅くなります。経理PCのARP表のゲートウェイのMACアドレスが、本物と違っていました。'],
+      ['経理PCとゲートウェイのIPアドレスが重複していた', '違う。重複しているのはIPアドレスではありません。不審な機器が、ゲートウェイのIPアドレスを自分のMACアドレスで名乗っていました。'],
+    ],
+    mech: [
+      ['経理PCは偽のARPでARP表を書き換えられ、ゲートウェイ宛ての通信を不審な機器に送っていた。不審な機器は中継していたので、通信はできたが遅く、中身も見られていた', '正しい。中間者攻撃です。中継が1回増えるので遅くなり、TTLも1つ少なくなります。'],
+      ['不審な機器が、経理PCの通信を全部止めていた', '違う。通信はできていました（不審な機器が中継していた）。そのため気づきにくい攻撃です。'],
+      ['スイッチが不審な機器に乗っ取られ、MACアドレス表を書き換えられていた', '違う。スイッチは正しく動いていました。書き換えられたのは経理PCのARP表です。'],
+      ['不審な機器が偽のDHCPサーバとして、経理PCに誤ったゲートウェイを配っていた', '違う。DHCPを使った攻撃もありますが、今回は経理PCのARP表が書き換えられていました（ゲートウェイのIPアドレスは正しいまま）。'],
+    ],
+    prevent: [
+      ['tech', 'スイッチのダイナミックARPインスペクションや、802.1X（認められた機器だけをつなげる）を使う', '正しい。偽のARPを捨てたり、認められない機器をつながせないようにしたりできます（製品の機能。RFCの定めではありません）。'],
+      ['rule', '使っていない情報コンセントのポートを無効にしておく運用と、機器をつなぐときの申請・確認の手順を決める', '正しい。今回は会議室の空いた情報コンセントが使われました。'],
+      ['tech', '経理PCのIPアドレスを、毎日変える', '違う。偽のARPはゲートウェイを名乗るので、経理PCのアドレスを変えても防げません。'],
+      ['tech', 'ゲートウェイのルータを、もっと速い機種に取り替える', '違う。遅いのは中継のせいです。ルータを速くしても横取りは防げません。'],
+      ['rule', '通信が遅いときは、まず経理PCを再起動するよう周知する', '違う。再起動しても、偽のARPがまた届けば同じことが起きます。証拠（ARP表）も消えてしまいます。'],
+      ['rule', '会議室の利用を、社員だけに限るルールにする', '違う。それだけでは、社員が私物の機器をつないだ場合などを防げません。機器をつなぐときの確認が必要です。'],
+    ],
+  },
+  tsubasa: {
+    exam: '複数の原因の切り分け：TTLと経路のループ（traceroute の結果の読み取り）、待ち受けていないポートへのRSTを組み合わせて原因を説明する',
+    ref: 'RFC 1812 5.3.1節（TTL）、RFC 792（ICMP 時間超過）、RFC 9293 3.10.7.1節（RST）',
+    cause: [
+      ['原因は2つ：境界ルータのデフォルトルートが社内ルータを向いていたこと（経路のループ）と、WebサーバがHTTPS（443番）で待ち受けていなかったこと', '正しい。片方だけ直しても回復しませんでした。'],
+      ['インターネット回線が切れていた', '違う。回線が切れていれば、お客様からの要求もWebサーバに届きません。要求は届いていました。'],
+      ['Webサーバの証明書の期限が切れていた', '違う。証明書の問題なら、TCPの接続はできてからブラウザが警告を出します。今回はTCPの接続の段階で失敗していました。'],
+      ['お客様のPCのDNSの設定が間違っていた', '違う。社内からも、お客様からも同じように失敗していました。名前ではなく、経路と待ち受けの問題です。'],
+    ],
+    mech: [
+      ['返事が境界ルータと社内ルータの間を往復してTTLが0になり捨てられた。社内からは届くが、443番で待ち受けていないのでRSTが返った', '正しい。2つの原因で、症状の出方が違いました。'],
+      ['Webサーバがお客様のアドレスを拒否リストに入れていた', '違う。この構成に拒否リストはありません。返事は送られていましたが、途中でTTL切れになっていました。'],
+      ['境界ルータがお客様からの要求を、TTL切れで捨てていた', '違う。要求（行き）はWebサーバまで届いていました。ループしていたのは、インターネットへ向かう返事（帰り）です。'],
+      ['社内ルータがWebサーバの返事を、ファイアウォールで止めていた', '違う。この構成にファイアウォールはありません。社内ルータはデフォルトルートに従って、境界ルータへ送り返していました。'],
+    ],
+    prevent: [
+      ['tech', '外部からHTTPSで接続できるかを、定期的に自動で確かめる監視を入れる', '正しい。メンテナンスのあとも、すぐに異常に気づけます。'],
+      ['rule', 'メンテナンスの手順書と元に戻す手順（切り戻し）を用意し、設定の変更点をほかの人が確認（レビュー）する', '正しい。デフォルトルートの打ち間違いは、レビューで見つけられます。'],
+      ['tech', 'ルータのTTLの初期値を、255に増やす', '違う。ループしていれば、TTLをいくつにしても、いずれ0になって捨てられます。'],
+      ['tech', 'Webサーバを2台に増やす', '違う。経路のループは、サーバを増やしても直りません。2台とも待ち受けの設定が誤っていれば同じです。'],
+      ['rule', 'メンテナンスは、作業者1人で素早く終わらせるルールにする', '違う。確認する人がいないと、今回のような打ち間違いを見落とします。'],
+      ['rule', 'メンテナンスの翌朝に、お客様からの問い合わせがあれば対応するルールにする', '違う。お客様が気づくまで、サイトが止まったままになります。作業の直後に確かめるべきです。'],
+    ],
+  },
+};
+/*@@REPORTS-END@@*/
+/*@@REPORT-KIT@@*/
+// ===== 報告書（全テーマ共通。src/shared/report-kit.js を tools/sync-report-kit.pl で各テーマに入れる） =====
+// 通信の判定に合格したあと、原因・しくみ・再発防止策を選んで提出する。
+// 評価（★）は「調べ方（ヒントの数・判定の回数）」と「報告書（最初の提出の正解数）」の低いほうになる。
+// データ（REPORTS）は、最初の選択肢が正解の形で書く。画面では決まった規則で並べ替えて、正解の位置が偏らないようにする。
+const REPORT_KIND = { tech: '技術の対策', rule: '運用・ルールの対策' };
+const REPORT_RULE = '評価の決め方：<strong>調べ方</strong>（ヒントなし・1回目の判定で合格 → ★3、ヒント1個まで・判定3回まで → ★2、それ以外 → ★1）と、<strong>報告書</strong>（最初の提出で4問中4問正解 → ★3、2〜3問 → ★2、0〜1問 → ★1）の、<strong>低いほう</strong>が評価になります。報告書は何度でも出し直せますが、評価は最初の提出で決まります。';
+// 再発防止策の正解2つの位置（ケースごとに順に使う）
+const REPORT_PAIRS = [[1, 4], [0, 3], [2, 5], [3, 4], [0, 5], [1, 2], [2, 4], [0, 1], [3, 5]];
+
+function reportData(cs) {
+  if (cs._report) return cs._report;
+  const R = (typeof REPORTS !== 'undefined' && REPORTS[cs.id]) || cs.report;
+  if (!R) return null;
+  const idx = CASES.indexOf(cs), salt = (typeof REPORT_SALT === 'number' ? REPORT_SALT : 0);
+  const tidy = (w) => String(w).replace(/^(正しい|違う)。/, '');
+  const place = (list, pos) => { const ok = list[0], rest = list.slice(1); rest.splice(pos, 0, ok); return rest; };
+  const one = (arr, pos) => place(arr.map(([t, why], i) => ({ t, why: tidy(why), ok: i === 0 })), pos % arr.length);
+  // 再発防止：0=技術の正解、1=運用・ルールの正解、2〜=間違い（kind は各選択肢の3番目）
+  const pv = R.prevent.map(([kind, t, why], i) => ({ kind, t, why: tidy(why), ok: i < 2 }));
+  const pair = REPORT_PAIRS[(idx + salt) % REPORT_PAIRS.length].filter(p => p < pv.length);
+  const order = new Array(pv.length).fill(null);
+  const goods = (idx % 2) ? [pv[1], pv[0]] : [pv[0], pv[1]];
+  order[pair[0]] = goods[0]; order[pair[1]] = goods[1];
+  const bads = pv.slice(2);
+  for (let i = 0; i < order.length; i++) if (!order[i]) order[i] = bads.shift();
+  cs._report = {
+    exam: R.exam, ref: R.ref,
+    cause: one(R.cause, idx + salt),
+    mech: one(R.mech, idx * 3 + salt + 1),
+    prevent: order,
+  };
+  return cs._report;
+}
+
+// 調べ方の評価（判定に合格したときに決まる）
+function investStars(r) { return (r.hints === 0 && r.reports <= 1) ? 3 : (r.hints <= 1 && r.reports <= 3) ? 2 : 1; }
+function reportStars(score) { return score >= 4 ? 3 : score >= 2 ? 2 : 1; }
+
+// 判定に合格したとき（各テーマの reportCase から呼ぶ）
+function caseSolved(cs, r) {
+  r.inv = investStars(r);
+  r.stars = 0;
+  r.report = null;
+  r.picks = { cause: -1, mech: -1, prevent: [] };
+  log(`通信が回復しました（判定 ${r.reports} 回、ヒント ${r.hints} 個）。最後に報告書を書いてください。`, 'good');
+  state.selected = null;
+  state.reportOpen = true;
+  r.view = 'form';
+}
+
+// 解決したときの左の欄のメッセージ
+function solvedMsg(r) {
+  if (!r.solved) return '';
+  if (!r.report) return `<div class="msg ok"><strong>通信が回復しました</strong><br>最後に、原因と再発防止策をまとめた<strong>報告書</strong>を書くと、評価と解説が出ます。<div class="btn-row"><button class="btn" data-report-open="1">報告書を書く</button></div></div>`;
+  return `<div class="msg ok"><strong>解決しました ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</strong>（報告書 ${r.report.first.score} / 4 問正解）<br>説明の欄に解説があります。<div class="btn-row"><button class="btn sub btn-small" id="debrief-btn">解説を見る</button><button class="btn sub btn-small" data-report-open="1">報告書を見る</button></div>${nextButtons()}</div>`;
+}
+
+// 解説の欄：報告書を出す前は、解説を出さない（答えが分かってしまうため）
+function reportPending() {
+  return `<h3>報告書を書いてください</h3><p>通信は回復しました。報告書（原因・しくみ・再発防止策）を提出すると、評価と解説が出ます。</p><button class="btn" data-report-open="1">報告書を書く</button>`;
+}
+function reportSummary(r) {
+  if (!r.report) return '';
+  const f = r.report.first;
+  return `<p>報告書（最初の提出）：4問中 <strong>${f.score}</strong> 問正解 → 報告書の評価 ${'★'.repeat(reportStars(f.score))}／調べ方の評価 ${'★'.repeat(r.inv)}</p><p class="hint-small">${REPORT_RULE}</p>`;
+}
+
+function reportDlg() {
+  let d = document.getElementById('report-dlg');
+  if (!d) {
+    d = document.createElement('div');
+    d.id = 'report-dlg'; d.className = 'report-dlg'; d.hidden = true;
+    d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'report-title');
+    document.body.appendChild(d);
+    d.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeReport(); });
+  }
+  return d;
+}
+function reportShown() { const d = document.getElementById('report-dlg'); return !!d && !d.hidden; }
+
+function openReport() {
+  const r = state.caseRun;
+  if (!inCase() || !r?.solved) return false;   // 判定に合格する前は出さない
+  state.reportOpen = true;
+  r.view = r.report ? 'result' : 'form';
+  renderReport();
+  return true;
+}
+function closeReport() {
+  state.reportOpen = false;
+  const d = reportDlg(); d.hidden = true;
+  const lay = document.getElementById('layout'); if (lay) lay.inert = false;
+}
+
+function renderReport() {
+  const d = reportDlg(), cs = currentCase(), r = state.caseRun;
+  if (!state.reportOpen || !inCase() || !r?.solved || !reportData(cs)) { d.hidden = true; const lay = document.getElementById('layout'); if (lay) lay.inert = false; return; }
+  const R = reportData(cs), p = r.picks, result = r.view === 'result' && r.report;
+  const last = result ? r.report.last : null;
+  const idx = CASES.indexOf(cs);
+  const opt = (q, o, i, type) => {
+    const chosen = result ? (q === 'prevent' ? last.prevent.includes(i) : last[q] === i) : (q === 'prevent' ? p.prevent.includes(i) : p[q] === i);
+    const kind = o.kind ? `<span class="rep-kind">［${REPORT_KIND[o.kind]}］</span>` : '';
+    if (!result) {
+      return `<label class="rep-opt"><input type="${type}" name="rep-${q}" value="${i}" ${chosen ? 'checked' : ''}><span>${kind}${o.t}</span></label>`;
+    }
+    const mark = o.ok ? '<span class="rep-mark ok">✓ 正しい</span>' : '<span class="rep-mark ng">✗ 違う</span>';
+    return `<div class="rep-opt done ${chosen ? 'chosen' : ''}"><div>${mark}${chosen ? '<span class="rep-you">あなたの答え</span>' : ''}</div><div>${kind}${o.t}</div><div class="rep-why">${o.why}</div></div>`;
+  };
+  const group = (q, title, lead, type) => `<fieldset class="rep-q"><legend>${title}</legend><p class="rep-lead">${lead}</p>${R[q].map((o, i) => opt(q, o, i, type)).join('')}</fieldset>`;
+  const scoreLine = result ? (() => {
+    const f = r.report.first;
+    return `<p class="rep-score">今回の答え：4問中 <strong>${last.score}</strong> 問正解。<br>評価（最初の提出で決定）：<strong class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</strong>（調べ方 ${'★'.repeat(r.inv)}、報告書 ${f.score} / 4 問）</p>`;
+  })() : '';
+  d.innerHTML = `<div class="rep-box">
+    <div class="rep-head"><h2 id="report-title" tabindex="-1">報告書：ケース${idx + 1}　${cs.company}</h2>
+      <p>${result ? '答え合わせです。選択肢ごとに、なぜ正しいか・なぜ違うかを読みましょう。' : '直した内容を、ほかの人に説明するつもりで答えましょう。'}</p></div>
+    <div class="rep-body">
+      ${group('cause', '(1) 原因', '何が原因でしたか。1つ選んでください。', 'radio')}
+      ${group('mech', '(2) なぜその症状になったか（しくみ）', '症状が出たしくみを、1つ選んでください。', 'radio')}
+      ${result && R.ref ? `<p class="source">しくみの根拠：${R.ref}</p>` : ''}
+      ${group('prevent', '(3) 再発防止策', '<strong>2つ</strong>選んでください。正解は「技術の対策」と「運用・ルールの対策」が1つずつです。', 'checkbox')}
+      <p class="rep-exam"><strong>支援士試験での問われ方：</strong>${R.exam}</p>
+      <p class="hint-small">${REPORT_RULE}</p>
+    </div>
+    <div class="rep-foot">
+      ${scoreLine}
+      <p class="rep-msg" id="rep-msg" role="status"></p>
+      <div class="btn-row">
+        ${result
+          ? `<button class="btn" id="rep-debrief">解説を見る</button><button class="btn sub" id="rep-retry">もう一度答える</button><button class="btn sub" id="rep-close">閉じる</button>`
+          : `<button class="btn" id="rep-submit">提出する</button><button class="btn sub" id="rep-close">${r.report ? '答え合わせに戻る' : 'あとで書く'}</button>`}
+      </div>
+    </div></div>`;
+  const wasHidden = d.hidden;
+  d.hidden = false;
+  const lay = document.getElementById('layout'); if (lay) lay.inert = true;
+  if (!result) {
+    d.querySelectorAll('input').forEach(inp => {
+      inp.onchange = () => {
+        const q = inp.name.slice(4), v = Number(inp.value);
+        if (q === 'prevent') p.prevent = [...d.querySelectorAll('input[name="rep-prevent"]:checked')].map(x => Number(x.value));
+        else p[q] = v;
+        const m = document.getElementById('rep-msg'); if (m) m.textContent = '';
+      };
+    });
+    document.getElementById('rep-submit').onclick = () => submitReport();
+    document.getElementById('rep-close').onclick = () => { if (r.report) { r.view = 'result'; renderReport(); } else closeReport(); };
+  } else {
+    document.getElementById('rep-debrief').onclick = () => { closeReport(); state.selected = { kind: 'debrief' }; render(); };
+    document.getElementById('rep-retry').onclick = () => { r.picks = { cause: -1, mech: -1, prevent: [] }; r.view = 'form'; renderReport(); };
+    document.getElementById('rep-close').onclick = () => closeReport();
+  }
+  if (wasHidden || r._lastView !== r.view) { const h = document.getElementById('report-title'); if (h) h.focus({ preventScroll: true }); d.querySelector('.rep-body').scrollTop = 0; }
+  r._lastView = r.view;
+}
+
+// 画面を描き直すたびに呼ぶ：出す場面でなければ隠し、出すべきなのに隠れていれば出す（出ているときは描き直さない）
+function syncReport() {
+  const d = document.getElementById('report-dlg'), r = state.caseRun;
+  const want = state.reportOpen && inCase() && r?.solved;
+  if (!want) { if (d && !d.hidden) { d.hidden = true; const lay = document.getElementById('layout'); if (lay) lay.inert = false; } return; }
+  if (!d || d.hidden) { r.view = r.view || (r.report ? 'result' : 'form'); renderReport(); }
+}
+
+function scoreReport(R, p) {
+  return (R.cause[p.cause]?.ok ? 1 : 0) + (R.mech[p.mech]?.ok ? 1 : 0) + p.prevent.filter(i => R.prevent[i]?.ok).length;
+}
+function submitReport() {
+  const cs = currentCase(), r = state.caseRun, R = reportData(cs), p = r.picks;
+  const msg = document.getElementById('rep-msg');
+  const missing = [p.cause < 0 && '(1) 原因', p.mech < 0 && '(2) しくみ', p.prevent.length !== 2 && `(3) 再発防止策（2つ。いま${p.prevent.length}つ）`].filter(Boolean);
+  if (missing.length) { if (msg) msg.textContent = `まだ答えていない問いがあります：${missing.join('、')}`; return false; }
+  const score = scoreReport(R, p);
+  const ans = { cause: p.cause, mech: p.mech, prevent: p.prevent.slice(), score };
+  if (!r.report) {
+    r.report = { first: ans, last: ans, tries: 1 };
+    r.stars = Math.min(r.inv, reportStars(score));
+    const prev = state.progress[cs.id];
+    if (!prev || prev.stars < r.stars) { state.progress[cs.id] = { stars: r.stars }; saveProgress(); }
+    log(`報告書を提出しました：4問中 ${score} 問正解。ケース解決！ 評価 ${'★'.repeat(r.stars)}（判定 ${r.reports} 回、ヒント ${r.hints} 個）`, 'good');
+  } else {
+    r.report.last = ans; r.report.tries++;
+    log(`報告書を出し直しました：4問中 ${score} 問正解（評価は最初の提出のまま）。`, 'muted');
+  }
+  r.view = 'result';
+  renderReport();
+  render();
+  return true;
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-report-open]');
+  if (b && !b.disabled) openReport();
+});
+
+// ---- 自動テスト：報告書 ----
+function reportTests(check) {
+  const KEY = typeof PROGRESS_KEY !== 'undefined' ? PROGRESS_KEY : null;
+  let saved = null; try { saved = KEY ? localStorage.getItem(KEY) : null; } catch (e) { /* 読めなくてもよい */ }
+  // データの決まり
+  const bad = [];
+  for (const cs of CASES) {
+    const R = reportData(cs);
+    if (!R) { bad.push(cs.id + '：データなし'); continue; }
+    const okN = (a) => a.filter(o => o.ok).length;
+    if (R.cause.length !== 4 || okN(R.cause) !== 1) bad.push(cs.id + '：原因');
+    if (R.mech.length !== 4 || okN(R.mech) !== 1) bad.push(cs.id + '：しくみ');
+    if (R.prevent.length < 5 || R.prevent.length > 6 || okN(R.prevent) !== 2) bad.push(cs.id + '：再発防止の数');
+    const goods = R.prevent.filter(o => o.ok).map(o => o.kind).sort().join(',');
+    if (goods !== 'rule,tech') bad.push(cs.id + '：再発防止の正解の種類 ' + goods);
+    if (R.prevent.some(o => !REPORT_KIND[o.kind])) bad.push(cs.id + '：種類の名前');
+    if (!R.prevent.some(o => !o.ok && o.kind === 'tech') || !R.prevent.some(o => !o.ok && o.kind === 'rule')) bad.push(cs.id + '：間違いの選択肢に技術と運用の両方がない');
+    if ([...R.cause, ...R.mech, ...R.prevent].some(o => !o.t || !o.why)) bad.push(cs.id + '：理由のない選択肢');
+    if (!R.exam || !R.ref) bad.push(cs.id + '：試験での問われ方・根拠');
+  }
+  check(`報告書：全${CASES.length}件に報告書のデータがあり、選択肢の数と正解の数が決まりどおり`, bad.length === 0, bad.join(' / '));
+  check('報告書：再発防止の正解は「技術」と「運用・ルール」が1つずつ', CASES.every(cs => reportData(cs).prevent.filter(o => o.ok).map(o => o.kind).sort().join() === 'rule,tech'));
+  const pos = (q) => new Set(CASES.map(cs => reportData(cs)[q].findIndex(o => o.ok)));
+  const ppos = new Set(CASES.map(cs => reportData(cs).prevent.map((o, i) => o.ok ? i : '').join('')));
+  check('報告書：正解の位置がケースごとに偏らない（原因・しくみ・再発防止で、それぞれ3通り以上）', pos('cause').size >= 3 && pos('mech').size >= 3 && ppos.size >= 3, `${pos('cause').size}/${pos('mech').size}/${ppos.size}`);
+
+  const cs = CASES[0];
+  startCase(cs.id); render();
+  const r = state.caseRun;
+  check('報告書：判定に合格する前は報告書が出ない', !openReport() && !reportShown() && !document.querySelector('#tools [data-report-open], #case-panel [data-report-open]'));
+  $('report-btn').click();
+  check('報告書：直す前の報告では報告書が出ない', !r.solved && !reportShown());
+  // 合格したことにする（通信の判定は、各テーマのケースのテストで確かめている）
+  r.reports = 1; r.hints = 0; r.solved = true; caseSolved(cs, r); render(); renderReport();
+  const d = reportDlg();
+  check('報告書：判定に合格すると報告書が出る', reportShown() && d.querySelectorAll('input[name="rep-cause"]').length === 4 && d.querySelectorAll('input[name="rep-prevent"]').length >= 5);
+  { const b = $('rep-submit')?.getBoundingClientRect();
+    check('報告書：幅1366×高さ768で「提出する」が見える', !!b && b.height > 0 && b.top >= 0 && b.bottom <= Math.min(768, window.innerHeight) && b.right <= Math.min(1366, window.innerWidth), b ? `${Math.round(b.top)}-${Math.round(b.bottom)}` : 'なし'); }
+  { const R = reportData(cs), html = d.innerHTML, txt = d.textContent;
+    const leak = [...R.cause, ...R.mech, ...R.prevent].some(o => txt.includes(o.why.replace(/<[^>]+>/g, '').slice(0, 20)));
+    check('報告書：提出する前は、画面にもHTMLにも正解の印がない', !d.querySelector('.rep-mark, .rep-why, .ok, .ng, [data-ok]') && !/✓ 正しい|✗ 違う/.test(txt) && !leak && !/data-ok|class="[^"]*\bok\b/.test(html)); }
+  check('報告書：評価の決め方が画面に書いてある', d.textContent.includes('評価の決め方') && d.textContent.includes('低いほう'));
+  check('報告書：解決画面には「報告書を書く」が出て、出す前は「次のケースへ」が出ない', !!document.querySelector('[data-report-open]') && !document.querySelector('#tools [data-go-case], #case-panel [data-go-case]'));
+  state.selected = { kind: 'debrief' }; renderInfo();
+  check('報告書：出す前は解説（原因）を出さない', !infoBody.textContent.includes(cs.explain.cause.replace(/<[^>]+>/g, '').slice(0, 15)));
+  // 答えずに提出
+  $('rep-submit').click();
+  check('報告書：答えていない問いがあると提出できない', !r.report && $('rep-msg').textContent.includes('まだ答えていない'));
+  const R = reportData(cs);
+  const pick = reportPick;
+  // 間違えた答えで最初に提出 → ★は上がらない
+  pick(false); $('rep-submit').click();
+  check('報告書：間違えると★が上がらない（調べ方は★3でも、報告書0問なら★1）', r.report?.first.score === 0 && r.stars === 1, `${r.report?.first.score} ${r.stars}`);
+  { const n = R.cause.length + R.mech.length + R.prevent.length;
+    check('報告書：提出すると、選択肢ごとに「正しい／違う」と理由が出る', d.querySelectorAll('.rep-why').length === n && d.querySelectorAll('.rep-mark').length === n && d.querySelectorAll('.rep-you').length === 4); }
+  // 出し直し（全問正解）→ 評価は最初のまま
+  $('rep-retry').click(); pick(true); $('rep-submit').click();
+  check('報告書：出し直しても、評価は最初の提出で決まる', r.report.tries === 2 && r.report.last.score === 4 && r.report.first.score === 0 && r.stars === 1 && state.progress[cs.id]?.stars >= 1);
+  $('rep-debrief').click();
+  check('報告書：提出後は解説が出て、報告書の結果と評価の決め方も載る', !reportShown() && infoBody.textContent.includes(cs.explain.cause.replace(/<[^>]+>/g, '').slice(0, 15)) && infoBody.textContent.includes('報告書（最初の提出）') && infoBody.textContent.includes('評価の決め方'));
+  check('報告書：提出後は「次のケースへ」が出る', !!document.querySelector(`[data-go-case="${CASES[1].id}"]`));
+  // 正しく答えると★が上がる
+  startCase(cs.id); render();
+  const r2 = state.caseRun; r2.reports = 1; r2.hints = 0; r2.solved = true; caseSolved(cs, r2); render(); renderReport();
+  pick(true); $('rep-submit').click();
+  check('報告書：正しく答えると★が上がる（調べ方★3・報告書4問正解なら★3）', r2.report.first.score === 4 && r2.stars === 3);
+  closeReport();
+  check('報告書：閉じると画面がまた使える', !reportShown() && !document.getElementById('layout')?.inert);
+  // 後片付け（進み具合を元に戻す）
+  try { if (KEY) { if (saved === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, saved); } } catch (e) { /* 書けなくてもよい */ }
+  state.progress = loadProgress();
+  state.caseId = null; state.caseRun = null; state.selected = null; state.reportOpen = false;
+}
+
+// テスト用：正しい答え（good=true）か、間違いの答えを選ぶ
+function reportPick(good) {
+  const R = reportData(currentCase()), d = reportDlg();
+  const sel = (q) => { const i = R[q].findIndex(o => good ? o.ok : !o.ok); d.querySelector(`input[name="rep-${q}"][value="${i}"]`).click(); };
+  sel('cause'); sel('mech');
+  R.prevent.map((o, i) => [o, i]).filter(([o]) => good ? o.ok : !o.ok).slice(0, 2).forEach(([, i]) => d.querySelector(`input[name="rep-prevent"][value="${i}"]`).click());
+}
+// テスト用：報告書を開いて答え、提出して閉じる
+function reportAnswer(good) {
+  if (!openReport()) return false;
+  reportPick(good);
+  const ok = submitReport();
+  closeReport(); state.selected = { kind: 'debrief' }; render();
+  return ok;
+}
+
+// 見やすさのテストで、報告書（答える前・答え合わせ）も確かめる
+function reportAudit(cs, audit) {
+  const r = state.caseRun;
+  if (!r || !reportData(cs)) return;
+  const KEY = typeof PROGRESS_KEY !== 'undefined' ? PROGRESS_KEY : null;
+  let saved = null; try { saved = KEY ? localStorage.getItem(KEY) : null; } catch (e) { /* 読めなくてもよい */ }
+  r.solved = true; caseSolved(cs, r); render(); renderReport();
+  audit('報告書「' + cs.company + '」');
+  const R = reportData(cs), d = reportDlg();
+  d.querySelector(`input[name="rep-cause"][value="${R.cause.findIndex(o => o.ok)}"]`).click();
+  d.querySelector(`input[name="rep-mech"][value="${R.mech.findIndex(o => !o.ok)}"]`).click();
+  R.prevent.forEach((o, i) => { if (o.ok) d.querySelector(`input[name="rep-prevent"][value="${i}"]`).click(); });
+  submitReport(); audit('報告書の答え合わせ「' + cs.company + '」');
+  closeReport();
+  state.selected = { kind: 'debrief' }; renderInfo(); audit('解説（報告書のあと）「' + cs.company + '」');
+  try { if (KEY) { if (saved === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, saved); } } catch (e) { /* 書けなくてもよい */ }
+  state.progress = loadProgress();
+}
+/*@@REPORT-KIT-END@@*/
 setLogMode('simple');
 render();
 // テーマ一覧の「チュートリアルから始める」で開いたときは、すぐにチュートリアルを始める
@@ -3552,6 +4039,7 @@ function runSelfTest() {
     check('ケース6 ほかを壊すと不合格', !caseOk('tsubasa'));
 
     guideTests(check, renderCasePanel);
+    reportTests(check);
 
     // ---- 画面の操作 ----
     setView('home');
@@ -3610,7 +4098,9 @@ function runSelfTest() {
     $('f-gw').value = '192.168.1.1';
     $('cfg-form').requestSubmit();
     $('report-btn').click();
-    check('直してから報告すると解決', state.caseRun.solved && infoBody.textContent.includes('原因'));
+    check('直してから報告すると解決', state.caseRun.solved && reportShown());
+    reportAnswer(true);
+    check('報告書を出すと解説（原因）が出る', infoBody.textContent.includes('原因'));
     check('評価が付く', state.caseRun.stars === 2);
     setView('free');
     // ---- 見やすさ：文字の大きさと色のコントラスト（WCAG 2.1 AA） ----
@@ -3659,6 +4149,7 @@ function runSelfTest() {
         startCase(cs.id); audit('ケース「' + cs.company + '」');
         $('hint-btn')?.click(); $('hint-btn')?.click(); $('hint-btn')?.click(); $('report-btn')?.click(); audit('ヒントと報告');
         state.selected = { kind: 'debrief' }; renderInfo(); audit('解説');
+        reportAudit(cs, audit);
       }
       setView('free');
       for (const cls of ['', 'good', 'bad', 'head', 'summary']) log('見やすさの確認用の記録です', cls);
