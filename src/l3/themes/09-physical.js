@@ -472,8 +472,35 @@ function physTests({ check, sim, has, R }) {
   reset();
 }
 
+// 余計な作業（原因ではない場所への変更）の数え方
+function physScoreTests({ check }) {
+  const cs = CASES[0];
+  const firstCable = () => state.cables[0];
+  const target = () => cableTarget(firstCable());
+  const savedCul = cs.culprits;
+  cs.culprits = [];
+  startCase(cs.id);
+  check('余計な作業：ケースの始めは0', state.caseRun.extra === 0);
+  physAction('reseat', target(), () => {});
+  physAction('reseat', target(), () => {});
+  check('余計な作業：同じ場所は1回だけ数える', state.caseRun.extra === 1);
+  physAction('portcfg', 'port:だれか:5', () => {});
+  check('余計な作業：2回で調べ方は最大★2', investStars({ ...state.caseRun, hints: 0, reports: 1 }) === 2);
+  physAction('spare', 'cable:だれか:6', () => {});
+  physAction('swap', 'cable:だれか:7', () => {});
+  check('余計な作業：4回で調べ方は★1', investStars({ ...state.caseRun, hints: 0, reports: 1 }) === 1);
+  cs.culprits = [target()];
+  startCase(cs.id);
+  physAction('reseat', target(), () => {});
+  check('余計な作業：原因の場所を直すのは数えない', state.caseRun.extra === 0 && investStars({ ...state.caseRun, hints: 0, reports: 1 }) === 3);
+  check('余計な作業：ケースをやり直すと0に戻る', state.caseRun.extra === 0 && state.caseRun.touched.length === 0);
+  cs.culprits = savedCul;
+  state.view = 'free'; state.caseId = null;
+}
+
 function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   physTests({ check, sim, has, R });
+  physScoreTests({ check });
   state.view = 'free'; state.caseId = null;
   loadScenario(THEME.tutSample, true);
   const seq = (r) => (r.trace || []).map(h => `${h.k}:${h.ip || '*'}:${h.kind}`).join(' ');
