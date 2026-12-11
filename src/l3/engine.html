@@ -1288,12 +1288,79 @@ function otherEnd(cable, devId, port) {
 }
 const portDown = (d, p) => !!d && d.type === 'switch' && (d.down || []).includes(p);
 // ケーブルがあり、両端のポートが有効なら「リンクがつながっている」
+// 物理層のテーマ（FEAT.phys）では、ケーブルの状態・速度・通信方式も確かめる（physLinkIn）
 function linkUpIn(W, devId, port) {
   const c = cableAt(devId, port, W.cables);
   if (!c) return false;
   const o = otherEnd(c, devId, port);
   const a = W.devices.find(d => d.id === devId), b = W.devices.find(d => d.id === o.dev);
-  return !portDown(a, port) && !portDown(b, o.port);
+  return !portDown(a, port) && !portDown(b, o.port) && (!FEAT.phys || physLinkIn(W, devId, port).up);
+}
+
+/* ---------------------------------------------------------------------
+   物理層（FEAT.phys のテーマだけで使う）
+   - ケーブル：cable.phy = { kind: 'utp'|'fiber', cat, pairs, len, seat: 'ok'|'loose'|'cut', mode: 'MM'|'SM', swap, print }
+   - ポート：dev.phy[port] = { media: 'utp'|'sfp', sfp: 'SX'|'LX'|null, max, speed: 'auto'|10|100, duplex: 'auto'|'full'|'half' }
+   - 速度が「自動」のときだけオートネゴシエーションをする（IEEE 802.3 Clause 28）。速度を固定したら、通信方式も固定（全二重か半二重）
+   - 片方が固定、片方が自動 → 自動側は相手の速度に合わせ、半二重になる（Clause 28 の parallel detection）
+   - 1000BASE-T は4対を使い、オートネゴシエーションが必須（Clause 40）。2対しかないと、多くの機器は100Mbpsに落としてつなぐ（ダウンシフト：規格ではなく機器の機能）
+   --------------------------------------------------------------------- */
+const PHY_PORT_DEFAULT = { media: 'utp', sfp: null, max: 1000, speed: 'auto', duplex: 'auto' };
+const PHY_CABLE_DEFAULT = { kind: 'utp', cat: '6', pairs: 4, len: 2, seat: 'ok', print: 'CAT6 UTP 2m' };
+const SFP_MODE = { SX: 'MM', LX: 'SM' };   // 1000BASE-SX はマルチモード、1000BASE-LX はシングルモード（Clause 38。LX はマルチモードでも使えるが、この教材では単純化）
+const SFP_LABEL = { SX: '1000BASE-SX（マルチモード用）', LX: '1000BASE-LX（シングルモード用）' };
+const MODE_LABEL = { MM: 'マルチモード', SM: 'シングルモード' };
+function portPhy(d, p) { return { ...PHY_PORT_DEFAULT, ...((d && d.phy && d.phy[p]) || {}) }; }
+function cablePhy(c) { return { ...PHY_CABLE_DEFAULT, ...((c && c.phy) || {}) }; }
+function physLinkIn(W, devId, port) {
+  const none = (reason) => ({ up: false, speed: null, duplex: null, mismatch: false, errors: { crc: 0, late: 0 }, reason, note: '' });
+  const c = cableAt(devId, port, W.cables);
+  if (!c) return none('ケーブルがつながっていない');
+  const o = otherEnd(c, devId, port);
+  const a = W.devices.find(d => d.id === devId), b = W.devices.find(d => d.id === o.dev);
+  if (portDown(a, port) || portDown(b, o.port)) return none('ポートが無効になっている（管理者の設定で止めてある）');
+  const k = cablePhy(c);
+  if (k.seat === 'loose') return none('ケーブルの差し込みが浅い（半分抜けている）');
+  if (k.seat === 'cut') return none('ケーブルが断線している');
+  const pa = portPhy(a, port), pb = portPhy(b, o.port);
+  if (k.kind === 'fiber') {
+    if (pa.media !== 'sfp' || pb.media !== 'sfp') return none('光ファイバは、SFPの差し込み口にしか挿せない');
+    if (!pa.sfp || !pb.sfp) return none('SFPが入っていない');
+    if (k.swap) return none('光ファイバの送信と受信が逆（両側とも、相手の光を受け取れない）');
+    const bad = [pa.sfp, pb.sfp].find(s => SFP_MODE[s] !== k.mode);
+    if (bad) return none(`SFPの種類（${SFP_LABEL[bad]}）と、ケーブル（${MODE_LABEL[k.mode]}）が合わない`);
+    return { up: true, speed: 1000, duplex: 'full', mismatch: false, errors: { crc: 0, late: 0 }, reason: '', note: '' };
+  }
+  if (pa.media === 'sfp' || pb.media === 'sfp') return none('銅線のケーブルは、SFPの差し込み口には挿せない');
+  let cap = Math.min(pa.max, pb.max), note = '';
+  if (k.pairs < 4 && cap > 100) { cap = 100; note = '4対のうち2対しか使えないため、100Mbpsでつないでいる（ダウンシフト）'; }
+  const autoA = pa.speed === 'auto', autoB = pb.speed === 'auto';
+  const fixedDuplex = (p) => (p.duplex === 'half' ? 'half' : 'full');
+  let sA, sB, dA, dB;
+  if (autoA && autoB) { sA = sB = cap; dA = dB = 'full'; }
+  else if (!autoA && !autoB) {
+    if (pa.speed !== pb.speed || pa.speed > cap) return none('両側の速度の設定が合わない');
+    sA = sB = pa.speed; dA = fixedDuplex(pa); dB = fixedDuplex(pb);
+  } else {
+    const fixed = autoA ? pb : pa;
+    if (fixed.speed > cap) return none('固定した速度に、相手が対応していない');
+    sA = sB = fixed.speed;
+    // 自動側は、相手の速度は分かるが通信方式は分からないので、半二重にする
+    if (autoA) { dA = 'half'; dB = fixedDuplex(pb); } else { dA = fixedDuplex(pa); dB = 'half'; }
+  }
+  const mismatch = dA !== dB;
+  const me = { speed: sA, duplex: dA }, crc = { v: 0 }, late = { v: 0 };
+  let reason = '';
+  if (mismatch) {
+    reason = '通信方式が食い違っている（片側が全二重、片側が半二重）';
+    // 全二重側は相手の送信を途中で切られた壊れたフレームを受ける（CRCエラー）。半二重側は送信の途中で相手の送信とぶつかる（遅れた衝突）
+    if (me.duplex === 'full') crc.v = 1840; else late.v = 312;
+  }
+  if (k.len > 100) {
+    reason = reason || 'ケーブルが長すぎる（100m超。規格の上限は100m）';
+    crc.v += 960;
+  }
+  return { up: true, speed: me.speed, duplex: me.duplex, mismatch, errors: { crc: crc.v, late: late.v }, reason, note };
 }
 const linkUp = (devId, port) => linkUpIn(state, devId, port);
 function peerText(dev, port) {
@@ -1446,7 +1513,7 @@ function loadScenario(scn, quiet = false) {
       (s.ifaces || []).forEach((f, i) => { d.ifaces[i].ip = f.ip || ''; d.ifaces[i].prefix = f.prefix ?? 24; });
       d.routes = clone(s.routes || []);
     }
-    for (const k of ['look', 'lookColor', 'disguise', 'spoof', 'locked', 'dhcp', 'noIcmp', 'filterPrivate']) if (s[k] !== undefined) d[k] = clone(s[k]);
+    for (const k of ['look', 'lookColor', 'disguise', 'spoof', 'locked', 'dhcp', 'noIcmp', 'filterPrivate', 'phy']) if (s[k] !== undefined) d[k] = clone(s[k]);
     if (s.dhcpd) d.dhcpd = { pools: clone(s.dhcpd.pools || []), bindings: clone(s.dhcpd.bindings || {}) };
     if (s.type === 'router') {
       d.nat = { on: false, inside: [], outside: 0, statics: [], ...clone(s.nat || {}) };
@@ -1466,8 +1533,10 @@ function loadScenario(scn, quiet = false) {
     for (const [ip, tok] of Object.entries(s.arp || {})) d.arp[ip] = { mac: macOf(tok), port: 1 };
     for (const [tok, port] of Object.entries(s.macTable || {})) d.macTable[macOf(tok)] = port;
   }
-  for (const [an, ap, bn, bp] of scn.cables) {
-    state.cables.push({ id: state.nextId++, a: { dev: byName(an).id, port: ap }, b: { dev: byName(bn).id, port: bp } });
+  for (const [an, ap, bn, bp, phy] of scn.cables) {
+    const c = { id: state.nextId++, a: { dev: byName(an).id, port: ap }, b: { dev: byName(bn).id, port: bp } };
+    if (phy) c.phy = clone(phy);   // 物理層のテーマだけ：ケーブルの種類・長さ・状態
+    state.cables.push(c);
   }
   if (!quiet && scn.title) log(`「${scn.title}」を読み込みました。`, 'head');
   if (state.mode === 'cable') setMode('normal');
