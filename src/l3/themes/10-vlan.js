@@ -479,9 +479,69 @@ function stpTests({ check, sim, has, R }) {
   check('STP：優先度を変えるとルートが変わる', stpState(state)[R('スイッチB').id].rootId === stpState(state)[R('スイッチA').id].bridgeId);
 }
 
+// VLAN・STP の画面
+function vlanUiTests({ check, sim, R }) {
+  state.view = 'free'; state.caseId = null;
+  loadScenario(VLAN_SAMPLE, true);
+  const sw = R('スイッチ1');
+  openWindow(sw.id, 'vlan');
+  check('VLANタブ：タブがある', !!$('tab-vlan') && !!$('tab-stp'));
+  const rows = winBodyEl.querySelectorAll('.vlan-tbl tbody tr');
+  check('VLANタブ：8ポートの表', rows.length === 8);
+  check('VLANタブ：モード・VLAN・ネイティブの列', winBodyEl.textContent.includes('アクセス') && winBodyEl.textContent.includes('トランク') && winBodyEl.textContent.includes('ネイティブVLAN') && winBodyEl.textContent.includes('PVID'));
+  const fm = () => $('vlan-form');
+  const submit = (v) => { const f = fm(); for (const [k, x] of Object.entries(v)) f.querySelector(`[name="${k}"]`).value = x; f.requestSubmit(); };
+  submit({ port: '2', mode: 'access', vlan: '10', allowed: '', native: '1' });
+  check('VLANタブ：アクセスのVLANを変えられる', portVlan(sw, 2).vlan === 10);
+  submit({ port: '3', mode: 'trunk', vlan: '1', allowed: '10, 20', native: '1' });
+  check('VLANタブ：トランクにできる（許可は「10, 20」と書ける）', portVlan(sw, 3).mode === 'trunk' && portVlan(sw, 3).allowed.join() === '10,20');
+  check('VLANタブ：ネイティブが許可に入っていないと注意', winBodyEl.textContent.includes('ネイティブVLAN') && /許可するVLANに入っていない/.test(winBodyEl.textContent));
+  const before = JSON.stringify(sw.vlan);
+  for (const bad of [{ port: '4', mode: 'access', vlan: '0' }, { port: '4', mode: 'access', vlan: '4095' }, { port: '4', mode: 'access', vlan: 'abc' }, { port: '4', mode: 'trunk', vlan: '1', allowed: '', native: '1' }, { port: '4', mode: 'trunk', vlan: '1', allowed: '10,x', native: '1' }]) {
+    submit({ allowed: '', native: '1', ...bad });
+    check(`VLANタブ：不正な値（${JSON.stringify(bad)}）は変えずに理由を出す`, JSON.stringify(sw.vlan) === before && state.msg?.kind === 'err');
+  }
+  closeWindow();
+  // 作業エリアのポートの印
+  renderCables();
+  const labels = [...wires.querySelectorAll('.port-label')].map(t => t.textContent);
+  check('作業エリア：アクセスは V10、トランクは T', labels.some(s => s.includes('V10')) && labels.some(s => /T$/.test(s)), labels.join(' '));
+  // MACアドレス表の VLAN の列
+  sw.macTable = { [macKey(10, '02:00:00:00:00:01')]: 1 };
+  openWindow(sw.id, 'mac');
+  check('MACアドレス表：VLANの列がある', winBodyEl.querySelector('.tbl th')?.textContent === 'VLAN' && winBodyEl.textContent.includes('02:00:00:00:00:01'));
+  closeWindow();
+  // フレームの中身の 802.1Q タグ
+  const r = sim('営業B', { kind: 'ping', dst: '192.168.10.5' });
+  const tagged = r.logs.find(l => l.frame && l.frame.tag === 10);
+  state.selected = { kind: 'frame', frame: tagged.frame, text: tagged.text };
+  check('フレームの中身：802.1Q タグと VLAN ID', framePanel(tagged.frame).includes('802.1Q') && framePanel(tagged.frame).includes('VLAN ID') && framePanel(tagged.frame).includes('0x8100'));
+  const plain = r.logs.find(l => l.frame && !l.frame.tag);
+  check('フレームの中身：タグなしでは出ない', !framePanel(plain.frame).includes('802.1Q'));
+  state.selected = null;
+  // STP タブ
+  loadScenario(STP_SAMPLE, true);
+  openWindow(R('スイッチA').id, 'stp');
+  check('STPタブ：ルートブリッジとポートの役割の表', winBodyEl.textContent.includes('ルートブリッジ') && winBodyEl.querySelectorAll('.stp-tbl tbody tr').length >= 3);
+  const sf = $('stp-form');
+  sf.querySelector('[name="priority"]').value = '4096';
+  sf.requestSubmit();
+  check('STPタブ：優先度を変えるとルートになる', stpState(state)[R('スイッチA').id].rootId === stpState(state)[R('スイッチA').id].bridgeId && winBodyEl.textContent.includes('このスイッチがルートブリッジ'));
+  closeWindow();
+  renderCables();
+  check('作業エリア：止めたポートに「止」', [...wires.querySelectorAll('.port-label')].some(t => t.textContent.includes('止')));
+  // ケースの中では、VLAN・STP の設定変更が余計な作業になる
+  startCase(CASES[0].id);
+  physAction('vlan', 'port:だれか:3', () => {});
+  physAction('stp', 'stp:だれか', () => {});
+  check('余計な作業：VLAN と STP の変更も数える', state.caseRun.extra === 2);
+  state.view = 'free'; state.caseId = null;
+}
+
 function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   vlanTests({ check, sim, has, R });
   stpTests({ check, sim, has, R });
+  vlanUiTests({ check, sim, R });
   state.view = 'free'; state.caseId = null;
 }
 

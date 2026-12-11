@@ -694,6 +694,8 @@
   .lamp-legend .lamp { margin: 0 0.15rem 0 0.4rem; }
   .cable-print { display: inline-block; margin: 0.3rem 0; padding: 0.15rem 0.6rem; background: #3a7bd5; color: #fff; font-family: ui-monospace, Consolas, monospace; border-radius: 3px; }
   .phy-cable h3 { margin-top: 0.8rem; }
+  /* VLAN・STP の表（FEAT.vlan／FEAT.stp のテーマだけで使う） */
+  .vlan-tbl th, .vlan-tbl td:nth-child(1), .vlan-tbl td:nth-child(3), .stp-tbl td:nth-child(1) { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -3360,7 +3362,9 @@ function renderCables() {
       t.setAttribute('x', fx + (tx - fx) * dist / len);
       t.setAttribute('y', fy + (ty - fy) * dist / len + 5);
       t.setAttribute('text-anchor', 'middle');
-      t.textContent = `P${end.port}${portDown(dv, end.port) ? '✕' : ''}`;
+      // VLAN のテーマ：アクセスは「V10」、トランクは「T」。STP で止めたポートは「止」
+      const vc = FEAT.vlan && dv.type === 'switch' ? portVlan(dv, end.port) : null;
+      t.textContent = `P${end.port}${portDown(dv, end.port) ? '✕' : ''}${vc ? (vc.mode === 'trunk' ? ' T' : ` V${vc.vlan}`) : ''}${FEAT.stp && dv.type === 'switch' && stpBlocked(state, dv.id, end.port) ? ' 止' : ''}`;
       g.appendChild(t);
     }
     const pick = (e) => {
@@ -3493,7 +3497,7 @@ function tabsOf(d) {
 function tabsOfBase(d) {
   if (isHost(d)) return [['cfg', '基本設定'], ['comm', '通信を試す'], ...(FEAT.dhcp && d.type === 'server' ? [['dhcpd', 'DHCPサーバ']] : []), ['arp', 'ARP表'], ['about', '説明']];
   if (d.type === 'router') return [['ports', 'ポートの設定'], ['routes', '経路表'], ...(FEAT.nat ? [['nat', 'NAT']] : []), ...(FEAT.fw ? [['acl', 'フィルタ（ルール）']] : []), ['arp', 'ARP表'], ['about', '説明']];
-  return [['mac', 'MACアドレス表'], ['portlist', 'ポートの一覧'], ...(FEAT.dhcp ? [['snoop', 'DHCPスヌーピング']] : []), ['about', '説明']];
+  return [['mac', 'MACアドレス表'], ['portlist', 'ポートの一覧'], ...(FEAT.vlan ? [['vlan', 'VLAN']] : []), ...(FEAT.stp ? [['stp', 'STP']] : []), ...(FEAT.dhcp ? [['snoop', 'DHCPスヌーピング']] : []), ['about', '説明']];
 }
 const PROTO_OPTS = (sel, list) => list.map(([v, l]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${l}</option>`).join('');
 
@@ -3805,6 +3809,109 @@ function measureSpeed(W, fromId, dst) {
   return { ok: true, mbps: Math.max(1, Math.round(best.eff * 0.94)), slowest: best };
 }
 
+/* ===== VLAN・STP の画面（FEAT.vlan／FEAT.stp のテーマだけ） ===== */
+function vlanText(c) { return c.mode === 'access' ? `VLAN ${c.vlan}` : `許可：${c.allowed.join(', ') || '（なし）'}`; }
+function vlanTabHtml(d, dis) {
+  const n = TYPES.switch.ports;
+  const rows = Array.from({ length: n }, (_, k) => {
+    const p = k + 1, c = portVlan(d, p);
+    return `<tr><td>ポート${p}</td><td>${esc(peerText(d, p))}</td><td>${c.mode === 'access' ? 'アクセス' : '<strong>トランク</strong>'}</td><td>${esc(vlanText(c))}</td><td>${c.mode === 'trunk' ? c.native : '―'}</td></tr>`;
+  }).join('');
+  const sel = state.vlanPort?.[d.id] || 1, cur = portVlan(d, sel);
+  return `<h3>VLANの設定</h3>
+    <div class="tbl-wrap"><table class="tbl vlan-tbl"><thead><tr><th>ポート</th><th>つながっている相手</th><th>モード</th><th>VLAN／許可するVLAN</th><th>ネイティブVLAN（PVID）</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <form class="cfg-grid" id="vlan-form">
+      <label for="f-vport">ポート</label>
+      <select id="f-vport" name="port" ${dis}>${Array.from({ length: n }, (_, k) => `<option value="${k + 1}" ${k + 1 === sel ? 'selected' : ''}>ポート${k + 1}</option>`).join('')}</select>
+      <label for="f-vmode">モード</label>
+      <select id="f-vmode" name="mode" ${dis}>${PROTO_OPTS(cur.mode, [['access', 'アクセス（1つのVLAN、タグなし）'], ['trunk', 'トランク（複数のVLAN、タグ付き）']])}</select>
+      <label for="f-vvlan">VLAN（アクセスのとき）</label>
+      <input id="f-vvlan" name="vlan" inputmode="numeric" value="${cur.mode === 'access' ? cur.vlan : 1}" ${dis}>
+      <label for="f-vallowed">許可するVLAN（トランクのとき）</label>
+      <input id="f-vallowed" name="allowed" placeholder="例：10, 20" value="${cur.mode === 'trunk' ? cur.allowed.join(', ') : ''}" ${dis}>
+      <label for="f-vnative">ネイティブVLAN（トランクのとき）</label>
+      <input id="f-vnative" name="native" inputmode="numeric" value="${cur.mode === 'trunk' ? cur.native : 1}" ${dis}>
+      <span></span><div><button class="btn" ${dis}>このポートの設定にする</button></div>
+    </form>
+    <div class="note"><strong>アクセスポート：</strong>PCやサーバをつなぐポート。1つのVLANだけに入り、タグは付けません。<br>
+    <strong>トランクポート：</strong>スイッチ同士をつなぐポート。複数のVLANのフレームを、どのVLANのものか分かるように <strong>802.1Q タグ</strong>（VLAN ID）を付けて運びます。<br>
+    <strong>ネイティブVLAN：</strong>トランクでタグを付けずに運ぶVLAN（メーカーの呼び方）。規格（IEEE 802.1Q）では、タグなしで受け取ったフレームを入れるVLANを <strong>PVID</strong> と呼び、タグなしで送り出すVLANは別に決めます。この教材では2つを同じ値にしています。両側でそろっていないと、タグなしのフレームが別のVLANに入ってしまいます。</div>
+    <p class="source">根拠：IEEE 802.1Q（VLAN、タグ、PVID、入口での選別）</p>`;
+}
+function stpTabHtml(d, dis) {
+  const st = stpState(state)[d.id], cfg = stpOf(d);
+  const prios = Array.from({ length: 16 }, (_, k) => k * 4096);
+  let html = `<h3>スパニングツリー（STP）</h3>
+    <form class="cfg-grid" id="stp-form">
+      <label for="f-stpon">STP</label>
+      <select id="f-stpon" name="on" ${dis}>${PROTO_OPTS(cfg.on ? '1' : '0', [['1', '使う'], ['0', '使わない']])}</select>
+      <label for="f-stpprio">優先度（小さいほどルートになりやすい）</label>
+      <select id="f-stpprio" name="priority" ${dis}>${prios.map(p => `<option value="${p}" ${p === cfg.priority ? 'selected' : ''}>${p}${p === 32768 ? '（既定）' : ''}</option>`).join('')}</select>
+      <span></span><div><button class="btn" ${dis}>この設定にする</button></div>
+    </form>`;
+  if (!st) {
+    html += `<p class="msg warn">STP を使っていません。このスイッチは BPDU（STP の連絡用のフレーム）を送らず、受け取っても中継しません。そのため、このスイッチを含む輪（ループ）は止まりません。</p>`;
+  } else {
+    const isRoot = st.rootId === st.bridgeId;
+    const ports = cablesOf(d.id).map(c => (c.a.dev === d.id ? c.a.port : c.b.port)).sort((a, b) => a - b);
+    const ROLE = { root: ['ルートポート', '転送する'], designated: ['指定ポート', '転送する'], alternate: ['代替ポート', '<strong>止める</strong>'] };
+    html += `<div class="tbl-wrap"><table class="tbl"><tbody>
+        <tr><th>このスイッチのブリッジID</th><td class="mono">${bridgeIdText(st.bridgeId)}</td></tr>
+        <tr><th>ルートブリッジ</th><td class="mono">${bridgeIdText(st.rootId)}${isRoot ? '<br><strong>このスイッチがルートブリッジ</strong>' : ''}</td></tr>
+        <tr><th>ルートまでのコスト</th><td>${st.rootCost === Infinity ? '―' : st.rootCost}</td></tr>
+      </tbody></table></div>
+      <div class="tbl-wrap"><table class="tbl stp-tbl"><thead><tr><th>ポート</th><th>相手</th><th>役割</th><th>データのフレーム</th></tr></thead><tbody>${ports.map(p => { const r = ROLE[st.roles[p] || 'designated']; return `<tr><td>ポート${p}</td><td>${esc(peerText(d, p))}</td><td>${r[0]}</td><td>${r[1]}</td></tr>`; }).join('')}</tbody></table></div>`;
+  }
+  html += `<div class="note"><strong>しくみ：</strong>スイッチ同士が輪（ループ）になると、ブロードキャストが回り続けます。STP は、ブリッジID（優先度＋MACアドレス）がいちばん小さいスイッチを<strong>ルートブリッジ</strong>にし、各スイッチはルートへいちばん近いポート（<strong>ルートポート</strong>）を選びます。ケーブルごとにルートに近い側を<strong>指定ポート</strong>にし、どちらでもないポート（<strong>代替ポート</strong>）を止めて、輪を切ります。止めたポートもリンクはつながっていて、ほかの道が切れると使われます。<br>
+    <strong>単純化：</strong>用語とコスト（1Gbps＝20000、100Mbps＝200000）は今の規格の RSTP（IEEE 802.1D-2004 Clause 17）に合わせています。昔の STP（IEEE 802.1D-1998）では止めたポートを「ブロッキング」と呼び、コストも違います（1Gbps＝4、100Mbps＝19）。計算は一度に行い、実際にかかる時間（STPで数十秒、RSTPで数秒）や BPDU のやり取りは再現しません。VLAN ごとに別の木を作る方式（PVST+ などメーカー独自のもの、規格の MSTP）は再現せず、全VLANで1つの木です。安いスイッチには、STP を使わないのに BPDU を中継してしまう製品もあります。</div>
+    <p class="source">根拠：IEEE 802.1D-2004 Clause 17（RSTP）、IEEE 802.1Q（BPDU の宛先 01-80-C2-00-00-00 を中継しない予約アドレス。節番号は未確認）</p>`;
+  return html;
+}
+const VLAN_ID_OK = (x) => /^\d+$/.test(String(x).trim()) && Number(x) >= 1 && Number(x) <= 4094;
+function bindVlan(d) {
+  const fm = $('vlan-form');
+  if (!fm) return;
+  const ps = fm.querySelector('[name="port"]');
+  ps.onchange = () => { state.vlanPort = state.vlanPort || {}; state.vlanPort[d.id] = Number(ps.value); renderWindow(); };
+  fm.onsubmit = (e) => {
+    e.preventDefault();
+    if (locked() || d.locked) return;
+    const fd = new FormData(fm), p = Number(fd.get('port')), mode = fd.get('mode');
+    state.vlanPort = state.vlanPort || {}; state.vlanPort[d.id] = p;
+    const err = (t) => { setMsg(d, 'err', t); render(); };
+    let cfg;
+    if (mode === 'access') {
+      if (!VLAN_ID_OK(fd.get('vlan'))) return err('VLANの番号は 1〜4094 の数字で書いてください（0 と 4095 は規格で使えない番号です）。');
+      cfg = { mode: 'access', vlan: Number(fd.get('vlan')) };
+    } else {
+      const list = String(fd.get('allowed')).split(/[,、\s]+/).filter(Boolean);
+      if (!list.length) return err('トランクの「許可するVLAN」を、例のように「10, 20」と書いてください。');
+      if (!list.every(VLAN_ID_OK)) return err('許可するVLANは、1〜4094 の数字をカンマで区切って書いてください。');
+      if (!VLAN_ID_OK(fd.get('native'))) return err('ネイティブVLANは 1〜4094 の数字で書いてください。');
+      cfg = { mode: 'trunk', allowed: [...new Set(list.map(Number))].sort((a, b) => a - b), native: Number(fd.get('native')) };
+    }
+    physAction('vlan', `port:${d.name}:${p}`, () => {
+      d.vlan = { ...(d.vlan || {}), [p]: cfg };
+      log(`${d.name} のポート${p}を「${cfg.mode === 'access' ? `アクセス・VLAN ${cfg.vlan}` : `トランク・許可 ${cfg.allowed.join(', ')}・ネイティブ ${cfg.native}`}」にしました。`);
+      if (cfg.mode === 'trunk' && !cfg.allowed.includes(cfg.native)) setMsg(d, 'warn', `ネイティブVLAN（${cfg.native}）が、許可するVLANに入っていないため、このポートで受け取ったタグなしのフレームは捨てられます。`);
+      else setMsg(d, 'ok', `ポート${p}の設定を変えました。`);
+    });
+  };
+}
+function bindStp(d) {
+  const fm = $('stp-form');
+  if (!fm) return;
+  fm.onsubmit = (e) => {
+    e.preventDefault();
+    if (locked() || d.locked) return;
+    const fd = new FormData(fm), on = fd.get('on') === '1', priority = Number(fd.get('priority'));
+    physAction('stp', `stp:${d.name}`, () => {
+      d.stp = { on, priority };
+      log(`${d.name} の STP を「${on ? `使う・優先度 ${priority}` : '使わない'}」にしました。`);
+    });
+  };
+}
+
 function winBody(d, tab) {
   const dis = (state.busy || d.locked) ? 'disabled' : '';
   const busyDis = state.busy ? 'disabled' : '';
@@ -3812,7 +3919,11 @@ function winBody(d, tab) {
   if (d.locked) html += '<div class="msg warn">社外の機器なので、設定は見られますが変えられません（通信を試すことはできます）。</div>';
   html += msgHtml(d);
 
-  if (tab === "panel") {
+  if (tab === 'vlan') {
+    html += vlanTabHtml(d, dis);
+  } else if (tab === 'stp') {
+    html += stpTabHtml(d, dis);
+  } else if (tab === "panel") {
     html += panelHtml(d, dis);
   } else if (tab === "cfg") {
     const i = d.ifaces[0];
@@ -3900,8 +4011,8 @@ function winBody(d, tab) {
   } else if (tab === 'mac') {
     const rows = Object.entries(d.macTable).sort((a, b) => a[1] - b[1]);
     html += `<h3>MACアドレス表</h3>` + (rows.length
-      ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>MACアドレス</th><th>持ち主</th><th>ポート</th><th>ポートの先</th></tr></thead><tbody>` +
-        rows.map(([mac, p]) => `<tr><td class="mono">${mac}</td><td>${esc(macOwner(mac))}</td><td>ポート${p}</td><td>${esc(peerText(d, p))}</td></tr>`).join('') +
+      ? `<div class="tbl-wrap"><table class="tbl"><thead><tr>${FEAT.vlan ? '<th>VLAN</th>' : ''}<th>MACアドレス</th><th>持ち主</th><th>ポート</th><th>ポートの先</th></tr></thead><tbody>` +
+        rows.map(([key, p]) => { const { vlan, mac } = macSplit(key); return `<tr>${FEAT.vlan ? `<td>${vlan ?? '―'}</td>` : ''}<td class="mono">${mac}</td><td>${esc(macOwner(mac))}</td><td>ポート${p}</td><td>${esc(peerText(d, p))}</td></tr>`; }).join('') +
         `</tbody></table></div>`
       : '<p>（空です。フレームが通ると、送信元のMACアドレスと受け取ったポートがここに載ります）</p>') +
       `<button class="btn sub btn-small" id="mac-clear" ${dis}>MACアドレス表を消す</button>`;
@@ -3933,6 +4044,12 @@ function framePanel(f) {
     ['送信元MACアドレス', `${f.src}<br><small>${esc(macOwner(f.src))}</small>`],
     ['タイプ', f.type === 'ARP' ? '0x0806（中身はARP）' : '0x0800（中身はIPv4）'],
   ]) + `</div>`;
+  if (f.tag != null) {
+    html += `<div class="layer"><h4>802.1Q タグ（VLAN）</h4>` + rows([
+      ['TPID', '0x8100（この後ろに VLAN のタグがある印）'],
+      ['VLAN ID', `${f.tag}`],
+    ]) + `<p class="hint-small">実際のタグは、送信元MACアドレスとタイプの間に入る4バイトです。スイッチの間（トランク）でだけ付き、PCに届く前に外されます（IEEE 802.1Q）。</p></div>`;
+  }
   if (f.type === 'ARP') {
     const a = f.arp;
     html += `<div class="layer"><h4>ARP</h4>` + rows([
@@ -4228,6 +4345,8 @@ function bindWindow(d) {
 // NAT・フィルタ・DHCP・スヌーピングの設定ウィンドウの操作
 function bindFeatures(d) {
   if (FEAT.phys) bindPhys(d);
+  if (FEAT.vlan) bindVlan(d);
+  if (FEAT.stp) bindStp(d);
   const guard = () => locked() || d.locked;
   const onForm = (id, fn) => { const fm = $(id); if (fm) fm.onsubmit = (e) => { e.preventDefault(); if (guard()) return; fn(new FormData(fm), fm); if (state.msg?.kind !== 'err') clearDirty(fm); render(); }; };
   const onClick = (sel, fn) => winBodyEl.querySelectorAll(sel).forEach(b => { b.onclick = () => { if (guard()) return; fn(b); render(); }; });
