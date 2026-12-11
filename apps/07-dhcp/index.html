@@ -2122,7 +2122,7 @@ function loadScenario(scn, quiet = false) {
       (s.ifaces || []).forEach((f, i) => { d.ifaces[i].ip = f.ip || ''; d.ifaces[i].prefix = f.prefix ?? 24; });
       d.routes = clone(s.routes || []);
     }
-    for (const k of ['look', 'lookColor', 'disguise', 'spoof', 'locked', 'dhcp', 'noIcmp', 'filterPrivate', 'phy']) if (s[k] !== undefined) d[k] = clone(s[k]);
+    for (const k of ['look', 'lookColor', 'disguise', 'spoof', 'locked', 'dhcp', 'noIcmp', 'filterPrivate', 'phy', 'down']) if (s[k] !== undefined) d[k] = clone(s[k]);
     if (s.dhcpd) d.dhcpd = { pools: clone(s.dhcpd.pools || []), bindings: clone(s.dhcpd.bindings || {}) };
     if (s.type === 'router') {
       d.nat = { on: false, inside: [], outside: 0, statics: [], ...clone(s.nat || {}) };
@@ -3539,7 +3539,7 @@ function bindPhysCable(c) {
     log(`光ファイバ（${esc(byId(c.a.dev).name)}⇔${esc(byId(c.b.dev).name)}）の送信と受信を入れ替えました。`);
   });
   const tb = $('tester-btn');
-  if (tb) tb.onclick = () => { state.tester = c.id; renderInfo(); };
+  if (tb) tb.onclick = () => { state.tester = c.id; render(); };
   infoBody.querySelectorAll('[data-spare]').forEach(b => {
     b.onclick = () => physAction('spare', cableTarget(c), () => {
       const s = sparesNow()[Number(b.dataset.spare)];
@@ -3551,7 +3551,7 @@ function bindPhysCable(c) {
 }
 function bindPhys(d) {
   winBodyEl.querySelectorAll('[data-panel-port]').forEach(b => {
-    b.onclick = () => { state.panelPort[d.id] = Number(b.dataset.panelPort); renderWindow(); };
+    b.onclick = () => { state.panelPort[d.id] = Number(b.dataset.panelPort); render(); };
   });
   const fm = $('phy-form');
   if (fm) fm.onsubmit = (e) => {
@@ -3586,7 +3586,7 @@ function bindPhys(d) {
       log(`${d.name} から ${dst} へファイルを送ってみました：おおよそ ${m.mbps}Mbps。${where}`, m.mbps < 50 ? 'bad' : '');
       setMsg(d, m.mbps < 50 ? 'warn' : 'ok', `おおよそ ${m.mbps}Mbps でした。${where}（数値は目安です。実際の速さは、相手の機器や混み具合で大きく変わります）`);
     }
-    renderWindow();
+    render();
   };
 }
 // ファイルを送ったときの、おおよその速さ（ping で通る道すじのリンクのうち、いちばん遅いもので決まる）
