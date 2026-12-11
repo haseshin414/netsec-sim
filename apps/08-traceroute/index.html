@@ -1895,6 +1895,71 @@ function macKey(vlan, mac) { return FEAT.vlan ? `${vlan}|${mac}` : mac; }
 function macSplit(key) { const i = key.indexOf('|'); return i < 0 ? { vlan: null, mac: key } : { vlan: Number(key.slice(0, i)), mac: key.slice(i + 1) }; }
 
 /* ---------------------------------------------------------------------
+   スパニングツリー（FEAT.stp のテーマだけで使う。IEEE 802.1D-2004 Clause 17 の RSTP の考え方）
+   - スイッチの設定 dev.stp = { on, priority }（優先度は 4096 の倍数、既定 32768）
+   - ブリッジID ＝ 優先度＋スイッチのMACアドレス。いちばん小さいものがルートブリッジ
+   - STP が有効なスイッチ同士のケーブルだけで木を作る。STP が無効なスイッチは BPDU（宛先 01-80-C2-00-00-00）を
+     中継しない（規格どおり）ので、それを挟む輪は止まらない
+   - 計算はその場で一度に行う（タイマーと BPDU のやり取りは再現しない）
+   - 役割：root（ルートポート）／designated（指定ポート）／alternate（代替ポート＝止める）
+   --------------------------------------------------------------------- */
+const STP_DEFAULT = { on: false, priority: 32768 };
+function stpOf(d) { return { ...STP_DEFAULT, ...((d && d.stp) || {}) }; }
+// スイッチのMACアドレス（ブリッジIDに使う）。この教材では機器の番号から決める
+function bridgeMac(d) { const h = (n) => n.toString(16).padStart(2, '0'); return `0c:00:00:00:${h((d.id >> 8) & 255)}:${h(d.id & 255)}`; }
+function bridgeIdOf(d) { return `${String(stpOf(d).priority).padStart(5, '0')}/${bridgeMac(d)}`; }
+function bridgeIdText(id) { const [p, m] = id.split('/'); return `${Number(p)} / ${m}`; }
+// リンクのコスト（IEEE 802.1D-2004 の推奨値）：1Gbps＝20000、100Mbps＝200000、10Mbps＝2000000
+function stpCost(W, devId, port) {
+  const sp = FEAT.phys ? (physLinkIn(W, devId, port).speed || 1000) : 1000;
+  return sp >= 1000 ? 20000 : sp >= 100 ? 200000 : 2000000;
+}
+function stpState(W) {
+  const res = {};
+  if (!FEAT.stp) return res;
+  const on = W.devices.filter(d => d.type === 'switch' && stpOf(d).on);
+  const isOn = (id) => on.some(d => d.id === id);
+  const bid = {};
+  for (const d of on) bid[d.id] = bridgeIdOf(d);
+  // STP が有効なスイッチ同士の、リンクがつながっているケーブル
+  const edges = W.cables.filter(c => isOn(c.a.dev) && isOn(c.b.dev) && linkUpIn(W, c.a.dev, c.a.port))
+    .map(c => ({ a: c.a, b: c.b, cost: stpCost(W, c.a.dev, c.a.port) }));
+  // つながっている塊ごとに、ブリッジIDのいちばん小さいものをルートにする
+  const root = {};
+  for (const d of on) root[d.id] = bid[d.id];
+  for (let k = 0; k < on.length; k++) for (const e of edges) {
+    const m = root[e.a.dev] < root[e.b.dev] ? root[e.a.dev] : root[e.b.dev];
+    root[e.a.dev] = root[e.b.dev] = m;
+  }
+  // ルートまでのコストとルートポート：（コスト、相手のブリッジID、相手のポート番号、自分のポート番号）の小さいもの
+  const cost = {}, rport = {};
+  for (const d of on) cost[d.id] = root[d.id] === bid[d.id] ? 0 : Infinity;
+  const better = (x, y) => { for (let i = 0; i < x.length; i++) { if (x[i] < y[i]) return true; if (x[i] > y[i]) return false; } return false; };
+  for (let k = 0; k < on.length + 1; k++) for (const d of on) {
+    if (root[d.id] === bid[d.id]) continue;
+    let best = null;
+    for (const e of edges) for (const [me, you] of [[e.a, e.b], [e.b, e.a]]) {
+      if (me.dev !== d.id || cost[you.dev] === Infinity) continue;
+      const cand = [cost[you.dev] + e.cost, bid[you.dev], you.port, me.port];
+      if (!best || better(cand, best)) best = cand;
+    }
+    if (best) { cost[d.id] = best[0]; rport[d.id] = best[3]; }
+  }
+  for (const d of on) res[d.id] = { on: true, bridgeId: bid[d.id], rootId: root[d.id], rootCost: cost[d.id], rootPort: rport[d.id] ?? null, roles: {} };
+  // ほかの機器へのポートは指定ポート
+  for (const c of W.cables) for (const end of [c.a, c.b]) if (res[end.dev]) res[end.dev].roles[end.port] = 'designated';
+  // スイッチ同士のケーブル：（ルートまでのコスト、ブリッジID、ポート番号）の小さい側が指定ポート。反対側はルートポートか、代替ポート（止める）
+  for (const e of edges) {
+    const ka = [cost[e.a.dev], bid[e.a.dev], e.a.port], kb = [cost[e.b.dev], bid[e.b.dev], e.b.port];
+    const [des, other] = better(ka, kb) ? [e.a, e.b] : [e.b, e.a];
+    res[des.dev].roles[des.port] = 'designated';
+    res[other.dev].roles[other.port] = rport[other.dev] === other.port ? 'root' : 'alternate';
+  }
+  return res;
+}
+function stpBlocked(W, devId, port) { return !!FEAT.stp && stpState(W)[devId]?.roles[port] === 'alternate'; }
+
+/* ---------------------------------------------------------------------
    物理層（FEAT.phys のテーマだけで使う）
    - ケーブル：cable.phy = { kind: 'utp'|'fiber', cat, pairs, len, seat: 'ok'|'loose'|'cut', mode: 'MM'|'SM', swap, print }
    - ポート：dev.phy[port] = { media: 'utp'|'sfp', sfp: 'SX'|'LX'|null, max, speed: 'auto'|10|100, duplex: 'auto'|'full'|'half' }
@@ -2202,6 +2267,7 @@ function hasSwitchLoop(W) {
     const A = W.devices.find(d => d.id === c.a.dev), B = W.devices.find(d => d.id === c.b.dev);
     if (A.type !== 'switch' || B.type !== 'switch') continue;
     if (!linkUpIn(W, A.id, c.a.port)) continue;
+    if (FEAT.stp && (stpBlocked(W, A.id, c.a.port) || stpBlocked(W, B.id, c.b.port))) continue;   // STP で止めたポートは数えない
     const ra = find(A.id), rb = find(B.id);
     if (ra === rb) return true;
     parent[ra] = rb;
@@ -2273,6 +2339,12 @@ function simulate(W, action) {
 
   // --- スイッチ ---
   function switchRx(t, d, port, f) {
+    // STP（FEAT.stp のテーマだけ）：止めたポート（代替ポート）では、データのフレームを受け取らない
+    const blocked = FEAT.stp ? (() => { const st = stpState(W)[d.id]; return (p) => st?.roles[p] === 'alternate'; })() : () => false;
+    if (blocked(port)) {
+      L(t, `${d.name}：ポート${port}は STP で止めている（代替ポート）ので、${describe(f)}を受け取らずに捨てます。`, f, 'muted', d.id, 'STPで止めたポート');
+      return;
+    }
     // VLAN（FEAT.vlan のテーマだけ）：受け取ったフレームがどのVLANかを決める。許可していなければ捨てる
     let vl = null;
     if (FEAT.vlan) {
@@ -2305,7 +2377,7 @@ function simulate(W, action) {
     const canSend = (p) => !FEAT.vlan || vlanOutTag(d, p, vl).send;
     const send = (p) => transmit(t, d, p, FEAT.vlan ? { ...f, tag: vlanOutTag(d, p, vl).tag } : f);
     const others = cablesOf(d.id, W.cables).map(c => (c.a.dev === d.id ? c.a.port : c.b.port))
-      .filter(p => p !== port && linkUpIn(W, d.id, p) && canSend(p)).sort((a, b) => a - b);
+      .filter(p => p !== port && linkUpIn(W, d.id, p) && canSend(p) && !blocked(p)).sort((a, b) => a - b);
     const flood = (why) => {
       if (!others.length) { L(t, `${d.name}：${why}が、ほかに${FEAT.vlan ? `VLAN ${vl} の` : ''}つながっているポートがないので、ここで止まります。`, null, 'muted', d.id, '送り先がない'); return; }
       L(t, `${d.name}：${why}ので、受け取ったポート以外の${FEAT.vlan ? `、VLAN ${vl} の` : ''}全ポート（${others.map(p => 'ポート' + p).join('、')}）へ送ります（フラッディング）。`, null, '', d.id, '全ポートへ送る');

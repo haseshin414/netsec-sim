@@ -418,8 +418,70 @@ function vlanTests({ check, sim, has, R }) {
   reset();
 }
 
+// STP の確かめ用：スイッチA・B を2本でつなぐ（輪）。スイッチC を足すと三角形
+const STP_ON = { on: true, priority: 32768 };
+const STP_SAMPLE = {
+  title: 'STPの確かめ用',
+  devices: [
+    { type: 'pc', name: 'PC1', x: 40, y: 240, ip: '192.168.1.11', prefix: 24, gw: '' },
+    { type: 'switch', name: 'スイッチA', x: 300, y: 240, stp: STP_ON },
+    { type: 'switch', name: 'スイッチB', x: 600, y: 240, stp: STP_ON },
+    { type: 'pc', name: 'PC2', x: 860, y: 240, ip: '192.168.1.12', prefix: 24, gw: '' },
+  ],
+  cables: [['PC1', 1, 'スイッチA', 1], ['スイッチA', 7, 'スイッチB', 7], ['スイッチA', 8, 'スイッチB', 8], ['PC2', 1, 'スイッチB', 1]],
+};
+const STP_TRIANGLE = {
+  title: 'STPの三角形',
+  devices: [
+    { type: 'pc', name: 'PC1', x: 40, y: 100, ip: '192.168.1.11', prefix: 24, gw: '' },
+    { type: 'switch', name: 'スイッチA', x: 300, y: 100, stp: STP_ON },
+    { type: 'switch', name: 'スイッチB', x: 600, y: 100, stp: STP_ON },
+    { type: 'switch', name: 'スイッチC', x: 450, y: 400, stp: { on: true, priority: 4096 } },
+    { type: 'pc', name: 'PC2', x: 860, y: 100, ip: '192.168.1.12', prefix: 24, gw: '' },
+  ],
+  cables: [['PC1', 1, 'スイッチA', 1], ['スイッチA', 7, 'スイッチB', 7], ['スイッチA', 8, 'スイッチC', 8], ['スイッチB', 8, 'スイッチC', 7], ['PC2', 1, 'スイッチB', 1]],
+};
+
+function stpTests({ check, sim, has, R }) {
+  const ping = (from, ip) => sim(from, { kind: 'ping', dst: ip });
+  const alts = () => { const s = stpState(state); return Object.entries(s).flatMap(([id, v]) => Object.entries(v.roles).filter(([, r]) => r === 'alternate').map(([p]) => ({ dev: byId(Number(id)).name, port: Number(p) }))); };
+  state.view = 'free'; state.caseId = null;
+  loadScenario({ ...STP_SAMPLE, cables: [STP_SAMPLE.cables[0], STP_SAMPLE.cables[1], STP_SAMPLE.cables[3]] }, true);
+  check('STP：輪がなければ止めるポートはない', alts().length === 0);
+  loadScenario(STP_SAMPLE, true);
+  const s = stpState(state);
+  check('STP：ブリッジIDは「優先度＋MACアドレス」', /^32768 \/ ([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(bridgeIdText(s[R('スイッチA').id].bridgeId)), bridgeIdText(s[R('スイッチA').id].bridgeId));
+  check('STP：2台を2本でつなぐと、止めるポートはちょうど1つ', alts().length === 1, JSON.stringify(alts()));
+  check('STP：ルートブリッジは2台で同じ', s[R('スイッチA').id].rootId === s[R('スイッチB').id].rootId);
+  check('STP：ルートブリッジの全ポートは指定ポート', Object.values(s[R('スイッチA').id].rootId === s[R('スイッチA').id].bridgeId ? s[R('スイッチA').id].roles : s[R('スイッチB').id].roles).every(r => r === 'designated'));
+  check('STP：止めたポートのケーブルもリンクはつながっている', linkUpIn(state, R('スイッチA').id, 7) && linkUpIn(state, R('スイッチA').id, 8));
+  let r = ping('PC1', '192.168.1.12');
+  check('STP：輪があっても ping が届き、ストームにならない', r.result.ok && !r.storm);
+  check('STP：ループの判定は「なし」', !hasSwitchLoop(state));
+  const a = alts()[0];
+  check('STP：止めたポートでは MACアドレスを覚えない', !r.effects.some(e => e.kind === 'mac' && e.devId === R(a.dev).id && e.value === a.port));
+  check('STP：止めたポートは stpBlocked で分かる', stpBlocked(state, R(a.dev).id, a.port) && !stpBlocked(state, R(a.dev).id, a.port === 7 ? 8 : 7));
+  // 片側の STP を無効にすると、BPDU を中継しないので輪は止まらない
+  R('スイッチB').stp = { on: false, priority: 32768 };
+  check('STP：片側が無効 → 止めるポートはない', alts().length === 0);
+  r = ping('PC1', '192.168.1.12');
+  check('STP：片側が無効 → ブロードキャストストーム', r.storm);
+  check('STP：片側が無効 → ループの判定は「あり」', hasSwitchLoop(state));
+  // 三角形：優先度 4096 のスイッチC がルート。ルートから遠い A-B の間で片側が止まる
+  loadScenario(STP_TRIANGLE, true);
+  const t = stpState(state);
+  check('STP：優先度の小さいスイッチC がルートブリッジ', [R('スイッチA'), R('スイッチB'), R('スイッチC')].every(d => t[d.id].rootId === t[R('スイッチC').id].bridgeId));
+  check('STP：ルートポートはルートへ向かうポート', t[R('スイッチA').id].roles[8] === 'root' && t[R('スイッチB').id].roles[8] === 'root');
+  const ta = alts();
+  check('STP：三角形では A-B の間の片側だけ止める', ta.length === 1 && ['スイッチA', 'スイッチB'].includes(ta[0].dev) && ta[0].port === 7, JSON.stringify(ta));
+  check('STP：三角形でも ping が届く', ping('PC1', '192.168.1.12').result.ok);
+  R('スイッチA').stp = { on: true, priority: 0 };
+  check('STP：優先度を変えるとルートが変わる', stpState(state)[R('スイッチB').id].rootId === stpState(state)[R('スイッチA').id].bridgeId);
+}
+
 function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   vlanTests({ check, sim, has, R });
+  stpTests({ check, sim, has, R });
   state.view = 'free'; state.caseId = null;
 }
 

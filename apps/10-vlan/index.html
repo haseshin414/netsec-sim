@@ -1489,8 +1489,70 @@ function vlanTests({ check, sim, has, R }) {
   reset();
 }
 
+// STP の確かめ用：スイッチA・B を2本でつなぐ（輪）。スイッチC を足すと三角形
+const STP_ON = { on: true, priority: 32768 };
+const STP_SAMPLE = {
+  title: 'STPの確かめ用',
+  devices: [
+    { type: 'pc', name: 'PC1', x: 40, y: 240, ip: '192.168.1.11', prefix: 24, gw: '' },
+    { type: 'switch', name: 'スイッチA', x: 300, y: 240, stp: STP_ON },
+    { type: 'switch', name: 'スイッチB', x: 600, y: 240, stp: STP_ON },
+    { type: 'pc', name: 'PC2', x: 860, y: 240, ip: '192.168.1.12', prefix: 24, gw: '' },
+  ],
+  cables: [['PC1', 1, 'スイッチA', 1], ['スイッチA', 7, 'スイッチB', 7], ['スイッチA', 8, 'スイッチB', 8], ['PC2', 1, 'スイッチB', 1]],
+};
+const STP_TRIANGLE = {
+  title: 'STPの三角形',
+  devices: [
+    { type: 'pc', name: 'PC1', x: 40, y: 100, ip: '192.168.1.11', prefix: 24, gw: '' },
+    { type: 'switch', name: 'スイッチA', x: 300, y: 100, stp: STP_ON },
+    { type: 'switch', name: 'スイッチB', x: 600, y: 100, stp: STP_ON },
+    { type: 'switch', name: 'スイッチC', x: 450, y: 400, stp: { on: true, priority: 4096 } },
+    { type: 'pc', name: 'PC2', x: 860, y: 100, ip: '192.168.1.12', prefix: 24, gw: '' },
+  ],
+  cables: [['PC1', 1, 'スイッチA', 1], ['スイッチA', 7, 'スイッチB', 7], ['スイッチA', 8, 'スイッチC', 8], ['スイッチB', 8, 'スイッチC', 7], ['PC2', 1, 'スイッチB', 1]],
+};
+
+function stpTests({ check, sim, has, R }) {
+  const ping = (from, ip) => sim(from, { kind: 'ping', dst: ip });
+  const alts = () => { const s = stpState(state); return Object.entries(s).flatMap(([id, v]) => Object.entries(v.roles).filter(([, r]) => r === 'alternate').map(([p]) => ({ dev: byId(Number(id)).name, port: Number(p) }))); };
+  state.view = 'free'; state.caseId = null;
+  loadScenario({ ...STP_SAMPLE, cables: [STP_SAMPLE.cables[0], STP_SAMPLE.cables[1], STP_SAMPLE.cables[3]] }, true);
+  check('STP：輪がなければ止めるポートはない', alts().length === 0);
+  loadScenario(STP_SAMPLE, true);
+  const s = stpState(state);
+  check('STP：ブリッジIDは「優先度＋MACアドレス」', /^32768 \/ ([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(bridgeIdText(s[R('スイッチA').id].bridgeId)), bridgeIdText(s[R('スイッチA').id].bridgeId));
+  check('STP：2台を2本でつなぐと、止めるポートはちょうど1つ', alts().length === 1, JSON.stringify(alts()));
+  check('STP：ルートブリッジは2台で同じ', s[R('スイッチA').id].rootId === s[R('スイッチB').id].rootId);
+  check('STP：ルートブリッジの全ポートは指定ポート', Object.values(s[R('スイッチA').id].rootId === s[R('スイッチA').id].bridgeId ? s[R('スイッチA').id].roles : s[R('スイッチB').id].roles).every(r => r === 'designated'));
+  check('STP：止めたポートのケーブルもリンクはつながっている', linkUpIn(state, R('スイッチA').id, 7) && linkUpIn(state, R('スイッチA').id, 8));
+  let r = ping('PC1', '192.168.1.12');
+  check('STP：輪があっても ping が届き、ストームにならない', r.result.ok && !r.storm);
+  check('STP：ループの判定は「なし」', !hasSwitchLoop(state));
+  const a = alts()[0];
+  check('STP：止めたポートでは MACアドレスを覚えない', !r.effects.some(e => e.kind === 'mac' && e.devId === R(a.dev).id && e.value === a.port));
+  check('STP：止めたポートは stpBlocked で分かる', stpBlocked(state, R(a.dev).id, a.port) && !stpBlocked(state, R(a.dev).id, a.port === 7 ? 8 : 7));
+  // 片側の STP を無効にすると、BPDU を中継しないので輪は止まらない
+  R('スイッチB').stp = { on: false, priority: 32768 };
+  check('STP：片側が無効 → 止めるポートはない', alts().length === 0);
+  r = ping('PC1', '192.168.1.12');
+  check('STP：片側が無効 → ブロードキャストストーム', r.storm);
+  check('STP：片側が無効 → ループの判定は「あり」', hasSwitchLoop(state));
+  // 三角形：優先度 4096 のスイッチC がルート。ルートから遠い A-B の間で片側が止まる
+  loadScenario(STP_TRIANGLE, true);
+  const t = stpState(state);
+  check('STP：優先度の小さいスイッチC がルートブリッジ', [R('スイッチA'), R('スイッチB'), R('スイッチC')].every(d => t[d.id].rootId === t[R('スイッチC').id].bridgeId));
+  check('STP：ルートポートはルートへ向かうポート', t[R('スイッチA').id].roles[8] === 'root' && t[R('スイッチB').id].roles[8] === 'root');
+  const ta = alts();
+  check('STP：三角形では A-B の間の片側だけ止める', ta.length === 1 && ['スイッチA', 'スイッチB'].includes(ta[0].dev) && ta[0].port === 7, JSON.stringify(ta));
+  check('STP：三角形でも ping が届く', ping('PC1', '192.168.1.12').result.ok);
+  R('スイッチA').stp = { on: true, priority: 0 };
+  check('STP：優先度を変えるとルートが変わる', stpState(state)[R('スイッチB').id].rootId === stpState(state)[R('スイッチA').id].bridgeId);
+}
+
 function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   vlanTests({ check, sim, has, R });
+  stpTests({ check, sim, has, R });
   state.view = 'free'; state.caseId = null;
 }
 
@@ -1919,6 +1981,71 @@ function macKey(vlan, mac) { return FEAT.vlan ? `${vlan}|${mac}` : mac; }
 function macSplit(key) { const i = key.indexOf('|'); return i < 0 ? { vlan: null, mac: key } : { vlan: Number(key.slice(0, i)), mac: key.slice(i + 1) }; }
 
 /* ---------------------------------------------------------------------
+   スパニングツリー（FEAT.stp のテーマだけで使う。IEEE 802.1D-2004 Clause 17 の RSTP の考え方）
+   - スイッチの設定 dev.stp = { on, priority }（優先度は 4096 の倍数、既定 32768）
+   - ブリッジID ＝ 優先度＋スイッチのMACアドレス。いちばん小さいものがルートブリッジ
+   - STP が有効なスイッチ同士のケーブルだけで木を作る。STP が無効なスイッチは BPDU（宛先 01-80-C2-00-00-00）を
+     中継しない（規格どおり）ので、それを挟む輪は止まらない
+   - 計算はその場で一度に行う（タイマーと BPDU のやり取りは再現しない）
+   - 役割：root（ルートポート）／designated（指定ポート）／alternate（代替ポート＝止める）
+   --------------------------------------------------------------------- */
+const STP_DEFAULT = { on: false, priority: 32768 };
+function stpOf(d) { return { ...STP_DEFAULT, ...((d && d.stp) || {}) }; }
+// スイッチのMACアドレス（ブリッジIDに使う）。この教材では機器の番号から決める
+function bridgeMac(d) { const h = (n) => n.toString(16).padStart(2, '0'); return `0c:00:00:00:${h((d.id >> 8) & 255)}:${h(d.id & 255)}`; }
+function bridgeIdOf(d) { return `${String(stpOf(d).priority).padStart(5, '0')}/${bridgeMac(d)}`; }
+function bridgeIdText(id) { const [p, m] = id.split('/'); return `${Number(p)} / ${m}`; }
+// リンクのコスト（IEEE 802.1D-2004 の推奨値）：1Gbps＝20000、100Mbps＝200000、10Mbps＝2000000
+function stpCost(W, devId, port) {
+  const sp = FEAT.phys ? (physLinkIn(W, devId, port).speed || 1000) : 1000;
+  return sp >= 1000 ? 20000 : sp >= 100 ? 200000 : 2000000;
+}
+function stpState(W) {
+  const res = {};
+  if (!FEAT.stp) return res;
+  const on = W.devices.filter(d => d.type === 'switch' && stpOf(d).on);
+  const isOn = (id) => on.some(d => d.id === id);
+  const bid = {};
+  for (const d of on) bid[d.id] = bridgeIdOf(d);
+  // STP が有効なスイッチ同士の、リンクがつながっているケーブル
+  const edges = W.cables.filter(c => isOn(c.a.dev) && isOn(c.b.dev) && linkUpIn(W, c.a.dev, c.a.port))
+    .map(c => ({ a: c.a, b: c.b, cost: stpCost(W, c.a.dev, c.a.port) }));
+  // つながっている塊ごとに、ブリッジIDのいちばん小さいものをルートにする
+  const root = {};
+  for (const d of on) root[d.id] = bid[d.id];
+  for (let k = 0; k < on.length; k++) for (const e of edges) {
+    const m = root[e.a.dev] < root[e.b.dev] ? root[e.a.dev] : root[e.b.dev];
+    root[e.a.dev] = root[e.b.dev] = m;
+  }
+  // ルートまでのコストとルートポート：（コスト、相手のブリッジID、相手のポート番号、自分のポート番号）の小さいもの
+  const cost = {}, rport = {};
+  for (const d of on) cost[d.id] = root[d.id] === bid[d.id] ? 0 : Infinity;
+  const better = (x, y) => { for (let i = 0; i < x.length; i++) { if (x[i] < y[i]) return true; if (x[i] > y[i]) return false; } return false; };
+  for (let k = 0; k < on.length + 1; k++) for (const d of on) {
+    if (root[d.id] === bid[d.id]) continue;
+    let best = null;
+    for (const e of edges) for (const [me, you] of [[e.a, e.b], [e.b, e.a]]) {
+      if (me.dev !== d.id || cost[you.dev] === Infinity) continue;
+      const cand = [cost[you.dev] + e.cost, bid[you.dev], you.port, me.port];
+      if (!best || better(cand, best)) best = cand;
+    }
+    if (best) { cost[d.id] = best[0]; rport[d.id] = best[3]; }
+  }
+  for (const d of on) res[d.id] = { on: true, bridgeId: bid[d.id], rootId: root[d.id], rootCost: cost[d.id], rootPort: rport[d.id] ?? null, roles: {} };
+  // ほかの機器へのポートは指定ポート
+  for (const c of W.cables) for (const end of [c.a, c.b]) if (res[end.dev]) res[end.dev].roles[end.port] = 'designated';
+  // スイッチ同士のケーブル：（ルートまでのコスト、ブリッジID、ポート番号）の小さい側が指定ポート。反対側はルートポートか、代替ポート（止める）
+  for (const e of edges) {
+    const ka = [cost[e.a.dev], bid[e.a.dev], e.a.port], kb = [cost[e.b.dev], bid[e.b.dev], e.b.port];
+    const [des, other] = better(ka, kb) ? [e.a, e.b] : [e.b, e.a];
+    res[des.dev].roles[des.port] = 'designated';
+    res[other.dev].roles[other.port] = rport[other.dev] === other.port ? 'root' : 'alternate';
+  }
+  return res;
+}
+function stpBlocked(W, devId, port) { return !!FEAT.stp && stpState(W)[devId]?.roles[port] === 'alternate'; }
+
+/* ---------------------------------------------------------------------
    物理層（FEAT.phys のテーマだけで使う）
    - ケーブル：cable.phy = { kind: 'utp'|'fiber', cat, pairs, len, seat: 'ok'|'loose'|'cut', mode: 'MM'|'SM', swap, print }
    - ポート：dev.phy[port] = { media: 'utp'|'sfp', sfp: 'SX'|'LX'|null, max, speed: 'auto'|10|100, duplex: 'auto'|'full'|'half' }
@@ -2226,6 +2353,7 @@ function hasSwitchLoop(W) {
     const A = W.devices.find(d => d.id === c.a.dev), B = W.devices.find(d => d.id === c.b.dev);
     if (A.type !== 'switch' || B.type !== 'switch') continue;
     if (!linkUpIn(W, A.id, c.a.port)) continue;
+    if (FEAT.stp && (stpBlocked(W, A.id, c.a.port) || stpBlocked(W, B.id, c.b.port))) continue;   // STP で止めたポートは数えない
     const ra = find(A.id), rb = find(B.id);
     if (ra === rb) return true;
     parent[ra] = rb;
@@ -2297,6 +2425,12 @@ function simulate(W, action) {
 
   // --- スイッチ ---
   function switchRx(t, d, port, f) {
+    // STP（FEAT.stp のテーマだけ）：止めたポート（代替ポート）では、データのフレームを受け取らない
+    const blocked = FEAT.stp ? (() => { const st = stpState(W)[d.id]; return (p) => st?.roles[p] === 'alternate'; })() : () => false;
+    if (blocked(port)) {
+      L(t, `${d.name}：ポート${port}は STP で止めている（代替ポート）ので、${describe(f)}を受け取らずに捨てます。`, f, 'muted', d.id, 'STPで止めたポート');
+      return;
+    }
     // VLAN（FEAT.vlan のテーマだけ）：受け取ったフレームがどのVLANかを決める。許可していなければ捨てる
     let vl = null;
     if (FEAT.vlan) {
@@ -2329,7 +2463,7 @@ function simulate(W, action) {
     const canSend = (p) => !FEAT.vlan || vlanOutTag(d, p, vl).send;
     const send = (p) => transmit(t, d, p, FEAT.vlan ? { ...f, tag: vlanOutTag(d, p, vl).tag } : f);
     const others = cablesOf(d.id, W.cables).map(c => (c.a.dev === d.id ? c.a.port : c.b.port))
-      .filter(p => p !== port && linkUpIn(W, d.id, p) && canSend(p)).sort((a, b) => a - b);
+      .filter(p => p !== port && linkUpIn(W, d.id, p) && canSend(p) && !blocked(p)).sort((a, b) => a - b);
     const flood = (why) => {
       if (!others.length) { L(t, `${d.name}：${why}が、ほかに${FEAT.vlan ? `VLAN ${vl} の` : ''}つながっているポートがないので、ここで止まります。`, null, 'muted', d.id, '送り先がない'); return; }
       L(t, `${d.name}：${why}ので、受け取ったポート以外の${FEAT.vlan ? `、VLAN ${vl} の` : ''}全ポート（${others.map(p => 'ポート' + p).join('、')}）へ送ります（フラッディング）。`, null, '', d.id, '全ポートへ送る');
