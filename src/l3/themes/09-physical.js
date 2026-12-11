@@ -10,7 +10,7 @@ const THEME = {
   key: 'netsec-sim-physical-progress-v1',
   tools: ['pc', 'server', 'switch'],
   legend: [['ARP', '#8a4b00'], ['ping', '#0a4a8a'], ['TCP', '#6a1b9a'], ['ICMPエラー', '#a61b1b']],
-  features: { phys: true },
+  features: { phys: true, extraWork: true },
   homeIntro: `<p>「ネットにつながらない」「遅い」と呼ばれたとき、まず確かめるのは、いちばん下の<strong>物理層</strong>です。機器の<strong>ランプ</strong>、<strong>ケーブル</strong>の種類と差し込み、<strong>ポート</strong>の速度と通信方式を見て、線の問題なのか、もっと上の設定の問題なのかを見分けます。ネットワーク機器をほとんど触ったことがない人向けに、ランプの見方から始めます。</p>`,
   tutBlurb: 'ガイドに沿って、スイッチの前面パネルでランプを見て、ケーブルの印字とテスタの結果を読み、PCから速さを測ります（約5分）。',
   freeBlurb: 'サンプルを読み込み、ポートの速度を固定したり、ケーブルを予備に取り替えたり、光ファイバの送受信を入れ替えたりして、ランプや速さがどう変わるか試します。',

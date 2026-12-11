@@ -5,7 +5,7 @@
 # 使い方：perl tools/sync-report-kit.pl   （そのあと bash tools/build-l3.sh でテーマ5〜8を組み立て直す）
 use strict; use warnings; use utf8;
 use FindBin; chdir "$FindBin::Bin/.." or die;
-sub slurp { my $f = shift; local $/; open my $h, '<:utf8', $f or die "$f: $!"; my $s = <$h>; close $h; $s }
+sub slurp { my $f = shift; local $/; open my $h, '<:utf8', $f or die "$f: $!"; my $s = <$h>; close $h; $s =~ s/\r\n/\n/g; $s }   # CRLF でも読めるように LF にそろえる
 my $js  = slurp('src/shared/report-kit.js');
 my $css = slurp('src/shared/report-kit.css');
 my $JS  = "/*\@\@REPORT-KIT\@\@*/\n$js/*\@\@REPORT-KIT-END\@\@*/\n";

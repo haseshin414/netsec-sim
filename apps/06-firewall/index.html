@@ -1946,6 +1946,37 @@ function linkUpIn(W, devId, port) {
 }
 
 /* ---------------------------------------------------------------------
+   VLAN（FEAT.vlan のテーマだけで使う。IEEE 802.1Q）
+   - スイッチのポートごとの設定 dev.vlan[port]：
+     { mode: 'access', vlan: N } または { mode: 'trunk', allowed: [N, ...], native: M }。設定がなければ VLAN 1 のアクセスポート
+   - フレームの tag：ケーブルの上の 802.1Q タグ（VLAN ID）。タグなしは null
+   - 「ネイティブVLAN」はメーカーの言い方。規格では、タグなしで受け取ったものを入れるVLAN（PVID）と、
+     タグなしで送り出すVLANを別々に決める。この教材では両方を同じ値（native）にする
+   --------------------------------------------------------------------- */
+const VLAN_DEFAULT = { mode: 'access', vlan: 1 };
+function portVlan(d, p) {
+  const c = d && d.vlan && d.vlan[p];
+  if (!c) return { ...VLAN_DEFAULT };
+  return c.mode === 'trunk' ? { mode: 'trunk', allowed: [...(c.allowed || [])], native: c.native ?? 1 } : { mode: 'access', vlan: c.vlan ?? 1 };
+}
+// 受け取ったフレームのVLAN。許可していないVLANなら null（IEEE 802.1Q の入口での選別）
+function vlanIn(d, p, f) {
+  const c = portVlan(d, p), tag = f.tag ?? null;
+  if (c.mode === 'access') return tag === null ? c.vlan : null;
+  const v = tag === null ? c.native : tag;
+  return c.allowed.includes(v) ? v : null;
+}
+// そのポートから VLAN v のフレームを送れるか、送るときのタグ
+function vlanOutTag(d, p, v) {
+  const c = portVlan(d, p);
+  if (c.mode === 'access') return { send: c.vlan === v, tag: null };
+  return { send: c.allowed.includes(v), tag: v === c.native ? null : v };
+}
+// MACアドレス表のキー：VLAN のテーマでは「VLAN|MAC」（同じMACでもVLANが違えば別の行）
+function macKey(vlan, mac) { return FEAT.vlan ? `${vlan}|${mac}` : mac; }
+function macSplit(key) { const i = key.indexOf('|'); return i < 0 ? { vlan: null, mac: key } : { vlan: Number(key.slice(0, i)), mac: key.slice(i + 1) }; }
+
+/* ---------------------------------------------------------------------
    物理層（FEAT.phys のテーマだけで使う）
    - ケーブル：cable.phy = { kind: 'utp'|'fiber', cat, pairs, len, seat: 'ok'|'loose'|'cut', mode: 'MM'|'SM', swap, print }
    - ポート：dev.phy[port] = { media: 'utp'|'sfp', sfp: 'SX'|'LX'|null, max, speed: 'auto'|10|100, duplex: 'auto'|'full'|'half' }
@@ -2162,7 +2193,7 @@ function loadScenario(scn, quiet = false) {
       (s.ifaces || []).forEach((f, i) => { d.ifaces[i].ip = f.ip || ''; d.ifaces[i].prefix = f.prefix ?? 24; });
       d.routes = clone(s.routes || []);
     }
-    for (const k of ['look', 'lookColor', 'disguise', 'spoof', 'locked', 'dhcp', 'noIcmp', 'filterPrivate', 'phy', 'down']) if (s[k] !== undefined) d[k] = clone(s[k]);
+    for (const k of ['look', 'lookColor', 'disguise', 'spoof', 'locked', 'dhcp', 'noIcmp', 'filterPrivate', 'phy', 'down', 'vlan', 'stp']) if (s[k] !== undefined) d[k] = clone(s[k]);
     if (s.dhcpd) d.dhcpd = { pools: clone(s.dhcpd.pools || []), bindings: clone(s.dhcpd.bindings || {}) };
     if (s.type === 'router') {
       d.nat = { on: false, inside: [], outside: 0, statics: [], ...clone(s.nat || {}) };
@@ -2309,6 +2340,11 @@ function simulate(W, action) {
     if (d.spoof) return spoofRx(t, d, f);
     const ifc = d.ifaces.find(i => i.port === port);
     const where = d.type === 'router' ? `ポート${port}で` : '';
+    // PC・サーバ・ルータは、802.1Q タグ付きのフレームを受け取らない（この教材ではVLANの設定を持たない）
+    if (FEAT.vlan && f.tag != null) {
+      L(t, `${d.name}：${where}${describe(f)}を受け取りましたが、802.1Q タグ（VLAN ${f.tag}）付きなので、読めずに捨てます。`, f, 'bad', d.id, 'タグ付き→捨てる');
+      return;
+    }
     if (f.dst !== BCAST && f.dst !== ifc.mac) {
       L(t, `${d.name}：${where}${describe(f)}を受け取りましたが、宛先MACアドレス ${f.dst} は自分（${ifc.mac}）ではないので捨てます。`, f, 'muted', d.id, '自分宛てでない→捨てる');
       return;
@@ -2319,35 +2355,53 @@ function simulate(W, action) {
 
   // --- スイッチ ---
   function switchRx(t, d, port, f) {
-    if (d.macTable[f.src] !== port) {
-      const moved = d.macTable[f.src] !== undefined;
-      d.macTable[f.src] = port;
-      effect(t, 'mac', d.id, f.src, port);
-      L(t, `${d.name}：ポート${port}で${describe(f)}を受け取りました。送信元 ${f.src} は「ポート${port}の先にいる」とMACアドレス表に${moved ? '覚え直します（前は別のポートでした）' : '覚えます（学習）'}。`, f, 'learn', d.id, moved ? '表を覚え直す' : '送信元を表に覚える');
+    // VLAN（FEAT.vlan のテーマだけ）：受け取ったフレームがどのVLANかを決める。許可していなければ捨てる
+    let vl = null;
+    if (FEAT.vlan) {
+      vl = vlanIn(d, port, f);
+      if (vl === null) {
+        const pv = portVlan(d, port), tg = f.tag ?? null;
+        const why = pv.mode === 'access'
+          ? `タグ（VLAN ${tg}）付きのフレームですが、ポート${port}はアクセスポート（VLAN ${pv.vlan}）なので`
+          : `${tg !== null ? `タグの VLAN ${tg}` : `タグなしなのでネイティブVLAN（${pv.native}）`}は、このトランクで許可していないVLANなので`;
+        L(t, `${d.name}：ポート${port}で${describe(f)}を受け取りましたが、${why}捨てます（IEEE 802.1Q の入口での選別）。`, f, 'bad', d.id, '許可していないVLAN→捨てる');
+        return;
+      }
+    }
+    const vtxt = FEAT.vlan ? `（VLAN ${vl}）` : '';
+    const srcKey = FEAT.vlan ? macKey(vl, f.src) : f.src;
+    if (d.macTable[srcKey] !== port) {
+      const moved = d.macTable[srcKey] !== undefined;
+      d.macTable[srcKey] = port;
+      effect(t, 'mac', d.id, srcKey, port);
+      L(t, `${d.name}：ポート${port}で${describe(f)}${vtxt}を受け取りました。送信元 ${f.src} は「ポート${port}の先にいる」とMACアドレス表に${moved ? '覚え直します（前は別のポートでした）' : '覚えます（学習）'}。`, f, 'learn', d.id, moved ? '表を覚え直す' : '送信元を表に覚える');
     } else {
-      L(t, `${d.name}：ポート${port}で${describe(f)}を受け取りました（送信元 ${f.src} はすでに表にあります）。`, f, '', d.id);
+      L(t, `${d.name}：ポート${port}で${describe(f)}${vtxt}を受け取りました（送信元 ${f.src} はすでに表にあります）。`, f, '', d.id);
     }
     // DHCPスヌーピング：信頼するポート以外から来た「DHCPサーバの返事」を捨てる
     if (d.snoop?.on && f.type === 'IPv4' && f.ip.proto === 'UDP' && f.ip.udp.sport === 67 && f.ip.dhcp && ['OFFER', 'ACK', 'NAK'].includes(f.ip.dhcp.op) && !d.snoop.trusted.includes(port)) {
       L(t, `${d.name}：ポート${port}から DHCP ${f.ip.dhcp.op}（DHCPサーバの返事）が来ましたが、このポートは「信頼するポート」ではないので捨てます（DHCPスヌーピング）。`, f, 'bad', d.id, 'DHCPスヌーピングで捨てる');
       return;
     }
+    // 送り出せるポート：リンクがつながっていて、（VLANのテーマでは）同じVLANを送れるポート
+    const canSend = (p) => !FEAT.vlan || vlanOutTag(d, p, vl).send;
+    const send = (p) => transmit(t, d, p, FEAT.vlan ? { ...f, tag: vlanOutTag(d, p, vl).tag } : f);
     const others = cablesOf(d.id, W.cables).map(c => (c.a.dev === d.id ? c.a.port : c.b.port))
-      .filter(p => p !== port && linkUpIn(W, d.id, p)).sort((a, b) => a - b);
+      .filter(p => p !== port && linkUpIn(W, d.id, p) && canSend(p)).sort((a, b) => a - b);
     const flood = (why) => {
-      if (!others.length) { L(t, `${d.name}：${why}が、ほかにつながっているポートがないので、ここで止まります。`, null, 'muted', d.id, '送り先がない'); return; }
-      L(t, `${d.name}：${why}ので、受け取ったポート以外の全ポート（${others.map(p => 'ポート' + p).join('、')}）へ送ります（フラッディング）。`, null, '', d.id, '全ポートへ送る');
-      others.forEach(p => transmit(t, d, p, f));
+      if (!others.length) { L(t, `${d.name}：${why}が、ほかに${FEAT.vlan ? `VLAN ${vl} の` : ''}つながっているポートがないので、ここで止まります。`, null, 'muted', d.id, '送り先がない'); return; }
+      L(t, `${d.name}：${why}ので、受け取ったポート以外の${FEAT.vlan ? `、VLAN ${vl} の` : ''}全ポート（${others.map(p => 'ポート' + p).join('、')}）へ送ります（フラッディング）。`, null, '', d.id, '全ポートへ送る');
+      others.forEach(send);
     };
     if (f.dst === BCAST) return flood('宛先が全員宛て（ブロードキャスト）です');
-    const outPort = d.macTable[f.dst];
+    const outPort = d.macTable[FEAT.vlan ? macKey(vl, f.dst) : f.dst];
     if (outPort === undefined || !cableAt(d.id, outPort, W.cables)) return flood(`宛先 ${f.dst} がMACアドレス表にありません`);
     if (outPort === port) {
       L(t, `${d.name}：宛先 ${f.dst} は受け取ったのと同じポート${port}の先にいるので、送り出しません（フィルタリング）。`, null, 'muted', d.id, '送らない');
       return;
     }
     L(t, `${d.name}：宛先 ${f.dst} は表で「ポート${outPort}の先」と分かるので、ポート${outPort}だけへ送ります（転送）。`, null, '', d.id, `ポート${outPort}だけへ`);
-    transmit(t, d, outPort, f);
+    send(outPort);
   }
 
   // --- ゲートウェイになりすます機器（ARPスプーフィング） ---
@@ -3559,7 +3613,7 @@ function physAction(kind, target, fn) {
 }
 // ケースの中で、原因（culprits）ではない場所を変えたら「余計な作業」として数える（同じ場所は1回だけ）
 function noteWork(target) {
-  if (!FEAT.phys || !inCase() || !state.caseRun) return;
+  if (!FEAT.extraWork || !inCase() || !state.caseRun) return;
   const r = state.caseRun;
   r.touched = r.touched || [];
   if ((currentCase().culprits || []).includes(target) || r.touched.includes(target)) return;
@@ -4711,7 +4765,7 @@ const REPORT_KIND = { tech: '技術の対策', rule: '運用・ルールの対�
 const REPORT_RULE = '評価の決め方：<strong>調べ方</strong>（ヒントなし・1回目の判定で合格 → ★3、ヒント1個まで・判定3回まで → ★2、それ以外 → ★1）と、<strong>報告書</strong>（最初の提出で4問中4問正解 → ★3、2〜3問 → ★2、0〜1問 → ★1）の、<strong>低いほう</strong>が評価になります。報告書は何度でも出し直せますが、評価は最初の提出で決まります。';
 // 物理層のテーマだけ、調べ方の評価に「余計な作業」が加わる
 function reportRule() {
-  if (typeof FEAT === 'undefined' || !FEAT.phys) return REPORT_RULE;
+  if (typeof FEAT === 'undefined' || !FEAT.extraWork) return REPORT_RULE;
   return REPORT_RULE + 'このテーマでは、原因ではない場所を挿し直す・取り替える・設定を変えると<strong>余計な作業</strong>として数え（同じ場所は1回）、2回以上で調べ方は最大★2、4回以上で★1になります。';
 }
 // 再発防止策の正解2つの位置（ケースごとに順に使う）
@@ -4745,7 +4799,7 @@ function reportData(cs) {
 // 調べ方の評価（判定に合格したときに決まる）
 function investStars(r) {
   const base = (r.hints === 0 && r.reports <= 1) ? 3 : (r.hints <= 1 && r.reports <= 3) ? 2 : 1;
-  if (typeof FEAT === 'undefined' || !FEAT.phys) return base;
+  if (typeof FEAT === 'undefined' || !FEAT.extraWork) return base;
   // 物理層のテーマだけ：原因ではない場所への変更（余計な作業）が多いと下がる
   const extra = r.extra || 0;
   return extra >= 4 ? 1 : extra >= 2 ? Math.min(base, 2) : base;
@@ -4758,7 +4812,7 @@ function caseSolved(cs, r) {
   r.stars = 0;
   r.report = null;
   r.picks = { cause: -1, mech: -1, prevent: [] };
-  log(`通信が回復しました（判定 ${r.reports} 回、ヒント ${r.hints} 個${typeof FEAT !== 'undefined' && FEAT.phys ? `、余計な作業 ${r.extra || 0} 回` : ''}）。最後に報告書を書いてください。`, 'good');
+  log(`通信が回復しました（判定 ${r.reports} 回、ヒント ${r.hints} 個${typeof FEAT !== 'undefined' && FEAT.extraWork ? `、余計な作業 ${r.extra || 0} 回` : ''}）。最後に報告書を書いてください。`, 'good');
   state.selected = null;
   state.reportOpen = true;
   r.view = 'form';

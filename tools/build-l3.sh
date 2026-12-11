@@ -15,7 +15,8 @@ for t in "${themes[@]}"; do
   title=$(sed -n 's#^// @title: ##p' "$src" | head -1)
   mkdir -p "apps/$t"
   THEME_FILE="$src" TITLE="$title" perl -0pe '
-    BEGIN { local $/; open my $fh, "<:raw", $ENV{THEME_FILE} or die; our $theme = <$fh>; close $fh; }
+    BEGIN { local $/; open my $fh, "<:raw", $ENV{THEME_FILE} or die; our $theme = <$fh>; close $fh; $theme =~ s/\r\n/\n/g; }
+    s/\r\n/\n/g;   # Git の改行の自動変換（CRLF）で書き出されていても、LF にそろえてから組み立てる
     s{<title>[^<]*</title>}{<title>$ENV{TITLE}</title>};
     s{^/\*\@\@THEME\@\@\*/\n}{$theme}m;
   ' src/l3/engine.html > "apps/$t/index.html"
