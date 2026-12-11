@@ -9,16 +9,20 @@
 
 ## テーマ
 
-| # | テーマ | 状態 | ファイル |
-|---|---|---|---|
-| 1 | パケットの流れ（イーサネット、ARP、IP、ルーティング、TCP） | 完成 | [apps/01-packet/index.html](apps/01-packet/index.html) |
-| 2 | DNS（名前解決、キャッシュ、ゾーン、キャッシュポイズニング） | 完成 | [apps/02-dns/index.html](apps/02-dns/index.html) |
-| 3 | メール認証（SPF / DKIM / DMARC） | 完成 | [apps/03-mail/index.html](apps/03-mail/index.html) |
-| 4 | TLS（ハンドシェイク、証明書、HSTS、中間者攻撃） | 完成 | [apps/04-tls/index.html](apps/04-tls/index.html) |
-| 5 | NAT（NAPT、変換表、ポート転送） | 完成 | [apps/05-nat/index.html](apps/05-nat/index.html) |
-| 6 | ファイアウォール（ルールの順序、ステートフル、DMZ、出口対策） | 完成 | [apps/06-firewall/index.html](apps/06-firewall/index.html) |
-| 7 | DHCP（DISCOVER〜ACK、リレー、偽のDHCPサーバとスヌーピング） | 完成 | [apps/07-dhcp/index.html](apps/07-dhcp/index.html) |
-| 8 | traceroute（TTLと時間超過、経路のループ、帰り道） | 完成 | [apps/08-traceroute/index.html](apps/08-traceroute/index.html) |
+教材は **L1 物理層 / L2 / L3 / アプリケーション層** の4ジャンルに分けています（入口のページも同じ並び）。
+
+| # | ジャンル | テーマ | 状態 | ファイル |
+|---|---|---|---|---|
+| 1 | L2（後半はL3） | パケットの流れ（イーサネット、ARP、IP、ルーティング、TCP） | 完成 | [apps/01-packet/index.html](apps/01-packet/index.html) |
+| 2 | アプリケーション層 | DNS（名前解決、キャッシュ、ゾーン、キャッシュポイズニング） | 完成 | [apps/02-dns/index.html](apps/02-dns/index.html) |
+| 3 | アプリケーション層 | メール認証（SPF / DKIM / DMARC） | 完成 | [apps/03-mail/index.html](apps/03-mail/index.html) |
+| 4 | アプリケーション層 | TLS（ハンドシェイク、証明書、HSTS、中間者攻撃） | 完成 | [apps/04-tls/index.html](apps/04-tls/index.html) |
+| 5 | L3 | NAT（NAPT、変換表、ポート転送） | 完成 | [apps/05-nat/index.html](apps/05-nat/index.html) |
+| 6 | L3 | ファイアウォール（ルールの順序、ステートフル、DMZ、出口対策） | 完成 | [apps/06-firewall/index.html](apps/06-firewall/index.html) |
+| 7 | L3 | DHCP（DISCOVER〜ACK、リレー、偽のDHCPサーバとスヌーピング） | 完成 | [apps/07-dhcp/index.html](apps/07-dhcp/index.html) |
+| 8 | L3 | traceroute（TTLと時間超過、経路のループ、帰り道） | 完成 | [apps/08-traceroute/index.html](apps/08-traceroute/index.html) |
+| – | L1 物理層 | ケーブル・ランプ・ポート・光ファイバ | 準備中 | – |
+| – | L2 | VLAN・スパニングツリーなど | 準備中 | – |
 
 ## 使い方
 1. 入口のページ [index.html](index.html) をブラウザで開く（リポジトリ全体をダウンロードした場合。テーマごとの `apps/<テーマ>/index.html` を直接開いても使えます）。はじめての人は「テーマ1のチュートリアルから始める」を押す。おすすめの順番、各テーマの「先にやっておくとよいテーマ」、目安の時間、進み具合（解いたケースの数）も、入口のページに出ます
