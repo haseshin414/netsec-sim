@@ -678,6 +678,22 @@
   .rep-opt.done.chosen { border-width: 2px; }
   .rep-you { border-radius: 2px; }
   /*@@LOOK-CSS-END@@*/
+  /* 物理層：前面パネル・ランプ・ケーブル（FEAT.phys のテーマだけで使う） */
+  .panel-face { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0.6rem; background: #2b3138; border-radius: 6px; margin: 0.3rem 0 0.4rem; }
+  .panel-port { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; min-width: 3.1rem; padding: 0.3rem 0.2rem; border: 2px solid #5b6670; border-radius: 4px; background: #111; color: #fff; font: inherit; font-size: 1rem; cursor: pointer; }
+  .panel-port.is-sel { border-color: #ffd166; }
+  .panel-port.is-sfp { background: #1d2a36; }
+  .panel-port small { font-size: 1rem; color: #fff; }
+  .lamp { display: inline-block; width: 0.9rem; height: 0.9rem; border-radius: 50%; border: 1px solid #000; vertical-align: middle; }
+  .lamp.is-off { background: #4a4f55; }
+  .lamp.is-on.is-g, .lamp.is-blink.is-g { background: #2ecc40; }
+  .lamp.is-on.is-o, .lamp.is-blink.is-o { background: #ff9f1a; }
+  .lamp.is-blink { animation: lamp-blink 0.5s steps(2, start) infinite; }
+  @keyframes lamp-blink { to { visibility: hidden; } }
+  @media (prefers-reduced-motion: reduce) { .lamp.is-blink { animation: none; } }
+  .lamp-legend .lamp { margin: 0 0.15rem 0 0.4rem; }
+  .cable-print { display: inline-block; margin: 0.3rem 0; padding: 0.15rem 0.6rem; background: #3a7bd5; color: #fff; font-family: ui-monospace, Consolas, monospace; border-radius: 3px; }
+  .phy-cable h3 { margin-top: 0.8rem; }
 </style>
 </head>
 <body>
@@ -2683,6 +2699,10 @@ const WIN_TABS = {
   switch: [['mac', 'MACアドレス表'], ['portlist', 'ポートの一覧'], ['about', '説明']],
 };
 function tabsOf(d) {
+  if (FEAT.phys) return [["panel", "前面パネル"], ...tabsOfBase(d)];
+  return tabsOfBase(d);
+}
+function tabsOfBase(d) {
   if (isHost(d)) return [['cfg', '基本設定'], ['comm', '通信を試す'], ...(FEAT.dhcp && d.type === 'server' ? [['dhcpd', 'DHCPサーバ']] : []), ['arp', 'ARP表'], ['about', '説明']];
   if (d.type === 'router') return [['ports', 'ポートの設定'], ['routes', '経路表'], ...(FEAT.nat ? [['nat', 'NAT']] : []), ...(FEAT.fw ? [['acl', 'フィルタ（ルール）']] : []), ['arp', 'ARP表'], ['about', '説明']];
   return [['mac', 'MACアドレス表'], ['portlist', 'ポートの一覧'], ...(FEAT.dhcp ? [['snoop', 'DHCPスヌーピング']] : []), ['about', '説明']];
@@ -2812,6 +2832,181 @@ function destList(d) {
     : '<p>（IPアドレスが設定された機器が、まだほかにありません）</p>');
 }
 
+/* ===== 物理層の画面（FEAT.phys のテーマだけ）：前面パネル・ケーブル・テスタ・直す操作・速さを測る ===== */
+const SPEED_OPTS = [['auto', '自動（相手と話し合って決める）'], ['100', '100Mbps に固定'], ['10', '10Mbps に固定']];
+const DUPLEX_OPTS = [['full', '全二重'], ['half', '半二重']];
+const DUPLEX_LABEL = { full: '全二重', half: '半二重' };
+const SEAT_LABEL = { ok: 'しっかり挿さっている', loose: '差し込みが浅い（ツメが掛かっていない）', cut: '途中で断線している' };
+// テスタの8本の線（4対）。1000BASE-T は4対すべて、100BASE-TX は 1・2・3・6 番の2対だけを使う（IEEE 802.3 Clause 25・40）
+const WIRES = [[1, 'A'], [2, 'A'], [3, 'B'], [4, 'C'], [5, 'C'], [6, 'B'], [7, 'D'], [8, 'D']];
+function lampClass(dev, port) {
+  const l = physLinkIn(state, dev.id, port);
+  if (!l.up) return 'is-off';
+  return `${state.busy ? 'is-blink' : 'is-on'} ${l.speed >= 1000 ? 'is-g' : 'is-o'}`;
+}
+function sparesNow() { return (inCase() && currentCase().spares) || THEME.spares || []; }
+function sfpSparesNow() { return (inCase() && currentCase().sfpSpares) || THEME.sfpSpares || ['SX', 'LX']; }
+function panelHtml(d, dis) {
+  const n = TYPES[d.type].ports;
+  state.panelPort = state.panelPort || {};
+  let sel = state.panelPort[d.id];
+  if (!sel || sel > n) sel = state.panelPort[d.id] = (usedPorts(d.id).sort((a, b) => a - b)[0] || 1);
+  const ports = Array.from({ length: n }, (_, k) => {
+    const p = k + 1, pp = portPhy(d, p);
+    return `<button type="button" class="panel-port${p === sel ? ' is-sel' : ''}${pp.media === 'sfp' ? ' is-sfp' : ''}" data-panel-port="${p}" aria-pressed="${p === sel}" aria-label="${esc(portName(d, p))}">
+      <span class="lamp ${lampClass(d, p)}" aria-hidden="true"></span><span class="pnum">${n === 1 ? 'LAN' : p}</span>${pp.media === 'sfp' ? '<small>SFP</small>' : ''}</button>`;
+  }).join('');
+  const pp = portPhy(d, sel), l = physLinkIn(state, d.id, sel), c = cableAt(d.id, sel);
+  const linkText = l.up ? `つながっている：<strong>${l.speed}Mbps・${DUPLEX_LABEL[l.duplex]}</strong>` : '<strong>つながっていない</strong>';
+  const why = l.reason ? `<p class="msg ${l.up ? 'warn' : 'err'}">${esc(l.reason)}</p>` : '';
+  const note = l.note ? `<p class="msg warn">${esc(l.note)}</p>` : '';
+  const sw = d.type === 'switch' ? `<tr><th>ポートの状態</th><td>${d.down.includes(sel) ? '<strong>無効</strong>（管理者の設定で止めてある）' : '有効'} <button type="button" class="btn sub btn-small" data-port-toggle="${sel}" ${dis}>${d.down.includes(sel) ? '有効にする' : '無効にする'}</button></td></tr>` : '';
+  const sfpRow = pp.media === 'sfp' ? `<tr><th>SFP</th><td>${pp.sfp ? esc(SFP_LABEL[pp.sfp]) : '入っていない'}<div class="btn-row">${sfpSparesNow().map(s => `<button type="button" class="btn sub btn-small" data-spare-sfp="${s}" ${dis}>予備の ${esc(SFP_LABEL[s])} に取り替える</button>`).join('')}</div></td></tr>` : '';
+  const form = pp.media === 'sfp' ? '<p class="hint-small">光ファイバ（1000BASE-SX／LX）は、いつも1000Mbps・全二重です。</p>' : `
+    <form class="cfg-grid" id="phy-form">
+      <label for="f-speed">速度</label>
+      <select id="f-speed" name="speed" ${dis}>${SPEED_OPTS.map(([v, t]) => `<option value="${v}" ${String(pp.speed) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <label for="f-duplex">通信方式（固定のとき）</label>
+      <select id="f-duplex" name="duplex" ${dis}>${DUPLEX_OPTS.map(([v, t]) => `<option value="${v}" ${(pp.duplex === 'half' ? 'half' : 'full') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <span></span><div><button class="btn" ${dis}>この設定にする</button></div>
+    </form>
+    <p class="hint-small">速度を「自動」にすると、通信方式も相手と話し合って決めます（IEEE 802.3 Clause 28）。1000Mbps は「自動」でだけつながります（1000BASE-T は話し合いが必須：Clause 40）。</p>`;
+  return `<h3>前面パネル</h3>
+    <div class="panel-face" role="group" aria-label="${esc(d.name)}の前面パネル">${ports}</div>
+    <p class="hint-small lamp-legend"><span class="lamp is-on is-g" aria-hidden="true"></span> 緑の点灯＝1000Mbps　<span class="lamp is-on is-o" aria-hidden="true"></span> 橙の点灯＝10/100Mbps　<span class="lamp is-off" aria-hidden="true"></span> 消灯＝つながっていない（点滅は通信中）。<br>※色の意味は<strong>この教材での決まり</strong>です。実際はメーカーや機種によって違うので、機器の説明書で確かめます。</p>
+    <h3>${esc(portName(d, sel))}</h3>
+    <div class="tbl-wrap"><table class="tbl"><tbody>
+      <tr><th>相手</th><td>${esc(peerText(d, sel))}</td></tr>
+      <tr><th>リンク</th><td>${linkText}</td></tr>
+      ${sw}${sfpRow}
+      <tr><th>CRCエラー</th><td>${l.errors.crc}${l.errors.crc ? '（壊れたフレームを受け取った数）' : ''}</td></tr>
+      <tr><th>遅れた衝突</th><td>${l.errors.late}${l.errors.late ? '（送っている途中で相手の送信とぶつかった数）' : ''}</td></tr>
+    </tbody></table></div>
+    ${why}${note}${c ? '' : '<p class="hint-small">ケーブルは挿さっていません。</p>'}
+    ${form}`;
+}
+function testerHtml(c) {
+  const k = cablePhy(c);
+  const broken = (w) => (k.pairs < 4 && [4, 5, 7, 8].includes(w)) || (k.seat === 'cut' && [3, 6].includes(w));
+  const rows = WIRES.map(([w, pair]) => {
+    const bad = k.seat === 'loose' ? '接触が悪い' : broken(w) ? 'つながっていない' : '';
+    return `<tr><td>${w}</td><td>${pair}</td><td>${bad ? `<strong>${bad}</strong>` : 'つながっている'}</td></tr>`;
+  }).join('');
+  return `<h3>ケーブルテスタの結果</h3>
+    <table class="tbl tester-tbl"><thead><tr><th>線</th><th>対</th><th>結果</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="hint-small">長さ：おおよそ ${k.len}m。1000Mbps（1000BASE-T）は4対すべてを使い、100Mbps（100BASE-TX）は 1・2・3・6 番の2対だけを使います（IEEE 802.3 Clause 25・40）。実際のテスタはケーブルを抜いて調べますが、この教材では表示だけで、通信には影響しません。</p>`;
+}
+function physCableHtml(c) {
+  const k = cablePhy(c), dis = state.busy ? 'disabled' : '';
+  const kind = k.kind === 'fiber'
+    ? `光ファイバ（${MODE_LABEL[k.mode]}）。送信と受信：<strong>${k.swap ? '逆になっている' : '正しい向き'}</strong>`
+    : `銅線（UTP）カテゴリ${esc(k.cat)}、${k.pairs}対（${k.pairs * 2}本の線）`;
+  const spares = sparesNow();
+  return `<div class="phy-cable">
+    <p class="cable-print">${esc(k.print || '')}</p>
+    <table class="tbl"><tbody>
+      <tr><th>種類</th><td>${kind}</td></tr>
+      <tr><th>長さ</th><td>${k.len}m${k.kind === 'utp' && k.len > 100 ? '（<strong>規格の上限100mを超えている</strong>）' : ''}</td></tr>
+      <tr><th>差し込み</th><td>${k.seat === 'ok' ? SEAT_LABEL.ok : `<strong>${SEAT_LABEL[k.seat]}</strong>`}</td></tr>
+    </tbody></table>
+    <div class="btn-row">
+      <button type="button" class="btn sub btn-small" id="reseat-btn" ${dis}>挿し直す</button>
+      ${k.kind === 'fiber' ? `<button type="button" class="btn sub btn-small" id="swap-btn" ${dis}>送信と受信を入れ替える</button>` : `<button type="button" class="btn sub btn-small" id="tester-btn" ${dis}>テスタで調べる</button>`}
+    </div>
+    ${state.tester === c.id && k.kind === 'utp' ? testerHtml(c) : ''}
+    ${spares.length ? `<h3>予備の棚から取り替える</h3><div class="btn-row spare-row">${spares.map((s, i) => `<button type="button" class="btn sub btn-small" data-spare="${i}" ${dis}>${esc(s.print)}</button>`).join('')}</div>` : ''}
+  </div>`;
+}
+// 直す操作はすべてここを通す（余計な作業の数え方の入口）
+function physAction(kind, target, fn) {
+  if (locked()) return;
+  fn();
+  render();
+}
+function cableTarget(c) { const a = byId(c.a.dev); return `cable:${a.name}:${c.a.port}`; }
+function bindPhysCable(c) {
+  const rb = $('reseat-btn');
+  if (rb) rb.onclick = () => physAction('reseat', cableTarget(c), () => {
+    c.phy = { ...cablePhy(c), seat: cablePhy(c).seat === 'loose' ? 'ok' : cablePhy(c).seat };
+    log(`ケーブル（${esc(byId(c.a.dev).name)}⇔${esc(byId(c.b.dev).name)}）を挿し直しました。`);
+  });
+  const sb = $('swap-btn');
+  if (sb) sb.onclick = () => physAction('swap', cableTarget(c), () => {
+    c.phy = { ...cablePhy(c), swap: !cablePhy(c).swap };
+    log(`光ファイバ（${esc(byId(c.a.dev).name)}⇔${esc(byId(c.b.dev).name)}）の送信と受信を入れ替えました。`);
+  });
+  const tb = $('tester-btn');
+  if (tb) tb.onclick = () => { state.tester = c.id; renderInfo(); };
+  infoBody.querySelectorAll('[data-spare]').forEach(b => {
+    b.onclick = () => physAction('spare', cableTarget(c), () => {
+      const s = sparesNow()[Number(b.dataset.spare)];
+      c.phy = { ...PHY_CABLE_DEFAULT, ...clone(s), seat: 'ok', swap: false };
+      state.tester = null;
+      log(`ケーブルを、予備の「${s.print}」に取り替えました。`);
+    });
+  });
+}
+function bindPhys(d) {
+  winBodyEl.querySelectorAll('[data-panel-port]').forEach(b => {
+    b.onclick = () => { state.panelPort[d.id] = Number(b.dataset.panelPort); renderWindow(); };
+  });
+  const fm = $('phy-form');
+  if (fm) fm.onsubmit = (e) => {
+    e.preventDefault();
+    const p = state.panelPort[d.id], fd = new FormData(fm);
+    const sp = fd.get('speed'), du = fd.get('duplex');
+    physAction('portcfg', `port:${d.name}:${p}`, () => {
+      d.phy = d.phy || {};
+      d.phy[p] = { ...portPhy(d, p), speed: sp === 'auto' ? 'auto' : Number(sp), duplex: sp === 'auto' ? 'auto' : du };
+      log(`${d.name} の${portName(d, p)}を「${sp === 'auto' ? '自動' : `${sp}Mbps・${DUPLEX_LABEL[du]}`}」にしました。`);
+    });
+  };
+  winBodyEl.querySelectorAll('[data-spare-sfp]').forEach(b => {
+    b.onclick = () => {
+      const p = state.panelPort[d.id], s = b.dataset.spareSfp;
+      physAction('sfp', `port:${d.name}:${p}`, () => {
+        d.phy = d.phy || {};
+        d.phy[p] = { ...portPhy(d, p), sfp: s };
+        log(`${d.name} の${portName(d, p)}のSFPを、予備の ${SFP_LABEL[s]} に取り替えました。`);
+      });
+    };
+  });
+  const spb = $('speed-btn');
+  if (spb) spb.onclick = () => {
+    const dst = $('f-dst').value.trim();
+    state.lastDst[d.id] = dst;
+    const m = measureSpeed(cloneWorld(false), d.id, dst);
+    if (!m.ok) { log(`${d.name} から ${dst} へ速さを測れませんでした（届きません）。`, 'bad'); setMsg(d, 'err', '届かないので、速さを測れませんでした。まず ping で確かめましょう。'); }
+    else {
+      const slow = m.slowest;
+      const where = slow ? `いちばん遅いのは ${slow.dev}（${slow.port}）のリンク：${slow.speed}Mbps・${DUPLEX_LABEL[slow.duplex]}${slow.reason ? `。${slow.reason}` : ''}` : '';
+      log(`${d.name} から ${dst} へファイルを送ってみました：おおよそ ${m.mbps}Mbps。${where}`, m.mbps < 50 ? 'bad' : '');
+      setMsg(d, m.mbps < 50 ? 'warn' : 'ok', `おおよそ ${m.mbps}Mbps でした。${where}（数値は目安です。実際の速さは、相手の機器や混み具合で大きく変わります）`);
+    }
+    renderWindow();
+  };
+}
+// ファイルを送ったときの、おおよその速さ（ping で通る道すじのリンクのうち、いちばん遅いもので決まる）
+function measureSpeed(W, fromId, dst) {
+  const s = simulate(W, { kind: 'ping', from: fromId, dst });
+  if (!s.result.ok) return { ok: false, mbps: 0, slowest: null };
+  let best = null;
+  const seen = new Set();
+  for (const h of s.hops) {
+    const c = W.cables.find(x => ((x.a.dev === h.from && x.b.dev === h.to) || (x.b.dev === h.from && x.a.dev === h.to)) && linkUpIn(W, h.from, x.a.dev === h.from ? x.a.port : x.b.port));
+    if (!c || seen.has(c.id)) continue;
+    seen.add(c.id);
+    for (const end of [c.a, c.b]) {
+      const l = physLinkIn(W, end.dev, end.port);
+      // 食い違いは、衝突と再送でほとんど進まない。100m超はエラーの再送で半分ほど（目安）
+      const eff = l.speed * (l.mismatch ? 0.03 : 1) * (l.errors.crc && !l.mismatch ? 0.5 : 1);
+      if (!best || eff < best.eff) { const dv = W.devices.find(x => x.id === end.dev); best = { eff, dev: dv.name, port: portName(dv, end.port), speed: l.speed, duplex: l.duplex, reason: l.reason }; }
+    }
+  }
+  if (!best) return { ok: true, mbps: 0, slowest: null };
+  return { ok: true, mbps: Math.max(1, Math.round(best.eff * 0.94)), slowest: best };
+}
+
 function winBody(d, tab) {
   const dis = (state.busy || d.locked) ? 'disabled' : '';
   const busyDis = state.busy ? 'disabled' : '';
@@ -2819,7 +3014,9 @@ function winBody(d, tab) {
   if (d.locked) html += '<div class="msg warn">社外の機器なので、設定は見られますが変えられません（通信を試すことはできます）。</div>';
   html += msgHtml(d);
 
-  if (tab === 'cfg') {
+  if (tab === "panel") {
+    html += panelHtml(d, dis);
+  } else if (tab === "cfg") {
     const i = d.ifaces[0];
     const auto = FEAT.dhcp && d.dhcp;
     const adis = auto ? 'disabled' : dis;
@@ -2855,6 +3052,7 @@ function winBody(d, tab) {
         <span></span>
         <div><button class="btn" id="tcp-btn" ${busyDis}>TCPで接続する</button></div>
         ${FEAT.trace ? `<span></span><div><button class="btn" id="trace-btn" ${busyDis}>traceroute で道すじを調べる</button></div>` : ''}
+        ${FEAT.phys ? `<span></span><div><button class="btn" id="speed-btn" ${busyDis}>ファイルを送って速さを測る</button></div>` : ''}
         ${FEAT.dhcp && d.dhcp ? `<span class="lbl">DHCP</span><div><button class="btn" id="dhcp-btn" ${busyDis}>IPアドレスを受け取り直す（DHCP）</button></div>` : ''}
       </div>
       ${state.lastTrace && state.lastTrace.devId === d.id ? traceTableHtml(state.lastTrace) : ''}
@@ -3049,8 +3247,9 @@ function renderInfo() {
     const a = byId(c.a.dev), b = byId(c.b.dev);
     infoBody.innerHTML =
       `<p><strong>選んでいるケーブル：</strong><br>${esc(a.name)}（${portName(a, c.a.port)}）⇔ ${esc(b.name)}（${portName(b, c.b.port)}）</p>` +
-      `<button class="remove-btn" id="remove-btn" ${state.busy ? 'disabled' : ''}>このケーブルを抜く</button>` + INFO.cable;
-    $('remove-btn').onclick = () => removeCable(c.id);
+      `<button class="remove-btn" id="remove-btn" ${state.busy ? 'disabled' : ''}>このケーブルを抜く</button>` + (FEAT.phys ? physCableHtml(c) : "") + INFO.cable;
+    $("remove-btn").onclick = () => removeCable(c.id);
+    if (FEAT.phys) bindPhysCable(c);
   } else if (s?.kind === 'frame') {
     infoBody.innerHTML = framePanel(s.frame);
     $('frame-close').onclick = () => { state.selected = null; renderInfo(); };
@@ -3230,6 +3429,7 @@ function bindWindow(d) {
 
 // NAT・フィルタ・DHCP・スヌーピングの設定ウィンドウの操作
 function bindFeatures(d) {
+  if (FEAT.phys) bindPhys(d);
   const guard = () => locked() || d.locked;
   const onForm = (id, fn) => { const fm = $(id); if (fm) fm.onsubmit = (e) => { e.preventDefault(); if (guard()) return; fn(new FormData(fm), fm); if (state.msg?.kind !== 'err') clearDirty(fm); render(); }; };
   const onClick = (sel, fn) => winBodyEl.querySelectorAll(sel).forEach(b => { b.onclick = () => { if (guard()) return; fn(b); render(); }; });

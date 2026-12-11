@@ -400,6 +400,76 @@ function physTests({ check, sim, has, R }) {
   R('スイッチ1').down = [1];
   check('物理：無効のポート → リンクなし', !L('PC1', 1).up && L('PC1', 1).reason.includes('無効'));
   reset();
+
+  // ---- 画面：前面パネル ----
+  openWindow(R('スイッチ1').id, 'panel');
+  check('前面パネル：タブがある', !!$('tab-panel'));
+  check('前面パネル：ポート8つとランプ', winBodyEl.querySelectorAll('[data-panel-port]').length === 8 && winBodyEl.querySelectorAll('[data-panel-port] .lamp').length === 8);
+  const lamp = (p) => winBodyEl.querySelector(`[data-panel-port="${p}"] .lamp`).classList;
+  check('前面パネル：1000Mbpsのリンクは点灯・緑', lamp(1).contains('is-on') && lamp(1).contains('is-g'));
+  check('前面パネル：つながっていないポートは消灯', lamp(5).contains('is-off'));
+  check('前面パネル：ランプの色は「この教材での決まり」と書く', winBodyEl.textContent.includes('この教材での決まり') && winBodyEl.textContent.includes('メーカー'));
+  check('ポートの設定：1000固定は選べない', !!winBodyEl.querySelector('select[name="speed"]') && ![...winBodyEl.querySelectorAll('select[name="speed"] option')].some(o => o.value === '1000'));
+  {
+    const fm = $('phy-form');
+    fm.querySelector('[name="speed"]').value = '100';
+    fm.querySelector('[name="duplex"]').value = 'full';
+    fm.requestSubmit();
+    check('ポートの設定：100・全二重に固定すると、相手（自動）と食い違う', L('PC1', 1).mismatch && L('スイッチ1', 1).speed === 100);
+    check('前面パネル：100Mbpsのリンクは橙', lamp(1).contains('is-o'));
+    check('前面パネル：ポートの表にエラーの数と食い違いが出る', winBodyEl.textContent.includes('CRCエラー') && winBodyEl.textContent.includes('食い違'));
+  }
+  reset();
+  // ---- 画面：ケーブル ----
+  const pick = (dev, port) => { state.selected = { kind: 'cable', id: cab(dev, port).id }; renderInfo(); };
+  pick('PC1', 1);
+  check('ケーブル：印字・種類・長さが出る', infoBody.textContent.includes('CAT6 UTP 3m') && infoBody.textContent.includes('3m') && infoBody.textContent.includes('4対'));
+  cab('PC1', 1).phy.seat = 'loose'; renderInfo();
+  check('ケーブル：差し込みが浅いことが分かる', infoBody.textContent.includes('差し込みが浅い'));
+  $('reseat-btn').click();
+  check('ケーブル：挿し直すとリンクが戻る', L('PC1', 1).up && cab('PC1', 1).phy.seat === 'ok');
+  cab('PC1', 1).phy.pairs = 2; pick('PC1', 1);
+  $('tester-btn').click();
+  {
+    const rows = [...infoBody.querySelectorAll('.tester-tbl tbody tr')];
+    const bad = rows.filter(r => r.textContent.includes('つながっていない')).map(r => r.cells[0].textContent.trim());
+    check('テスタ：8本の線の表が出る', rows.length === 8);
+    check('テスタ：2対のケーブルは 4・5・7・8 番がつながっていない', bad.join(',') === '4,5,7,8', bad.join(','));
+  }
+  const saved = THEME.spares;
+  THEME.spares = [{ kind: 'utp', cat: '6', pairs: 4, len: 3, print: 'CAT6 UTP 3m（予備）' }];
+  cab('PC1', 1).phy.seat = 'loose'; pick('PC1', 1);
+  infoBody.querySelector('[data-spare="0"]').click();
+  { const k = cab('PC1', 1).phy;
+    check('予備に取り替える：新しいケーブルの情報になり、古い故障が残らない', k.pairs === 4 && k.seat === 'ok' && k.print.includes('予備') && L('PC1', 1).speed === 1000); }
+  THEME.spares = saved;
+  cab('スイッチ1', 8).phy.swap = true; pick('スイッチ1', 8);
+  check('光ファイバ：送受信の向きが分かる', infoBody.textContent.includes('逆'));
+  $('swap-btn').click();
+  check('光ファイバ：送信と受信を入れ替えるとリンクが戻る', L('スイッチ1', 8).up);
+  reset();
+  R('スイッチ1').phy[8] = { ...R('スイッチ1').phy[8], sfp: 'LX' };
+  openWindow(R('スイッチ1').id, 'panel');
+  winBodyEl.querySelector('[data-panel-port="8"]').click();
+  check('SFP：入っているSFPの種類が出る', winBodyEl.textContent.includes('1000BASE-LX'));
+  winBodyEl.querySelector('[data-spare-sfp="SX"]').click();
+  check('SFP：予備のSFP（SX）に取り替えるとリンクが戻る', L('スイッチ1', 8).up && portPhy(R('スイッチ1'), 8).sfp === 'SX');
+  closeWindow();
+  reset();
+  // ---- 速さを測る ----
+  openWindow(R('PC1').id, 'comm');
+  check('速さを測る：ボタンがある', !!$('speed-btn'));
+  closeWindow();
+  let m = measureSpeed(cloneWorld(false), R('PC1').id, '192.168.1.10');
+  check('速さを測る：すべて1000Mbps・全二重なら900Mbps前後', m.ok && m.mbps >= 850 && m.mbps <= 1000, JSON.stringify(m));
+  set('スイッチ1', 1, { speed: 100, duplex: 'full' });
+  m = measureSpeed(cloneWorld(false), R('PC1').id, '192.168.1.10');
+  check('速さを測る：通信方式の食い違いがあると、とても遅い', m.ok && m.mbps < 10 && m.slowest && m.slowest.reason.includes('食い違'), JSON.stringify(m));
+  reset();
+  cab('PC1', 1).phy.pairs = 2;
+  m = measureSpeed(cloneWorld(false), R('PC1').id, '192.168.1.10');
+  check('速さを測る：2対のケーブルがあると100Mbps前後', m.ok && m.mbps >= 80 && m.mbps <= 100, JSON.stringify(m));
+  reset();
 }
 
 function themeTests({ check, sim, has, caseOk, loadCase, R }) {
