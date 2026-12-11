@@ -4,6 +4,11 @@
 // データ（REPORTS）は、最初の選択肢が正解の形で書く。画面では決まった規則で並べ替えて、正解の位置が偏らないようにする。
 const REPORT_KIND = { tech: '技術の対策', rule: '運用・ルールの対策' };
 const REPORT_RULE = '評価の決め方：<strong>調べ方</strong>（ヒントなし・1回目の判定で合格 → ★3、ヒント1個まで・判定3回まで → ★2、それ以外 → ★1）と、<strong>報告書</strong>（最初の提出で4問中4問正解 → ★3、2〜3問 → ★2、0〜1問 → ★1）の、<strong>低いほう</strong>が評価になります。報告書は何度でも出し直せますが、評価は最初の提出で決まります。';
+// 物理層のテーマだけ、調べ方の評価に「余計な作業」が加わる
+function reportRule() {
+  if (typeof FEAT === 'undefined' || !FEAT.phys) return REPORT_RULE;
+  return REPORT_RULE + 'このテーマでは、原因ではない場所を挿し直す・取り替える・設定を変えると<strong>余計な作業</strong>として数え（同じ場所は1回）、2回以上で調べ方は最大★2、4回以上で★1になります。';
+}
 // 再発防止策の正解2つの位置（ケースごとに順に使う）
 const REPORT_PAIRS = [[1, 4], [0, 3], [2, 5], [3, 4], [0, 5], [1, 2], [2, 4], [0, 1], [3, 5]];
 
@@ -48,7 +53,7 @@ function caseSolved(cs, r) {
   r.stars = 0;
   r.report = null;
   r.picks = { cause: -1, mech: -1, prevent: [] };
-  log(`通信が回復しました（判定 ${r.reports} 回、ヒント ${r.hints} 個）。最後に報告書を書いてください。`, 'good');
+  log(`通信が回復しました（判定 ${r.reports} 回、ヒント ${r.hints} 個${typeof FEAT !== 'undefined' && FEAT.phys ? `、余計な作業 ${r.extra || 0} 回` : ''}）。最後に報告書を書いてください。`, 'good');
   state.selected = null;
   state.reportOpen = true;
   r.view = 'form';
@@ -68,7 +73,7 @@ function reportPending() {
 function reportSummary(r) {
   if (!r.report) return '';
   const f = r.report.first;
-  return `<p>報告書（最初の提出）：4問中 <strong>${f.score}</strong> 問正解 → 報告書の評価 ${'★'.repeat(reportStars(f.score))}／調べ方の評価 ${'★'.repeat(r.inv)}</p><p class="hint-small">${REPORT_RULE}</p>`;
+  return `<p>報告書（最初の提出）：4問中 <strong>${f.score}</strong> 問正解 → 報告書の評価 ${'★'.repeat(reportStars(f.score))}／調べ方の評価 ${'★'.repeat(r.inv)}</p><p class="hint-small">${reportRule()}</p>`;
 }
 
 function reportDlg() {
@@ -127,7 +132,7 @@ function renderReport() {
       ${result && R.ref ? `<p class="source">しくみの根拠：${R.ref}</p>` : ''}
       ${group('prevent', '(3) 再発防止策', '<strong>2つ</strong>選んでください。正解は「技術の対策」と「運用・ルールの対策」が1つずつです。', 'checkbox')}
       <p class="rep-exam"><strong>支援士試験での問われ方：</strong>${R.exam}</p>
-      <p class="hint-small">${REPORT_RULE}</p>
+      <p class="hint-small">${reportRule()}</p>
     </div>
     <div class="rep-foot">
       ${scoreLine}

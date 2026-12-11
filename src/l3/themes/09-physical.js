@@ -86,6 +86,7 @@ const SP_CAT6 = UTP('6', 3, { print: 'CAT6 UTP 3m（予備）' });
 const SP_CAT5E = UTP('5e', 3, { print: 'CAT5e UTP 3m（予備）' });
 const SP_FLAT = UTP('5e', 3, { pairs: 2, print: 'CAT5e フラット 3m（予備・2対）' });
 const SP_LONG = UTP('6', 120, { print: 'CAT6 UTP 120m（予備・ドラム巻き）' });
+THEME.spares = [SP_CAT6, SP_CAT5E, SP_FLAT, SP_LONG];   // 自由に試すときの予備の棚（ケースではケースごとに決める）
 
 Object.assign(THEME.info, {
   home: `
@@ -117,7 +118,9 @@ Object.assign(THEME.info, {
    ケース（会社・人物・出来事はすべて架空）
    ===================================================================== */
 const pingAll = (T, pcs = ['PC1', 'PC2']) => pcs.map(n => [`${n} → ファイルサーバ（ping）`, T.ping(n, '192.168.10.5')]);
-const keep = (T) => [['使っていないポート（スイッチ1のポート7）は無効のまま', T.keptOff()]];
+// どのリンクにもエラーがない（長すぎるケーブルや、通信方式の食い違いが残っていない）
+const noErrors = (T) => T.W.cables.every(c => [c.a, c.b].every(e => { const l = physLinkIn(T.W, e.dev, e.port); return !l.up || (l.errors.crc === 0 && l.errors.late === 0); }));
+const keep = (T) => [['どのリンクにもエラーがない（長すぎるケーブルや、通信方式の食い違いがない）', noErrors(T)], ['使っていないポート（スイッチ1のポート7）は無効のまま', T.keptOff()]];
 const linkOf = (T, dev, port) => { const d = T.W.devices.find(x => x.name === dev); return d ? physLinkIn(T.W, d.id, port) : { up: false, mismatch: false, speed: null }; };
 
 const CASES = [
@@ -201,14 +204,14 @@ const CASES = [
     culprits: ['port:スイッチ2:1', 'port:ファイルサーバ:1'],
     keepOff: ['port:スイッチ1:7'],
     spares: [SP_CAT6, SP_CAT5E, SP_FLAT],
-    checks: (T) => [...pingAll(T), ['ファイルサーバのリンクの通信方式がそろっている（片側が半二重になっていない）', !linkOf(T, 'ファイルサーバ', 1).mismatch && linkOf(T, 'ファイルサーバ', 1).up], ...keep(T)],
+    checks: (T) => [...pingAll(T), ['ファイルサーバのリンクが、全二重・100Mbps以上で、通信方式がそろっている', (l => l.up && !l.mismatch && l.duplex === 'full' && l.speed >= 100)(linkOf(T, 'ファイルサーバ', 1))], ...keep(T)],
     explain: {
       cause: '入れ替えたスイッチ2のポート1が「100Mbps・全二重」に固定され、ファイルサーバは「自動」のままでした。',
       why: '速度と通信方式は、ふつう両側が「自動」で話し合って決めます（オートネゴシエーション）。片側を固定すると話し合いができず、自動の側は電気信号から速度だけを読み取り、通信方式は分からないので<strong>半二重</strong>にします（IEEE 802.3 Clause 28 の parallel detection）。全二重の側は相手を気にせず送り、半二重の側は送っている途中でぶつかったと判断して送り直します。半二重の側には「遅れた衝突」、全二重の側には「CRCエラー」が増え、小さな ping は通っても、大きなファイルはとても遅くなります。',
       fix: 'スイッチ2のポート1を「自動」に戻す（または、両側を同じ値に固定する）。',
       prevent: ['速度と通信方式は、両側とも「自動」を基本にする', '機器を入れ替えたら、ポートの速度・通信方式とエラーの数を確かめる'],
       exam: '全二重・半二重の食い違い（デュプレックスミスマッチ）は、「ping は通るのに遅い」の代表的な原因です。',
-      refs: 'IEEE 802.3 Clause 28（オートネゴシエーション、28.2.3.1 parallel detection）',
+      refs: 'IEEE 802.3 Clause 28（オートネゴシエーション、28.2.3.1 parallel detection。節番号は未確認）',
     },
   },
   {
@@ -238,7 +241,7 @@ const CASES = [
       fix: '送信と受信を入れ替えて挿す（LCコネクタの2本を入れ替える）。',
       prevent: ['光ファイバの両端に「送信・受信」と行き先のラベルを付ける', '工事の完了は、両側のランプと通信を確かめてから受け取る'],
       exam: '光ファイバのシングルモード／マルチモードと、送受信の向きは、ネットワークの構築で確かめる基本です。',
-      refs: 'IEEE 802.3 Clause 38（1000BASE-SX／LX）、Clause 40.4.4（銅線の自動の入れ替え：Auto-MDI-X）',
+      refs: 'IEEE 802.3 Clause 38（1000BASE-SX／LX）、Clause 40.4.4（銅線の自動の入れ替え：Auto-MDI-X。節番号は未確認）',
     },
   },
   {
@@ -253,7 +256,7 @@ const CASES = [
       ],
     },
     hints: [
-      'PC1から ping を送り、作業エリアでパケットの動きを見ましょう。スイッチ1の前面パネルでは、ポート3・4のランプはどうなっていますか。',
+      'PC1から ping を送り、作業エリアでパケットの動きを見ましょう。同じパケットが、スイッチ1と会議室スイッチの間をぐるぐる回っていませんか。スイッチ1の前面パネルで、ポート3と4の相手も確かめましょう。',
       'スイッチ1のポート3とポート4が、どちらも会議室スイッチにつながっています。スイッチ同士が輪（ループ）になり、ブロードキャストが回り続けています（ブロードキャストストーム）。',
       'スイッチ1と会議室スイッチの間のケーブルを、どちらか1本抜きます。',
     ],
@@ -517,6 +520,9 @@ function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   check('ケース1 挿し直すと合格', caseOk('case1'));
   R('スイッチ1').down = [];
   check('ケース1 使っていないポート7を有効にすると不合格', !caseOk('case1'));
+  loadCase('case1');
+  cab('PC2', 1).phy = { ...SP_LONG };
+  check('ケース1 120mの予備（長すぎ）に替えても不合格', !caseOk('case1'));
 
   loadCase('case2');
   check('ケース2 直す前：pingは通るがPC1は100Mbps', sim('PC1', { kind: 'ping', dst: '192.168.10.5' }).result.ok && physLinkIn(state, R('PC1').id, 1).speed === 100 && !caseOk('case2'));
@@ -525,6 +531,8 @@ function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   check('ケース2 2対のフラットケーブルに替えても不合格', !caseOk('case2'));
   cab('PC1', 1).phy = { ...SP_LONG };
   check('ケース2 120mのケーブルでは1000Mbpsでも長すぎてエラー', physLinkIn(state, R('PC1').id, 1).errors.crc > 0);
+  cab('PC1', 1).phy = { ...SP_LONG };
+  check('ケース2 120mの予備（長すぎ）に替えても不合格', !caseOk('case2'));
   cab('PC1', 1).phy = { ...SP_CAT5E };
   check('ケース2 4対のCAT5eに替えると合格', caseOk('case2'));
 
@@ -539,6 +547,12 @@ function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   loadCase('case3');
   P('ファイルサーバ', 1, { speed: 100, duplex: 'half' });
   check('ケース3 サーバを100・半二重に固定しても食い違ったままで不合格', !caseOk('case3'));
+  loadCase('case3');
+  P('スイッチ2', 1, { speed: 10, duplex: 'full' }); P('ファイルサーバ', 1, { speed: 10, duplex: 'full' });
+  check('ケース3 両側を10Mbpsにそろえても遅いので不合格', !caseOk('case3'));
+  loadCase('case3');
+  P('スイッチ2', 1, { speed: 100, duplex: 'half' }); P('ファイルサーバ', 1, { speed: 100, duplex: 'half' });
+  check('ケース3 両側を半二重にそろえても不合格', !caseOk('case3'));
 
   loadCase('case4');
   check('ケース4 直す前は不合格（両側のランプが消える）', !caseOk('case4') && !physLinkIn(state, R('スイッチ1').id, 8).up && !physLinkIn(state, R('スイッチ2').id, 8).up);
@@ -561,6 +575,21 @@ function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   check('ケース6 ポート7まで有効にすると不合格', !caseOk('case6'));
   R('スイッチ1').down = [7];
   check('ケース6 ポート3だけ有効にすると合格', caseOk('case6'));
+  // 評価の決め方の説明と記録
+  check('評価の決め方に「余計な作業」が書いてある', reportRule().includes('余計な作業'));
+  loadCase('case1');
+  state.caseRun.extra = 2;
+  caseSolved(currentCase(), state.caseRun);
+  check('解決の記録に余計な作業の回数が出る', logList.textContent.includes('余計な作業 2 回'));
+  state.reportOpen = false;
+  // 自由に試す：予備の棚がある
+  state.view = 'free'; state.caseId = null;
+  loadScenario(THEME.tutSample, true);
+  state.selected = { kind: 'cable', id: cab('PC1', 1).id }; renderInfo();
+  check('自由に試す：予備の棚に4種類', infoBody.querySelectorAll('[data-spare]').length === 4);
+  check('画面の節番号には「未確認」の印', CASES.every(c => !/d+.d+/.test(c.explain.refs) || c.explain.refs.includes('未確認')) && Object.values(REPORTS).every(r => !/d+.d+/.test(r.ref) || r.ref.includes('未確認')));
+  check('ケース5のヒントはランプの点滅に頼らない', !CASES[4].hints[0].includes('ランプ'));
+  state.selected = null;
   state.view = 'free'; state.caseId = null;
 }
 
@@ -618,7 +647,7 @@ const REPORTS = {
   },
   case3: {
     exam: 'オートネゴシエーション：片側だけ固定すると、自動の側は半二重になり、通信方式が食い違う（デュプレックスミスマッチ）',
-    ref: 'IEEE 802.3 Clause 28（オートネゴシエーション、28.2.3.1 parallel detection）',
+    ref: 'IEEE 802.3 Clause 28（オートネゴシエーション、28.2.3.1 parallel detection。節番号は未確認）',
     cause: [
       ['スイッチ2のポート1が100Mbps・全二重に固定され、ファイルサーバは自動のままだった', '正しい。片側だけ固定されていました。'],
       ['ファイルサーバとスイッチ2の間のケーブルが断線していた', '違う。リンクはつながっていて、ping も通っていました。'],
