@@ -1838,6 +1838,8 @@ function simulate(W, action) {
     if (f.dst === BCAST) return flood('宛先が全員宛て（ブロードキャスト）です');
     const outPort = d.macTable[FEAT.vlan ? macKey(vl, f.dst) : f.dst];
     if (outPort === undefined || !cableAt(d.id, outPort, W.cables)) return flood(`宛先 ${f.dst} がMACアドレス表にありません`);
+    // 表に古い情報が残っていても、そのVLANを送れないポートや、STPで止めたポートへは送らない
+    if (!canSend(outPort) || blocked(outPort)) return flood(`表の宛先 ${f.dst} のポート${outPort}は${blocked(outPort) ? 'STPで止めている' : `VLAN ${vl} を送れない`}ので、表にないものとして扱います。宛先が分からない`);
     if (outPort === port) {
       L(t, `${d.name}：宛先 ${f.dst} は受け取ったのと同じポート${port}の先にいるので、送り出しません（フィルタリング）。`, null, 'muted', d.id, '送らない');
       return;
@@ -3231,6 +3233,7 @@ function bindVlan(d) {
     }
     physAction('vlan', `port:${d.name}:${p}`, () => {
       d.vlan = { ...(d.vlan || {}), [p]: cfg };
+      forgetPort(d.id, p);   // そのポートで覚えていたMACアドレスは消す（VLANが変わったため）
       log(`${d.name} のポート${p}を「${cfg.mode === 'access' ? `アクセス・VLAN ${cfg.vlan}` : `トランク・許可 ${cfg.allowed.join(', ')}・ネイティブ ${cfg.native}`}」にしました。`);
       if (cfg.mode === 'trunk' && !cfg.allowed.includes(cfg.native)) setMsg(d, 'warn', `ネイティブVLAN（${cfg.native}）が、許可するVLANに入っていないため、このポートで受け取ったタグなしのフレームは捨てられます。`);
       else setMsg(d, 'ok', `ポート${p}の設定を変えました。`);
@@ -3246,6 +3249,8 @@ function bindStp(d) {
     const fd = new FormData(fm), on = fd.get('on') === '1', priority = Number(fd.get('priority'));
     physAction('stp', `stp:${d.name}`, () => {
       d.stp = { on, priority };
+      // ツリーの形が変わるので、全部のスイッチのMACアドレス表を消す（実際の RSTP も、トポロジの変化で表を消す）
+      for (const x of state.devices) if (x.type === 'switch') x.macTable = {};
       log(`${d.name} の STP を「${on ? `使う・優先度 ${priority}` : '使わない'}」にしました。`);
     });
   };
@@ -3387,7 +3392,7 @@ function framePanel(f) {
     html += `<div class="layer"><h4>802.1Q タグ（VLAN）</h4>` + rows([
       ['TPID', '0x8100（この後ろに VLAN のタグがある印）'],
       ['VLAN ID', `${f.tag}`],
-    ]) + `<p class="hint-small">実際のタグは、送信元MACアドレスとタイプの間に入る4バイトです。スイッチの間（トランク）でだけ付き、PCに届く前に外されます（IEEE 802.1Q）。</p></div>`;
+    ]) + `<p>実際のタグは、送信元MACアドレスとタイプの間に入る4バイトです。スイッチの間（トランク）でだけ付き、PCに届く前に外されます（IEEE 802.1Q）。</p></div>`;
   }
   if (f.type === 'ARP') {
     const a = f.arp;

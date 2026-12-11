@@ -102,7 +102,7 @@ Object.assign(THEME.info, {
       <li>スイッチ2の「VLAN」タブで、ポート8の許可するVLANから 20 を消すと、経理Bはどうなるか</li>
       <li>スイッチ1のポート8だけネイティブVLANを 10 にすると、どちらの向きで壊れるか</li>
     </ul>
-    <div class="note"><strong>単純化：</strong>STP は全VLANで1つの木（VLANごとの木は作らない）。計算は一度に行い、実際にかかる時間は再現しません。PC・サーバはタグ付きのフレームを受け取りません。アクセスポートはタグ付きのフレームを捨てます（機種によっては、同じVLANのタグなら受け取るものもあります）。スイッチのMACアドレスは、この教材では機器の番号から決めています。</div>
+    <div class="note"><strong>単純化：</strong>STP は全VLANで1つの木（VLANごとの木は作らない）。計算は一度に行い、実際にかかる時間は再現しません。PC・サーバはタグ付きのフレームを受け取りません。アクセスポートはタグ付きのフレームを捨てます（機種によっては、同じVLANのタグなら受け取るものもあります）。スイッチのMACアドレスは、この教材では機器の番号から決めています。ループの判定は、VLANを区別せず、スイッチ同士のケーブルの輪で決めます（スイッチの間は全VLANを通すトランクの前提）。新しく置いたスイッチの STP は「使わない」から始まります（多くの管理型スイッチは、出荷時に STP が有効です）。ポートのVLANを変えても、PCのIPアドレスはそのまま変わりません（実際は、新しいVLANのDHCPサーバから別のアドレスをもらうのがふつうです）。VLANやSTPの設定を変えると、MACアドレス表の関係する行を消します。</div>
     <p class="source">根拠：IEEE 802.1Q、IEEE 802.1D-2004 Clause 17</p>`,
   switch: INFO.switch + `
     <h3>VLAN と STP</h3>
@@ -182,15 +182,15 @@ const CASES = [
       from: '代表 梅田さん',
       body: [
         '昨日、業者さんに2階のスイッチ2を新品に交換してもらいました。2階の全員が、1階のサーバにつながりません。',
-        '2階の中どうし（営業Bさんと来客用の席など）は、ランプも点いていて、つながっているように見えます。',
+        '2階の中どうし（営業Bさんと営業Cさん）は、ファイルのやり取りができます。ランプも点いています。',
       ],
     },
     hints: [
       '営業Bからファイルサーバへ ping を送りましょう。パケットはスイッチ1まで届いていますか。届いているなら、スイッチ1はそれをどう扱っていますか。',
-      'スイッチ1はタグのないフレームをネイティブVLAN（1）として受け取ろうとして、許可していないので捨てています。スイッチ2の「VLAN」タブで、ポート8を見ましょう。',
+      'パケットはスイッチ2で止まっています。スイッチ2は「VLAN 10 を送れるポートがほかにない」と記録しています。スイッチ2の「VLAN」タブで、スイッチ1へつながるポート8を見ましょう。',
       '交換したスイッチ2のポート8が、工場出荷時のまま（VLAN 1 のアクセスポート）でした。スイッチ1と同じトランク（許可 10, 20, 99、ネイティブ 1）にします。',
     ],
-    scenario: office({ sw2: { 8: ACC(1) } }),
+    scenario: office({ sw2: { 5: ACC(10), 8: ACC(1) }, extraDevices: [{ type: 'pc', name: '営業C', x: 860, y: 580, ip: '192.168.10.22', prefix: 24, gw: '192.168.10.1', listen: [445] }], extraCables: [['営業C', 1, 'スイッチ2', 5]] }),
     culprits: ['port:スイッチ2:8'],
     checks: (T) => staff(T),
     explain: {
@@ -270,7 +270,7 @@ const CASES = [
       ],
     },
     hints: [
-      '来客Aからファイルサーバへ ping を送りましょう。届いてしまうはずです。来客Aは社内のDHCPサーバから 192.168.10.60 をもらっています。',
+      '来客Aからファイルサーバへ ping を送りましょう。届いてしまうはずです。来客Aは、社内（営業）のネットワークのアドレス 192.168.10.60 を使っています。',
       'スイッチ2の「VLAN」タブで、来客Aのポート3と、来客Bのポート4を見比べましょう。',
       'ポート3が社内の VLAN 10 のままでした。来客用の VLAN 99 のアクセスポートにします（ポートを止めるのではなく、来客用として使えるようにします）。',
     ],
@@ -578,6 +578,41 @@ function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   loadCase('case6');
   V('スイッチ2', 3, ACC(99));
   check('ケース6 VLAN 99 にすると合格', caseOk('case6'));
+  // ---- レビューの指摘：古いMACアドレス表で、VLANの違うポートや止めたポートへ送らない ----
+  loadCase('case6');
+  { const g = R('来客A').ifaces[0].mac;
+    R('スイッチ2').macTable[macKey(10, g)] = 3; R('スイッチ1').macTable[macKey(10, g)] = 8;
+    R('ファイルサーバ').arp['192.168.10.60'] = { mac: g, port: 1 };
+    V('スイッチ2', 3, ACC(99));
+    const r = sim('ファイルサーバ', { kind: 'ping', dst: '192.168.10.60' }, false);
+    check('古い表：VLANを変えたポートへは、前のVLANのフレームを送らない', !r.hops.some(h => h.to === R('来客A').id)); }
+  state.view = 'free'; state.caseId = null;
+  loadScenario(STP_SAMPLE, true);
+  { const st = stpState(state);
+    const [id, v] = Object.entries(st).find(([, x]) => Object.values(x.roles).includes('alternate'));
+    const port = Number(Object.entries(v.roles).find(([, r]) => r === 'alternate')[0]), dev = byId(Number(id));
+    const far = dev.name === 'スイッチA' ? 'PC2' : 'PC1', near = dev.name === 'スイッチA' ? 'PC1' : 'PC2';
+    dev.macTable[macKey(1, R(far).ifaces[0].mac)] = port;
+    R(near).arp[R(far).ifaces[0].ip] = { mac: R(far).ifaces[0].mac, port: 1 };
+    const r = sim(near, { kind: 'ping', dst: R(far).ifaces[0].ip }, false);
+    check('古い表：STPで止めたポートへは送らない', !r.logs.some(l => l.devId === dev.id && l.text.includes(`ポート${port}だけへ`)) && r.result.ok); }
+  // 設定を変えると、表を消す（実際のスイッチも、VLANの変更やトポロジの変化で表を消す）
+  loadScenario(VLAN_SAMPLE, true);
+  R('スイッチ1').macTable = { [macKey(10, '02:00:00:00:00:aa')]: 3, [macKey(10, '02:00:00:00:00:bb')]: 1 };
+  openWindow(R('スイッチ1').id, 'vlan');
+  { const f = $('vlan-form'); f.querySelector('[name="port"]').value = '3'; f.querySelector('[name="mode"]').value = 'access'; f.querySelector('[name="vlan"]').value = '20'; f.requestSubmit(); }
+  check('VLANを変えたポートで覚えていたMACアドレスは消える', !Object.values(R('スイッチ1').macTable).includes(3) && Object.values(R('スイッチ1').macTable).includes(1));
+  R('スイッチ2').macTable = { [macKey(10, '02:00:00:00:00:cc')]: 1 };
+  openWindow(R('スイッチ1').id, 'stp');
+  $('stp-form').requestSubmit();
+  check('STPの設定を変えると、全部のスイッチの表を消す', Object.keys(R('スイッチ1').macTable).length === 0 && Object.keys(R('スイッチ2').macTable).length === 0);
+  closeWindow();
+  // ---- レビューの指摘：画面の説明の正確さ ----
+  check('ケース3のヒント2は「スイッチ2で止まる」と書く', CASES[2].hints[1].includes('スイッチ2') && !CASES[2].hints[1].includes('スイッチ1はタグのないフレーム'));
+  check('ケース6にDHCPの話を書かない（このテーマにDHCPはない）', !JSON.stringify(CASES[5]).includes('DHCP') && !JSON.stringify(REPORTS.case6).includes('DHCP'));
+  state.selected = null;
+  check('ケース3：2階の中どうしで通じる相手がいる', CASES[2].scenario.devices.filter(d => d.type === 'pc' && d.ip?.startsWith('192.168.10.') && d.x >= 800).length >= 2);
+  state.view = 'free'; state.caseId = null;
   state.view = 'free'; state.caseId = null;
 }
 
@@ -711,7 +746,7 @@ const REPORTS = {
     cause: [
       ['来客Aの席のポート（スイッチ2のポート3）が、社内の VLAN 10 のままだった', '正しい。来客Bの席のポート4は VLAN 99 で正しく設定されていました。'],
       ['ファイルサーバのパスワードがなかった', '違う。今回の問題は、来客の席が社内のネットワークに入っていたことです。'],
-      ['来客AのPCのIPアドレスを、誰かが社内のものに書き換えた', '違う。社内のVLANに入っていたので、社内のDHCPサーバからアドレスをもらっていました。'],
+      ['来客AのPCのIPアドレスを、誰かが社内のものに書き換えた', '違う。問題はIPアドレスではなく、来客Aの席のポートが社内のVLANに入っていたことです。ポートが来客用のVLANなら、社内のアドレスを使っても社内のサーバには届きません。'],
       ['スイッチの間のトランクで VLAN 99 を許可していなかった', '違う。来客Bの席の問題は起きていません。'],
     ],
     mech: [
