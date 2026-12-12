@@ -29,16 +29,20 @@ const THEME = {
   info: {},
   tutorialRun({ check, R, NT }) {
     openWindow(R('社員A').id, 'comm');
-    check('チュートリアル：社員Aを開くと2へ', $('guide').textContent.includes(`2 / ${NT}`));
     $('web-host').value = 'gyomu.example';
     $('web-btn').click();
-    check('チュートリアル：Webページを開くと再生が始まる', state.busy && $('guide').textContent.includes(`2 / ${NT}`));
+    check('チュートリアル：Webページを開くと再生が始まる', state.busy && $('guide').textContent.includes(`1 / ${NT}`));
     $('end-btn').click();
-    check('チュートリアル：再生が終わると3へ', !state.busy && $('guide').textContent.includes(`3 / ${NT}`));
+    check('チュートリアル：gyomu.example が開けると2へ', !state.busy && $('guide').textContent.includes(`2 / ${NT}`));
+    $('web-host').value = 'new-shop.example';
+    $('web-btn').click(); $('end-btn').click();
+    check('チュートリアル：new-shop.example がプロキシで拒否されると3へ', $('guide').textContent.includes(`3 / ${NT}`));
     openWindow(R('プロキシ').id, 'pxlog');
-    check('チュートリアル：アクセスのログを開くと4へ', $('guide').textContent.includes(`4 / ${NT}`) && winBodyEl.textContent.includes('gyomu.example'));
+    check('チュートリアル：アクセスのログを開くと4へ（拒否の行が見える）', $('guide').textContent.includes(`4 / ${NT}`) && winBodyEl.textContent.includes('禁止する分類'));
     openWindow(R('業務クラウド').id, 'signlog');
-    check('チュートリアル：サインインのログを開くと最後の5へ', $('guide').textContent.includes(`5 / ${NT}`));
+    $('signlog-filter').value = 'abroad'; $('signlog-filter').onchange();
+    check('チュートリアル：サインインのログを「海外からだけ」で絞ると最後の5へ', $('guide').textContent.includes(`5 / ${NT}`) && winBodyEl.textContent.includes('海外'));
+    state.signlogFilter = 'all';
   },
   uiFix({ R }) {
     // ケース1：プロキシの「例外の許可」に hatchu.example を足す
@@ -115,7 +119,7 @@ function company({ cat = {}, acct = {}, sessions = [], signlog = [], pxlog = [],
     ],
   };
 }
-THEME.tutSample = { ...company(), title: '社内と業務クラウド（チュートリアル）' };
+THEME.tutSample = { ...company({ signlog: [{ time: '03:40', user: 'd', from: '198.51.100.200', country: '海外（架空）', result: '失敗（パスワードが違う）', mfa: '―' }] }), title: '社内と業務クラウド（チュートリアル）' };
 const SAMPLES = { company: THEME.tutSample, lan: BASE_SAMPLES.lan };
 
 Object.assign(THEME.info, {
@@ -160,7 +164,7 @@ const CASES = [
     company: 'あおば商事',
     title: '取引先の新しい発注サイトが開けない',
     ticket: {
-      from: '購買 青葉さん',
+      from: '営業 社員Aさん（発注も担当）',
       body: [
         '取引先から「新しい発注サイト（hatchu.example）に切り替えました」と連絡がありました。開こうとすると「拒否」と出て開けません。',
         '取引先に電話して、本物のサイトであることは確かめました。今日中に発注したいです。',
@@ -210,6 +214,7 @@ const CASES = [
     culprits: ['acct:業務クラウド:a', 'session:業務クラウド:a', 'proxy:プロキシ'],
     checks: (T) => [
       ['攻撃者（漏れたパスワード・残ったセッション）が、アカウント a を使えない', !attackerHasAccess(svcIn(T), 'a')],
+      ['アカウント a の漏れたパスワードを変えた', !svcIn(T).accounts.find(a => a.user === 'a').leaked],
       ['社員A → 業務クラウドにサインインできる（仕事を続けられる）', T.signin('社員A')],
       ['ほかの社員 → 偽のログインページ（gyomu-login.example）が開けない', !T.web('社員B', 'gyomu-login.example')],
       ...others(T, '社員B')],
@@ -370,21 +375,23 @@ const CASES = [
 ];
 
 const TUT_STEPS = [
-  { text: '作業エリアの <strong>社員A</strong> をダブルクリックして、設定ウィンドウを開きましょう。',
-    target: () => canvas.querySelector(`.device[data-id="${byName('社員A')?.id}"]`),
-    done: () => state.win?.devId === byName('社員A')?.id },
-  { text: '「通信を試す」タブの <strong>Webページ（名前）</strong> に <strong>gyomu.example</strong> を入れて <strong>「Webページを開く」</strong> を押し、最後まで再生しましょう。',
-    target: () => $('web-btn') || $('tab-comm'),
-    done: () => !!state.tut?.sawBusy && !state.busy },
-  { text: '開けました。社員Aは、プロキシに「CONNECT gyomu.example:443」と頼み、プロキシが代わりに業務クラウドへつないで「200」を返しました。次は <strong>プロキシ</strong> を開き、<strong>「アクセスのログ」</strong> タブを見ましょう。',
+  { text: '作業エリアの <strong>社員A</strong> をダブルクリックし、「通信を試す」タブの <strong>Webページ（名前）</strong> に <strong>gyomu.example</strong> を入れて <strong>「Webページを開く」</strong> を押し、最後まで再生しましょう。',
+    target: () => $('web-btn') || canvas.querySelector(`.device[data-id="${byName('社員A')?.id}"]`),
+    done: () => !state.busy && tutRow('gyomu.example', '許可') },
+  { text: '開けました。社員Aは、プロキシに「CONNECT gyomu.example:443」と頼み、プロキシが名前を調べて業務クラウドへつなぎ、「200」を返しました。次は同じ欄に <strong>new-shop.example</strong> を入れて開いてみましょう。',
+    target: () => $('web-btn'),
+    done: () => !state.busy && tutRow('new-shop.example', '拒否') },
+  { text: '「403 拒否」でした。作ったばかりのサイトは「新しく登録されたドメイン」に分類され、プロキシがこの分類を禁止しています。次は <strong>プロキシ</strong> を開き、<strong>「アクセスのログ」</strong> タブを見ましょう。',
     target: () => canvas.querySelector(`.device[data-id="${byName('プロキシ')?.id}"]`),
     done: () => state.win?.devId === byName('プロキシ')?.id && state.win.tab === 'pxlog' },
-  { text: 'いつ・どのPCが・どの名前に・どうなったかが並んでいます。次は <strong>業務クラウド</strong> を開き、<strong>「サインインのログ」</strong> タブを見ましょう。',
+  { text: 'いつ・どのPCが・どの名前に・どうなったか（当たったルール）が並んでいます。次は <strong>業務クラウド</strong> を開き、<strong>「サインインのログ」</strong> タブで、表示を <strong>「海外からだけ」</strong> にしましょう。',
     target: () => canvas.querySelector(`.device[data-id="${byName('業務クラウド')?.id}"]`),
-    done: () => state.win?.devId === byName('業務クラウド')?.id && state.win.tab === 'signlog' },
-  { text: 'チュートリアルはここまでです。サインインのログは「いつ・誰が・どこから・どうなったか」の記録です。不審なときは、<strong>ログ → セッション → アカウント → ポリシー</strong> の順に見て、プロキシのアクセスのログで、その前にどのページを開いたかも確かめましょう。',
+    done: () => state.win?.devId === byName('業務クラウド')?.id && state.win.tab === 'signlog' && state.signlogFilter === 'abroad' },
+  { text: 'チュートリアルはここまでです。夜中の海外からの失敗が1行あります（パスワードが違うので入られていません）。不審なときは、<strong>サインインのログ → セッション → アカウント → ポリシー</strong> の順に見て、プロキシのアクセスのログで、その前にどのページを開いたかも確かめましょう。',
     target: () => null, done: () => false, last: true },
 ];
+// チュートリアル：遊んでいるときに、その名前の行がアクセスのログに増えたか
+const tutRow = (host, result) => !!byName('プロキシ')?.proxy.log.some(r => r.time === 'いま' && r.host === host && r.result === result);
 
 /* =====================================================================
    Webの入口（名前の表・プロキシ・Webページを開く）の確かめ用
@@ -441,7 +448,9 @@ function webTests({ check, sim, has, R }) {
     return proxyDecide(p, { category: '悪い' }, 'a.example').ok && !proxyDecide(p, { category: '業務' }, 'b.example').ok
       && proxyDecide(p, { category: '悪い' }, 'c.example').rule === '禁止する分類：悪い' && proxyDecide(p, { category: '業務' }, 'c.example').ok && !proxyDecide(p, null, 'c.example').ok;
   })());
+  check('Web：プロキシを使うPCは自分で名前を調べず、プロキシが調べる', !has(s, 'PC1：gyomu.example を名前の表で') && has(s, 'プロキシ：'));
   const s3 = sim('PC1', { kind: 'web', host: 'none.example' });
+  check('Web：名前の表にない名前も、プロキシまでは届き、プロキシが拒否してログに残す', s3.effects.some(e => e.kind === 'proxylog' && e.value.rule === '名前の表にない'));
   check('Web：名前の表にない名前は開けない', !s3.result.ok && has(s3, '名前の表'));
   const s4 = sim('PC2', { kind: 'web', host: 'gyomu.example' });
   check('Web：プロキシを通さないPCは、ルータのフィルタで外の443に出られない', !s4.result.ok && has(s4, '拒否'));
@@ -485,6 +494,8 @@ function webTests({ check, sim, has, R }) {
   check('Web：プロキシの欄を空にして保存できる', R('PC1').proxy === '');
   closeWindow();
   check('Web：プロキシの絵', lookOf(R('プロキシ')) === 'proxy');
+  state.selected = null; renderInfo();
+  check('Web：情報の欄に名前の表が出る（名前・アドレス・分類）', $('info-body')?.textContent.includes('名前の表') && $('info-body').textContent.includes('new-shop.example') && $('info-body').textContent.includes('新しく登録されたドメイン'));
 }
 
 /* ===== 業務クラウド（架空）の確かめ用 ===== */
@@ -571,6 +582,19 @@ function svcTests({ check, sim, has, R, loadCase }) {
   closeWindow();
   state.view = 'free'; state.caseId = null; state.caseRun = null;
   check('クラウド：クラウドの絵', lookOf(R('業務クラウド')) === 'cloud-svc');
+  loadScenario(svcSample(), true);
+  svc().accounts.find(a => a.user === 'b').enabled = false;
+  check('クラウド：アカウントを無効にすると、残ったセッションの攻撃者も使えない', !attackerHasAccess(svc(), 'b'));
+  svc().policy.mfaRequired = true;
+  openWindow(R('PC1').id, 'comm'); $('signin-btn').click(); $('end-btn').click();
+  check('クラウド：必須にしたあと社内からサインインすると、多要素認証の登録が残る', svc().accounts.find(a => a.user === 'a').mfa === 'push');
+  openWindow(R('PC1').id, 'comm'); $('signin-btn').click(); $('end-btn').click();
+  check('クラウド：2回目のサインインでは、もう登録しない', !svc().log[svc().log.length - 1].mfa.includes('登録'));
+  openWindow(R('業務クラウド').id, 'svcacct');
+  check('クラウド：アカウントの表のボタンには、どのアカウントかが分かる名前がある', [...winBodyEl.querySelectorAll('tbody button')].every(b => /(^| )[ab] /.test(b.getAttribute('aria-label') || '')));
+  openWindow(R('プロキシ').id, 'pxrules');
+  check('クラウド：プロキシの分類のボタンには、どの分類かが分かる名前がある', [...winBodyEl.querySelectorAll('[data-px-cat]')].every(b => (b.getAttribute('aria-label') || '').includes(b.dataset.pxCat)));
+  closeWindow();
 }
 
 function themeTests({ check, sim, has, caseOk, loadCase, R }) {
@@ -616,6 +640,9 @@ function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   loadCase('case2');
   pw('a'); end('a'); px().blockCategories.push('未分類');
   check('ケース2 偽のページを「未分類」の禁止で止めても合格', caseOk('case2'));
+  loadCase('case2');
+  A('a').mfa = 'push'; end('a'); px().blockHosts.push('gyomu-login.example');
+  check('ケース2 パスワードを変えずに多要素認証を付けても不合格（漏れたパスワードが残る）', !caseOk('case2'));
 
   loadCase('case3');
   check('ケース3 直す前は不合格', !caseOk('case3') && attackerHasAccess(svc(), 'b'));
