@@ -357,7 +357,7 @@ const CASES = [
     explain: {
       cause: 'VPN機器（本社ルータ）のファームウェアに公表された脆弱性があり、アカウントのパスワードが読み取られていました。退職者のアカウントも残っていて、夜中に海外から入られていました。',
       why: 'VPN機器にログインできれば、社内にいるのと同じです。脆弱性が直っていない VPN機器、消し忘れたアカウント、多要素認証のないアカウントは、そのまま侵入口になります。ファームウェアを更新しても、すでに漏れたパスワードは使えるままです。',
-      fix: 'ファームウェアを最新にする。退職者のアカウントを無効にする。多要素認証を全員に必須にする（または、全員のパスワードを一斉に変える）。VPNは止めない。',
+      fix: 'ファームウェアを最新にする。退職者のアカウントを無効にする。多要素認証を全員に必須にする（または、全員のパスワードを一斉に変える）。VPNは止めない。気づいたあとの対応も大切です：感染した機器をネットワークから外す（電源は切らない）、VPN機器と機器のログを消さずに残す、上司に報告し、警察・IPA に相談する（個人情報が関わるときは個人情報保護委員会への報告も）、入口をふさいでから、まっさらにした機器にバックアップから戻す。',
       prevent: ['VPN機器のファームウェアを、脆弱性の情報が出たらすぐ更新する（メーカー・IPA・JPCERT/CC の情報を見る担当を決める）。多要素認証を全員に必須にする', '退職・異動の手続きに「VPNのアカウントを止める」を入れ、アカウントの一覧を定期的に棚卸しする'],
       exam: 'ランサムウェアの侵入経路として、VPN機器の脆弱性や認証情報の悪用が多く報告されています（警察庁の報告。割合は年によって違う・未確認）。',
       refs: 'RFC 7296（IKEv2）、IPA「情報セキュリティ10大脅威」、警察庁「サイバー空間をめぐる脅威の情勢等について」（年度・数値は未確認）',
@@ -500,6 +500,7 @@ function sviUiTests({ check, sim, R, loadCase }) {
   // 余計な作業：ホストの設定の変更も数える
   loadCase('case1');
   openWindow(R('営業A').id, 'cfg');
+  $('cfg-form').querySelector('[name="gw"]').value = '192.168.10.254';
   $('cfg-form').requestSubmit();
   check('ホストの設定を変えると余計な作業として数える', (state.caseRun.touched || []).includes('host:営業A'));
   closeWindow();
@@ -685,6 +686,22 @@ function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   check('チュートリアルの配置：支店PC → ファイルサーバ（VPN）', sim('支店PC', { kind: 'tcp', dst: '192.168.10.5', dport: 445 }).result.ok);
   check('チュートリアルの配置：来客 → インターネットは届き、社内には届かない', sim('来客', { kind: 'tcp', dst: '192.0.2.80', dport: 443 }).result.ok && !sim('来客', { kind: 'ping', dst: '192.168.10.5' }).result.ok);
   check('チュートリアルの配置：攻撃者は入れない', !attackerCanLogin(R('本社ルータ')));
+  // レビューの指摘：トンネルの先へ返すICMPの送信元、記録のポート番号、変えていない保存、ケース6の解説
+  { R('支店ルータ').routes.push({ net: '192.168.100.0', prefix: 24, via: 'tun:1' });
+    const s = sim('支店PC', { kind: 'ping', dst: '192.168.100.77' });
+    R('支店ルータ').routes.pop();
+    check('トンネルの先へ返すICMPエラーの送信元は、ルータの社内側のアドレス（null にならない）', !s.logs.some(l => l.text.includes('null')) && has(s, '192.168.100.254 から')); }
+  { const virt = (s) => s.logs.some(l => /ポート(10|20)\d\d/.test(l.text));
+    check('記録に「ポート1020」「ポート2001」のような内部の番号が出ない', !virt(sim('営業A', { kind: 'ping', dst: '192.168.20.5' })) && !virt(sim('支店PC', { kind: 'ping', dst: '192.168.10.5' })));
+    check('L3スイッチの記録は「VLAN 20 のインタフェースから送ります」', has(sim('営業A', { kind: 'ping', dst: '192.168.20.5' }), 'VLAN 20 のインタフェースから送ります')); }
+  check('ケース6の解説に、気づいたあとの対応（ネットワークから外す・ログを残す・報告・バックアップから戻す）がある', ['ネットワークから外', 'ログを消さずに残', '警察', 'バックアップから戻'].every(w => CASES.find(c => c.id === 'case6').explain.fix.includes(w)));
+  loadCase('case1');
+  openWindow(R('営業A').id);
+  $('cfg-form').requestSubmit();
+  check('何も変えずにPCの設定を保存しても、余計な作業に数えない', !(state.caseRun.touched || []).length);
+  closeWindow();
+  state.view = 'free'; state.caseId = null;
+  loadScenario(THEME.tutSample, true);
 
   loadCase('case1');
   check('ケース1 直す前は不合格', !caseOk('case1'));
