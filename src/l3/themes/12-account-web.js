@@ -483,6 +483,92 @@ function webTests({ check, sim, has, R }) {
   check('Web：プロキシの絵', lookOf(R('プロキシ')) === 'proxy');
 }
 
+/* ===== 業務クラウド（架空）の確かめ用 ===== */
+function svcSample() {
+  const s = JSON.parse(JSON.stringify(WEB_SAMPLE));
+  s.title = '業務クラウド（確かめ用）';
+  s.devices.find(d => d.name === 'PC1').user = 'a';
+  const g = s.devices.find(d => d.name === '業務クラウド');
+  g.look = 'cloud-svc';
+  g.svc = { name: '業務クラウド（架空）', host: 'gyomu.example',
+    accounts: [
+      { user: 'a', name: '社員A', enabled: true, mfa: 'none', leaked: false, fatigued: false, forward: '' },
+      { user: 'b', name: '社員B', enabled: true, mfa: 'push', leaked: true, fatigued: true, forward: 'someone@mail.example' }],
+    policy: { mfaRequired: false, mfaMethod: 'push' },
+    sessions: [{ user: 'b', from: '203.0.113.200', country: '海外（架空）', who: '攻撃者' }],
+    log: [{ time: '03:10', user: 'b', from: '203.0.113.200', country: '海外（架空）', result: '成功', mfa: '承認された' }] };
+  return s;
+}
+function svcTests({ check, sim, has, R, loadCase }) {
+  state.view = 'free'; state.caseId = null;
+  loadScenario(svcSample(), true);
+  const svc = () => R('業務クラウド').svc, acct = (u) => svc().accounts.find(a => a.user === u);
+  check('クラウド：本人はサインインできる', caseTools().signin('PC1'));
+  check('クラウド：漏れていないパスワードでは、攻撃者は入れない', !attackerHasAccess(svc(), 'a'));
+  acct('a').leaked = true;
+  check('クラウド：漏れていて多要素認証なしなら、攻撃者は入れる', attackerHasAccess(svc(), 'a'));
+  check('クラウド：承認ボタンだけで、押してしまう人なら、攻撃者は入れる', svcSignin(svc(), 'b', '攻撃者').ok);
+  svc().policy.mfaMethod = 'number';
+  check('クラウド：番号の一致なら、攻撃者は入れない', !svcSignin(svc(), 'b', '攻撃者').ok && svcSignin(svc(), 'b', '攻撃者').reason === '番号が入力されなかった');
+  check('クラウド：番号の一致でも、本人は入れる', svcSignin(svc(), 'b', '本人').ok);
+  svc().policy = { mfaRequired: true, mfaMethod: 'push' };
+  const r1 = svcSignin(svc(), 'a', '本人'), r2 = svcSignin(svc(), 'a', '攻撃者');
+  check('クラウド：必須にすると、未登録の本人は登録してサインインでき、攻撃者は登録できない', r1.ok && r1.reason.includes('登録') && !r2.ok && r2.reason === '多要素認証の登録は社内からだけ');
+  svc().policy = { mfaRequired: false, mfaMethod: 'push' };
+  acct('b').leaked = false;
+  check('クラウド：パスワードを変えても、攻撃者のセッションは残る', attackerHasAccess(svc(), 'b'));
+  svc().sessions = []; acct('b').leaked = true;
+  check('クラウド：セッションを消しても、パスワードが漏れたままなら入り直せる', attackerHasAccess(svc(), 'b'));
+  acct('b').leaked = false;
+  check('クラウド：パスワードを変えてセッションも消すと、攻撃者は入れない', !attackerHasAccess(svc(), 'b'));
+  acct('a').enabled = false;
+  check('クラウド：無効のアカウントは、本人も入れない', !svcSignin(svc(), 'a', '本人').ok && !caseTools().signin('PC1'));
+  acct('a').enabled = true;
+  R('プロキシ').proxy.blockHosts.push('gyomu.example');
+  check('クラウド：プロキシで止められたら、サインインもできない', !caseTools().signin('PC1'));
+  R('プロキシ').proxy.blockHosts = [];
+  const s = sim('PC1', { kind: 'signin' });
+  check('クラウド：サインインの記録に、アカウントと結果が出る', !!s.result.ok && has(s, 'アカウント a'));
+  // 遊んでいるとき：画面のボタンでサインインすると、サインインのログに1行増える。判定では増えない
+  const n0 = svc().log.length;
+  openWindow(R('PC1').id, 'comm');
+  check('クラウド：PCに「業務クラウドにサインイン」のボタンがある', !!$('signin-btn'));
+  $('signin-btn').click(); $('end-btn').click();
+  const last = svc().log[svc().log.length - 1];
+  check('クラウド：遊んでいるときのサインインで、ログに1行増える（接続元は会社の外側のアドレス）', svc().log.length === n0 + 1 && last.user === 'a' && last.result === '成功' && last.from === '203.0.113.2');
+  caseTools().signin('PC1');
+  check('クラウド：判定ではサインインのログが増えない', svc().log.length === n0 + 1);
+  closeWindow();
+  // 画面：アカウント・ポリシー・ログ・セッション（ケースの中では余計な作業の印が付く）
+  loadCase('case1');
+  loadScenario(svcSample(), true);
+  const touched = () => state.caseRun.touched || [];
+  openWindow(R('業務クラウド').id, 'svcacct');
+  check('クラウド：アカウントのタブに、転送先が出る', winBodyEl.textContent.includes('someone@mail.example'));
+  winBodyEl.querySelector('[data-pw-reset="b"]').click();
+  check('クラウド：「パスワードを変える」で漏れが消え、acct の印が付く', !acct('b').leaked && touched().includes('acct:業務クラウド:b'));
+  winBodyEl.querySelector('[data-sess-end="b"]').click();
+  check('クラウド：「サインアウトさせる」でセッションが消え、session の印が付く', !svc().sessions.some(x => x.user === 'b') && touched().includes('session:業務クラウド:b'));
+  winBodyEl.querySelector('[data-fwd-stop="b"]').click();
+  check('クラウド：「転送をやめる」で転送が消え、fwd の印が付く', !acct('b').forward && touched().includes('fwd:業務クラウド:b'));
+  winBodyEl.querySelector('[data-acct-en="a"]').click();
+  check('クラウド：アカウントを無効にできる', !acct('a').enabled && touched().includes('acct:業務クラウド:a'));
+  { const sel = winBodyEl.querySelector('[data-acct-mfa="a"]'); sel.value = 'number'; sel.onchange(); }
+  check('クラウド：アカウントの多要素認証の方式を変えられる', acct('a').mfa === 'number');
+  openWindow(R('業務クラウド').id, 'policy');
+  { const f = $('policy-form'); f.querySelector('[name="mfa-required"]').checked = true; f.querySelector('[name="mfa-method"]').value = 'number'; f.requestSubmit(); }
+  check('クラウド：ポリシーで多要素認証を全員に必須・番号の一致にでき、policy の印が付く', svc().policy.mfaRequired && svc().policy.mfaMethod === 'number' && touched().includes('policy:業務クラウド'));
+  openWindow(R('業務クラウド').id, 'signlog');
+  $('signlog-filter').value = 'abroad'; $('signlog-filter').onchange();
+  check('クラウド：サインインのログを「海外からだけ」で絞れる', winBodyEl.textContent.includes('203.0.113.200') && !!$('signlog-filter'));
+  state.signlogFilter = 'all';
+  openWindow(R('業務クラウド').id, 'sess');
+  check('クラウド：セッションのタブがある', !!winBodyEl.textContent.includes('セッション'));
+  closeWindow();
+  state.view = 'free'; state.caseId = null; state.caseRun = null;
+  check('クラウド：クラウドの絵', lookOf(R('業務クラウド')) === 'cloud-svc');
+}
+
 /* =====================================================================
    L3スイッチ（VLANインタフェース）の確かめ用
    L3SW：VLAN 10・20 にインタフェース（.1）。ポート1=PC-A（VLAN 10）、2=SRV-B（VLAN 20）、3=PC-C（VLAN 30。インタフェースなし）、4=PC-D（VLAN 10）
@@ -777,6 +863,7 @@ function raTests({ check, sim, R }) {
 
 function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   webTests({ check, sim, has, R });
+  svcTests({ check, sim, has, R, loadCase });
   sviTests({ check, sim, R });
   sviUiTests({ check, sim, R, loadCase });
   vpnTests({ check, sim, R });

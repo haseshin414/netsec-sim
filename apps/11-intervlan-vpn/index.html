@@ -2629,6 +2629,8 @@ function loadScenario(scn, quiet = false) {
     }
     for (const k of ['look', 'lookColor', 'disguise', 'spoof', 'locked', 'dhcp', 'noIcmp', 'filterPrivate', 'phy', 'down', 'vlan', 'stp', 'tunnels', 'ra', 'vpnClient', 'proxy', 'user', 'svc']) if (s[k] !== undefined) d[k] = clone(s[k]);
     if (FEAT.vpn && d.type === 'router') d.ra = { ...raDefault(), ...clone(s.ra || {}), sessions: {} };
+    if (FEAT.web && s.svc) { const v = clone(s.svc); d.svc = { ...svcDefault(), ...v, policy: { ...svcDefault().policy, ...(v.policy || {}) } }; d.svc.accounts = d.svc.accounts.map(a => ({ enabled: true, mfa: 'none', leaked: false, fatigued: false, forward: '', ...a })); }
+    if (FEAT.web && isProxy(s)) d.proxy = { port: 8080, blockHosts: [], blockCategories: [], allowHosts: [], log: [], ...clone(s.proxy) };
     if (s.dhcpd) d.dhcpd = { pools: clone(s.dhcpd.pools || []), bindings: clone(s.dhcpd.bindings || {}) };
     if (s.type === 'router') {
       d.nat = { on: false, inside: [], outside: 0, statics: [], ...clone(s.nat || {}) };
@@ -2684,6 +2686,7 @@ function applyEffect(W, e) {
   else if (e.kind === "vpn") d.vpn = e.value;
   else if (e.kind === "ralog") d.ra.log.push(e.value);
   else if (e.kind === "proxylog") d.proxy.log.push(e.value);
+  else if (e.kind === "svclog") d.svc.log.push(e.value);
   else if (e.kind === "rasess") d.ra.sessions[e.key] = e.value;
   else if (e.kind === "lease") { d.ifaces[0].ip = e.value.ip; d.ifaces[0].prefix = e.value.prefix; d.gw = e.value.gw; d.lease = e.value.lease; }
 }
@@ -2842,6 +2845,39 @@ function parseProxy(text) {
 }
 const isProxy = (d) => !!d && typeof d.proxy === 'object' && d.proxy !== null;
 const HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i;
+
+/* ---- クラウドサービス（架空）：サーバの svc：{ name, host, accounts, policy, sessions, log }
+   accounts：[{ user, name, enabled, mfa:'none'|'push'|'number', leaked（パスワードが攻撃者に知られている）, fatigued（承認の要求が続くと押してしまう）, forward（メールの自動転送先） }]
+   policy：{ mfaRequired（全員に必須）, mfaMethod：'push'（承認ボタンだけ）|'number'（番号の一致） }
+   sessions：[{ user, from, country, who:'本人'|'攻撃者' }]（サインインしたままの状態。パスワードを変えても消えない＝この教材の単純化） ---- */
+const MFA_LABEL = { none: 'なし', push: '承認ボタンだけ', number: '番号の一致' };
+function svcDefault() { return { name: 'クラウドサービス', host: '', accounts: [], policy: { mfaRequired: false, mfaMethod: 'push' }, sessions: [], log: [] }; }
+// そのアカウントのサインインで求める多要素認証の方式
+function mfaNeeded(svc, a) {
+  const P = svc.policy || {};
+  if (a.mfa === 'none' && !P.mfaRequired) return 'none';
+  if (P.mfaMethod === 'number') return 'number';
+  return a.mfa !== 'none' ? a.mfa : 'push';
+}
+// サインインの判定。who：'本人'（パスワードを知っていて、多要素認証の端末を持つ）か '攻撃者'（漏れたパスワードだけを持つ）
+function svcSignin(svc, user, who) {
+  const a = (svc.accounts || []).find(x => x.user === user);
+  if (!a || !a.enabled) return { ok: false, reason: 'アカウントが無効', mfa: '―' };
+  const P = svc.policy || {}, m = mfaNeeded(svc, a);
+  if (who === '本人') {
+    if (a.mfa === 'none' && P.mfaRequired) return { ok: true, reason: '多要素認証を登録した（社内から）', mfa: '登録した' };
+    return { ok: true, reason: '', mfa: m === 'none' ? 'なし' : m === 'number' ? '番号の一致で承認' : '承認' };
+  }
+  if (!a.leaked) return { ok: false, reason: 'パスワードが違う', mfa: '―' };
+  if (a.mfa === 'none' && P.mfaRequired) return { ok: false, reason: '多要素認証の登録は社内からだけ', mfa: '登録できない' };
+  if (m === 'none') return { ok: true, reason: '多要素認証なし', mfa: 'なし' };
+  if (m === 'push') return a.fatigued ? { ok: true, reason: '承認された', mfa: '承認された（何度も求められて押した）' } : { ok: false, reason: '承認されなかった', mfa: '承認されなかった' };
+  return { ok: false, reason: '番号が入力されなかった', mfa: '番号が入力されなかった' };
+}
+// 攻撃者がそのアカウントを使えるか（セッションが残っている、または今サインインできる）
+function attackerHasAccess(svc, user) {
+  return (svc.sessions || []).some(x => x.user === user && x.who === '攻撃者') || svcSignin(svc, user, '攻撃者').ok;
+}
 
 function raLogin(d, { user, hasMfa, attacker }) {
   const R = d.ra;
@@ -3586,6 +3622,7 @@ function simulate(W, action) {
       }
       const y = isn();
       tcp[key] = { state: 'SYN-RECEIVED', iss: y };
+      connFrom[d.id] = p.src;
       L(t, `${d.name}：ポート${s.dport}で待ち受けているので、SYN/ACK を返します。シーケンス番号は自分で決めた ${y}、確認応答番号は「相手の番号＋1」の ${s.seq + 1} です（状態：LISTEN → SYN-RECEIVED）。`, f, 'learn', d.id, 'SYN/ACKを返す');
       reply(['SYN', 'ACK'], y, s.seq + 1);
       return;
@@ -3610,6 +3647,8 @@ function simulate(W, action) {
   }
 
   /* ---------------- Webの入口：名前の表・プロキシ（CONNECT）・Webページを開く ---------------- */
+  const connFrom = {};   // サーバごとに、最後に接続してきた相手のアドレス（サインインのログの接続元）
+  function svcOf(host) { return W.devices.find(x => x.svc && hostMatches(host, x.svc.host) && x.svc.host.toLowerCase() === String(host).toLowerCase()); }
   function tcpOpen(t, d, dst, dport, app) {
     const sport = 49152 + Math.floor(Math.random() * 16000);
     const iss = isn();
@@ -3618,7 +3657,13 @@ function simulate(W, action) {
   }
   function webStart() {
     const s0 = dev(action.from);
-    const host = String(action.host || '').trim().toLowerCase();
+    const sv = action.kind === 'signin' ? W.devices.find(x => x.svc) : null;
+    const host = String(action.kind === 'signin' ? (sv?.svc.host || '') : action.host || '').trim().toLowerCase();
+    if (action.kind === 'signin' && (!sv || !s0.user)) {
+      out.result = { ok: false, text: !sv ? '失敗：サインインするクラウドサービスがありません。' : `失敗：${s0.name} には、サインインするアカウントが設定されていません。` };
+      return;
+    }
+    if (action.kind === 'signin') L(0, `${s0.name}：${sv.svc.name}（${host}）に、アカウント ${s0.user} でサインインします。まずページを開きます。`, null, '', s0.id, 'サインインを始める');
     out.result = { ok: false, text: `失敗：${host} のページは開けませんでした（返事が来ませんでした）。` };
     if (!FEAT.web) { out.result.text = 'この教材では、Webページを開く機能は使いません。'; return; }
     const e = nameLookup(W, host);
@@ -3641,6 +3686,22 @@ function simulate(W, action) {
     const e = nameLookup(W, host);
     L(t, `${d.name}：${host} のページが開きました（${via}）。${e?.note ? `ただし、${e.note}。` : ''}`, null, e?.note ? 'bad' : 'good', d.id, e?.note ? '偽のページ！' : 'ページが開いた');
     out.result = { ok: true, text: `成功：${host}（${e?.ip}）のページが開きました（${via}）。${e?.note ? `注意：${e.note}。` : ''}` };
+    if (action.kind === 'signin') svcSigninRun(t + 1, d, host);
+  }
+  function svcSigninRun(t, pc, host) {
+    const sd = svcOf(host);
+    if (!sd) { out.result = { ok: false, text: `失敗：${host} はクラウドサービスではありません。` }; return; }
+    const res = svcSignin(sd.svc, pc.user, '本人');
+    const row = { time: 'いま', user: pc.user, from: connFrom[sd.id] || '不明', country: '国内', result: res.ok ? '成功' : `失敗（${res.reason}）`, mfa: res.mfa };
+    sd.svc.log.push(row); effect(t, 'svclog', sd.id, null, row);
+    const mfaText = res.mfa === 'なし' ? '多要素認証はありません' : res.mfa === '登録した' ? '多要素認証は未登録だったので、社内からの今回のサインインで登録しました' : `多要素認証：${res.mfa}`;
+    if (res.ok) {
+      L(t, `${sd.name}：アカウント ${pc.user} のサインイン。パスワードは正しく、${mfaText}。成功です。接続元 ${row.from} をサインインのログに記録します。`, null, 'good', sd.id, 'サインイン成功');
+      out.result = { ok: true, text: `成功：${pc.name} はアカウント ${pc.user} で ${sd.svc.name} にサインインできました（${mfaText}）。` };
+    } else {
+      bad(t, `${sd.name}：アカウント ${pc.user} のサインインを断ります（${res.reason}）。サインインのログに記録します。`, null, sd.id, `失敗：${res.reason}`);
+      out.result = { ok: false, text: `失敗：${pc.name} はアカウント ${pc.user} でサインインできませんでした（${res.reason}）。` };
+    }
   }
   function appEstablished(t, d, c, p) {
     const a = c.app, s = p.tcp;
@@ -4181,7 +4242,7 @@ function tabsOf(d) {
   return tabsOfBase(d);
 }
 function tabsOfBase(d) {
-  if (isHost(d)) return [['cfg', '基本設定'], ['comm', '通信を試す'], ...(FEAT.dhcp && d.type === 'server' ? [['dhcpd', 'DHCPサーバ']] : []), ...(FEAT.web && isProxy(d) ? [['pxrules', 'プロキシのルール'], ['pxlog', 'アクセスのログ']] : []), ['arp', 'ARP表'], ['about', '説明']];
+  if (isHost(d)) return [['cfg', '基本設定'], ['comm', '通信を試す'], ...(FEAT.dhcp && d.type === 'server' ? [['dhcpd', 'DHCPサーバ']] : []), ...(FEAT.web && isProxy(d) ? [['pxrules', 'プロキシのルール'], ['pxlog', 'アクセスのログ']] : []), ...(FEAT.web && d.svc ? [['svcacct', 'アカウント'], ['policy', 'ポリシー'], ['signlog', 'サインインのログ'], ['sess', 'セッション']] : []), ['arp', 'ARP表'], ['about', '説明']];
   if (d.type === 'router') return [['ports', 'ポートの設定'], ['routes', '経路表'], ...(FEAT.nat ? [['nat', 'NAT']] : []), ...(FEAT.fw ? [['acl', 'フィルタ（ルール）']] : []), ...(FEAT.vpn ? [['vpn', 'VPN'], ['ra', 'リモートアクセス'], ['log', 'ログ']] : []), ['arp', 'ARP表'], ['about', '説明']];
   return [['mac', 'MACアドレス表'], ['portlist', 'ポートの一覧'], ...(FEAT.vlan ? [['vlan', 'VLAN']] : []), ...(FEAT.stp ? [['stp', 'STP']] : []), ...(FEAT.svi ? [['svi', 'VLANインタフェース'], ['routes', '経路表'], ['sviacl', 'フィルタ（VLANごと）'], ['arp', 'ARP表']] : []), ...(FEAT.dhcp ? [['snoop', 'DHCPスヌーピング']] : []), ['about', '説明']];
 }
@@ -4568,6 +4629,43 @@ function pxLogHtml(d) {
     (rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>時刻</th><th>PC</th><th>名前</th><th>分類</th><th>結果</th><th>当たったルール</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.time)}</td><td>${esc(r.from)}<br><small class="mono">${esc(r.ip)}</small></td><td class="mono">${esc(r.host)}</td><td>${esc(r.category)}</td><td>${r.result === '拒否' ? '<strong>拒否</strong>' : '許可'}</td><td>${esc(r.rule)}</td></tr>`).join('')}</tbody></table></div>` : '<p>（記録はありません）</p>') +
     `<div class="note"><strong>読み方：</strong>いつ・どのPCが・どの名前に・どうなったかを見ます。同じ名前へ一定の間隔でくり返す通信、知らない名前、「未分類」「新しく登録されたドメイン」は、不審な通信の手がかりです。</div>`;
 }
+// クラウドサービス（架空）の画面
+function svcAcctHtml(d, dis) {
+  const V = d.svc;
+  return `<h3>${esc(V.name)}：アカウント</h3>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>アカウント</th><th>状態</th><th>多要素認証</th><th>パスワード</th><th>メールの自動転送</th></tr></thead><tbody>${V.accounts.map(a => `<tr>
+      <td><span class="mono">${esc(a.user)}</span><br>${esc(a.name || '')}</td>
+      <td>${a.enabled ? '有効' : '<strong>無効</strong>'}<br><button class="btn sub btn-small" data-acct-en="${esc(a.user)}" ${dis}>${a.enabled ? '無効にする' : '有効にする'}</button></td>
+      <td><select data-acct-mfa="${esc(a.user)}" aria-label="${esc(a.user)} の多要素認証" ${dis}>${PROTO_OPTS(a.mfa, Object.entries(MFA_LABEL))}</select></td>
+      <td><button class="btn sub btn-small" data-pw-reset="${esc(a.user)}" ${dis}>パスワードを変える</button><br><button class="btn sub btn-small" data-sess-end="${esc(a.user)}" ${dis}>サインアウトさせる</button></td>
+      <td>${a.forward ? `<span class="mono">${esc(a.forward)}</span><br><button class="btn sub btn-small" data-fwd-stop="${esc(a.user)}" ${dis}>転送をやめる</button>` : '（なし）'}</td></tr>`).join('')}</tbody></table></div>
+    <div class="note"><strong>読み方：</strong>「パスワードを変える」は、新しいパスワードを本人にだけ伝えます（漏れたパスワードは使えなくなる）。ただし、すでにサインインしたままの人（セッション）は追い出されません。追い出すには「サインアウトさせる」も押します（この教材の動き。サービスによっては、パスワードを変えると自動で追い出すものもあります）。画面に本物のパスワードは出しません。</div>`;
+}
+function svcPolicyHtml(d, dis) {
+  const P = d.svc.policy;
+  return `<h3>${esc(d.svc.name)}：ポリシー</h3>
+    <form id="policy-form" class="cfg-grid">
+      <span class="lbl">多要素認証</span><label class="chk"><input type="checkbox" name="mfa-required" ${P.mfaRequired ? 'checked' : ''} ${dis}> 全員に必須にする（未登録の人は、次に社内からサインインしたときに登録する）</label>
+      <label for="f-mfa-method">承認の方式</label><select id="f-mfa-method" name="mfa-method" ${dis}>${PROTO_OPTS(P.mfaMethod, [['push', '承認ボタンだけ'], ['number', '番号の一致（サインインの画面の番号をスマホに入れる）']])}</select>
+      <span></span><div><button class="btn" ${dis}>保存</button></div>
+    </form>
+    <div class="note"><strong>読み方：</strong>「承認ボタンだけ」は、通知が来たら押すだけなので、夜中に何度も通知を送りつけられると、うっかり押してしまうことがあります。「番号の一致」は、サインインの画面に出た番号を入れないと承認できないので、自分がサインインしていないときの通知は承認できません。さらに強い方法として、パスキーなどの「フィッシングに強い認証」があります（NIST SP 800-63B。版・節は未確認）。多要素認証の登録は、社内のネットワークからだけにしておきます（この教材の設定。そうしないと、パスワードを知った攻撃者が自分の端末を登録してしまうおそれがあります）。</div>`;
+}
+function svcLogHtml(d) {
+  const f = state.signlogFilter || 'all', L0 = d.svc.log;
+  const users = [...new Set(L0.map(r => r.user))];
+  const rows = L0.filter(r => f === 'all' || (f === 'fail' ? r.result.includes('失敗') : f === 'abroad' ? r.country.includes('海外') : r.user === f.slice(5)));
+  return `<h3>${esc(d.svc.name)}：サインインのログ</h3>
+    <div class="cfg-grid"><label for="signlog-filter">表示</label><select id="signlog-filter">${PROTO_OPTS(f, [['all', 'すべて'], ['fail', '失敗だけ'], ['abroad', '海外からだけ'], ...users.map(u => [`user:${u}`, `${u} だけ`])])}</select></div>` +
+    (rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>時刻</th><th>アカウント</th><th>接続元のアドレス</th><th>接続元の国</th><th>結果</th><th>多要素認証</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.time)}</td><td class="mono">${esc(r.user)}</td><td class="mono">${esc(r.from)}</td><td>${esc(r.country)}</td><td>${r.result.includes('失敗') ? esc(r.result) : `<strong>${esc(r.result)}</strong>`}</td><td>${esc(r.mfa || '―')}</td></tr>`).join('')}</tbody></table></div>` : '<p>（記録はありません）</p>') +
+    `<div class="note"><strong>読み方：</strong>いつ・誰が・どこから・どうなったかを見ます。1つの接続元から多くのアカウントへの失敗のあとの成功、夜中の承認の要求のくり返し、ふだんと違う国からの成功は、乗っ取りの手がかりです。接続元の国は説明用の架空の値です（実際も、アドレスから決めた国は VPN などで変わるので確かではありません）。</div>`;
+}
+function svcSessHtml(d, dis) {
+  const S = d.svc.sessions;
+  return `<h3>${esc(d.svc.name)}：セッション（サインインしたままの状態）</h3>` +
+    (S.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>アカウント</th><th>接続元のアドレス</th><th>接続元の国</th><th></th></tr></thead><tbody>${S.map(x => `<tr><td class="mono">${esc(x.user)}</td><td class="mono">${esc(x.from)}</td><td>${esc(x.country)}</td><td><button class="btn sub btn-small" data-sess-end="${esc(x.user)}" ${dis}>このアカウントをサインアウトさせる</button></td></tr>`).join('')}</tbody></table></div>` : '<p>（ありません）</p>') +
+    `<div class="note"><strong>読み方：</strong>サインインすると、ブラウザに「サインインしたまま」の印（Cookie。RFC 6265）が残り、しばらくはパスワードなしで使えます。乗っ取られたときは、パスワードを変えるだけでなく、セッションも消します。</div>`;
+}
 function raLogHtml(d) {
   const f = state.logFilter || 'all';
   const rows = d.ra.log.filter(r => f === 'all' || (f === 'fail' ? r.result.includes('失敗') : r.country.includes('海外')));
@@ -4734,6 +4832,14 @@ function winBody(d, tab) {
     html += pxRulesHtml(d, dis);
   } else if (tab === 'pxlog') {
     html += pxLogHtml(d);
+  } else if (tab === 'svcacct') {
+    html += svcAcctHtml(d, dis);
+  } else if (tab === 'policy') {
+    html += svcPolicyHtml(d, dis);
+  } else if (tab === 'signlog') {
+    html += svcLogHtml(d);
+  } else if (tab === 'sess') {
+    html += svcSessHtml(d, dis);
   } else if (tab === 'svi') {
     html += sviTabHtml(d, dis);
   } else if (tab === 'sviacl') {
@@ -4783,6 +4889,7 @@ function winBody(d, tab) {
         ${FEAT.web && d.type === 'pc' ? `<label for="web-host">Webページ（名前）</label>
         <input id="web-host" name="host" value="${esc(state.lastHost?.[d.id] ?? (state.names?.[0]?.host || ''))}" placeholder="例：gyomu.example" ${busyDis}>
         <span></span><div><button class="btn" id="web-btn" ${busyDis}>Webページを開く</button></div>` : ''}
+        ${FEAT.web && d.type === 'pc' && d.user && state.devices.some(x => x.svc) ? `<span class="lbl">サインイン</span><div><button class="btn" id="signin-btn" ${busyDis}>${esc(state.devices.find(x => x.svc).svc.name)}にサインイン（アカウント ${esc(d.user)}）</button></div>` : ''}
         ${FEAT.dhcp && d.dhcp ? `<span class="lbl">DHCP</span><div><button class="btn" id="dhcp-btn" ${busyDis}>IPアドレスを受け取り直す（DHCP）</button></div>` : ''}
       </div>
       ${state.lastTrace && state.lastTrace.devId === d.id ? traceTableHtml(state.lastTrace) : ''}
@@ -5168,6 +5275,8 @@ function bindWindow(d) {
     state.msg = null; state.lastHost = { ...(state.lastHost || {}), [d.id]: host };
     startSim({ kind: 'web', from: d.id, dst: host, host }, `―― ${d.name} で ${host} を開く ――`);
   };
+  const signinBtn = $('signin-btn');
+  if (signinBtn) signinBtn.onclick = () => { state.msg = null; startSim({ kind: 'signin', from: d.id, dst: 'signin' }, `―― ${d.name} から、アカウント ${d.user} でサインイン ――`); };
   const vpnBtn = $('vpn-btn');
   if (vpnBtn) vpnBtn.onclick = () => { state.msg = null; startSim({ kind: 'vpn', from: d.id, dst: d.vpnClient.server }, `―― ${d.name} から VPN機器 ${d.vpnClient.server} へ VPNの接続 ――`); };
   const vpnOff = $('vpn-off');
@@ -5227,6 +5336,22 @@ function bindFeatures(d) {
       physAction('proxy', `proxy:${d.name}`, () => { P.blockCategories = P.blockCategories.includes(c) ? P.blockCategories.filter(x => x !== c) : [...P.blockCategories, c]; log(`${d.name} で、分類「${c}」を${P.blockCategories.includes(c) ? '禁止' : '許可'}にしました。`); });
     });
   }
+  if (FEAT.web && d.svc) {
+    const V = d.svc, A = (u) => V.accounts.find(a => a.user === u);
+    onClick('[data-acct-en]', (b) => { const a = A(b.dataset.acctEn); physAction('acct', `acct:${d.name}:${a.user}`, () => { a.enabled = !a.enabled; log(`${d.name} のアカウント ${a.user} を${a.enabled ? '有効' : '無効'}にしました。`); }); });
+    winBodyEl.querySelectorAll('[data-acct-mfa]').forEach(sel => { sel.onchange = () => { if (guard()) return; const a = A(sel.dataset.acctMfa); physAction('acct', `acct:${d.name}:${a.user}`, () => { a.mfa = sel.value; log(`${d.name} のアカウント ${a.user} の多要素認証を「${MFA_LABEL[a.mfa]}」にしました。`); }); }; });
+    onClick('[data-pw-reset]', (b) => { const a = A(b.dataset.pwReset); physAction('acct', `acct:${d.name}:${a.user}`, () => { a.leaked = false; log(`${d.name} のアカウント ${a.user} のパスワードを変えました（新しいパスワードは本人にだけ伝えます）。`); okMsg(`${esc(a.user)} のパスワードを変えました。サインインしたままのセッションは残っています。`); }); });
+    onClick('[data-sess-end]', (b) => { const u = b.dataset.sessEnd; physAction('session', `session:${d.name}:${u}`, () => { V.sessions = V.sessions.filter(x => x.user !== u); log(`${d.name} で、アカウント ${u} のセッションをすべて消しました（サインアウトさせました）。`); okMsg(`${esc(u)} をサインアウトさせました。`); }); });
+    onClick('[data-fwd-stop]', (b) => { const a = A(b.dataset.fwdStop); physAction('fwd', `fwd:${d.name}:${a.user}`, () => { log(`${d.name} のアカウント ${a.user} のメールの自動転送（${a.forward}）をやめました。`); a.forward = ''; }); });
+    onForm('policy-form', (fd) => {
+      const req = fd.get('mfa-required') === 'on', m = String(fd.get('mfa-method'));
+      if (!['push', 'number'].includes(m)) return;
+      if (req === V.policy.mfaRequired && m === V.policy.mfaMethod) { okMsg('変更はありません。'); return; }
+      physAction('policy', `policy:${d.name}`, () => { V.policy = { mfaRequired: req, mfaMethod: m }; log(`${d.name} のポリシー：多要素認証を${req ? '全員に必須' : '任意'}、承認の方式を「${MFA_LABEL[m]}」にしました。`); okMsg('ポリシーを保存しました。'); });
+    });
+  }
+  const slf = $('signlog-filter');
+  if (slf) slf.onchange = () => { state.signlogFilter = slf.value; renderWindow(); };
   const pxf = $('pxlog-filter');
   if (pxf) pxf.onchange = () => { state.pxlogFilter = pxf.value; renderWindow(); };
   const isPort = (x) => Number.isInteger(x) && x >= 1 && x <= 65535;
@@ -5793,6 +5918,7 @@ function caseTools() {
     W,
     tcp: (from, ip, port) => { const s = run(from, { kind: 'tcp', dst: ip, dport: port }); sims[from] = s; return !!s?.result.ok; },
     ping: (from, ip) => { const s = run(from, { kind: 'ping', dst: ip }); sims[from] = s; return !!s?.result.ok; },
+    signin: (from) => { const s = run(from, { kind: 'signin', dst: 'signin' }); sims[from] = s; return !!s?.result.ok; },
     web: (from, host) => { const s = run(from, { kind: 'web', dst: host, host }); sims[from] = s; return !!s?.result.ok; },
     vpn: (from) => { const s = run(from, { kind: 'vpn', dst: findIn(from)?.vpnClient?.server }); sims[from] = s; return !!s?.result.ok; },
     trace: (from, ip) => { const s = run(from, { kind: 'trace', dst: ip }); sims[from] = s; return s?.trace || []; },
