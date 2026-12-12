@@ -2043,6 +2043,7 @@ function createDevice(type, name, x, y) {
     d.gw = ''; d.listen = []; d.arp = {}; d.dhcp = false; d.lease = null; d.dhcpd = null;
   } else if (type === 'switch') {
     d.macTable = {}; d.down = []; d.snoop = { on: false, trusted: [] };
+    if (FEAT.svi) { d.ifaces = []; d.routes = []; d.arp = {}; }
   } else {
     d.ifaces = [1, 2, 3, 4].map(p => ({ port: p, mac: newMac(), ip: '', prefix: 24, helper: '' }));
     d.routes = []; d.arp = {};
@@ -2066,7 +2067,12 @@ function freePort(dev) {
   for (let p = 1; p <= TYPES[dev.type].ports; p++) if (!used.has(p)) return p;
   return null;
 }
-function portName(dev, port) { return isHost(dev) ? 'LANポート' : `ポート${port}`; }
+function portName(dev, port) {
+  if (isHost(dev)) return 'LANポート';
+  if (port >= TUN_BASE) return port === TUN_BASE ? 'リモートアクセスVPN' : `トンネル${port - TUN_BASE}`;
+  if (port >= SVI_BASE) return `VLAN ${port - SVI_BASE} のインタフェース`;
+  return `ポート${port}`;
+}
 function otherEnd(cable, devId, port) {
   if (cable.a.dev === devId && (port === undefined || cable.a.port === port)) return cable.b;
   return cable.a;
@@ -2177,6 +2183,43 @@ function stpState(W) {
   return res;
 }
 function stpBlocked(W, devId, port) { return !!FEAT.stp && stpState(W)[devId]?.roles[port] === 'alternate'; }
+
+/* ---------------------------------------------------------------------
+   L3スイッチ（FEAT.svi のテーマだけで使う）
+   - スイッチに VLANインタフェース（メーカーによって SVI・VLANインタフェースと呼ぶ）を作ると、
+     VLANどうしをつなぐルータとしても働く（VLAN間ルーティング）
+   - VLANインタフェースは、機器の中では「ポート番号 SVI_BASE＋VLAN番号」の見えないポートとして扱う
+   - MACアドレスは全部のVLANインタフェースで同じ（多くの製品と同じ。この教材では bridgeMac）
+   --------------------------------------------------------------------- */
+const SVI_BASE = 1000, TUN_BASE = 2000;
+const isVirtualPort = (port) => port >= SVI_BASE;
+function isL3(d) {
+  if (!d) return false;
+  if (d.type === 'router') return true;
+  return !!FEAT.svi && d.type === 'switch' && (d.ifaces || []).some(i => i.vlan != null);
+}
+function sviIfc(d, vlan) { return (d.ifaces || []).find(i => i.vlan === vlan); }
+// VLANインタフェースが使えるのは、そのVLANを送れるポートが1つでもつながっているとき
+function sviUp(W, d, vlan) {
+  return cablesOf(d.id, W.cables).some(c => {
+    const p = c.a.dev === d.id ? c.a.port : c.b.port;
+    return linkUpIn(W, d.id, p) && vlanOutTag(d, p, vlan).send && !stpBlocked(W, d.id, p);
+  });
+}
+// ポートが使えるか（見えないポートも含めて）
+function portUp(W, d, port) {
+  if (port >= TUN_BASE) return typeof tunnelPortUp === 'function' ? tunnelPortUp(W, d, port) : false;
+  if (port >= SVI_BASE) return sviUp(W, d, port - SVI_BASE);
+  return linkUpIn(W, d.id, port);
+}
+// VLANインタフェースの一覧（{ vlan, ip, prefix, acl }）から、機器のインタフェースを作り直す
+function setSvi(d, list) {
+  const old = d.ifaces || [];
+  d.ifaces = [...list].sort((a, b) => a.vlan - b.vlan).map(s => ({
+    port: SVI_BASE + s.vlan, vlan: s.vlan, ip: s.ip || '', prefix: s.prefix ?? 24, mac: bridgeMac(d),
+    acl: clone(s.acl || old.find(o => o.vlan === s.vlan)?.acl || { on: false, rules: [] }),
+  }));
+}
 
 /* ---------------------------------------------------------------------
    物理層（FEAT.phys のテーマだけで使う）
@@ -2403,6 +2446,7 @@ function loadScenario(scn, quiet = false) {
       (s.ifaces || []).forEach((f, i) => { if (f.helper) d.ifaces[i].helper = f.helper; });
     }
     if (s.type === 'switch') d.snoop = { on: false, trusted: [], ...clone(s.snoop || {}) };
+    if (s.type === 'switch' && FEAT.svi) { setSvi(d, s.svi || []); d.routes = clone(s.routes || []); }
     state.devices.push(d);
   }
   // 「@機器名」「@機器名#ポート」をMACアドレスに置き換える（最初から残っている表の中身）
@@ -2524,6 +2568,8 @@ function simulate(W, action) {
 
   // --- ケーブルに送り出す（1コマ後に相手に届く） ---
   function transmit(t, d, port, frame) {
+    // L3スイッチのVLANインタフェースから送る：そのVLANの中へ、スイッチとして送り出す
+    if (d.type === 'switch' && port >= SVI_BASE && port < TUN_BASE) return switchFwd(t, d, null, port - SVI_BASE, { ...frame, tag: null });
     const c = cableAt(d.id, port, W.cables);
     if (!c) { bad(t, `${d.name}：${portName(d, port)}にケーブルがつながっていないため、送り出せません。`, null, d.id, 'ケーブルがない'); return; }
     const o = otherEnd(c, d.id, port), od = dev(o.dev);
@@ -2592,6 +2638,20 @@ function simulate(W, action) {
       L(t, `${d.name}：ポート${port}から DHCP ${f.ip.dhcp.op}（DHCPサーバの返事）が来ましたが、このポートは「信頼するポート」ではないので捨てます（DHCPスヌーピング）。`, f, 'bad', d.id, 'DHCPスヌーピングで捨てる');
       return;
     }
+    // L3スイッチ：そのVLANのインタフェース宛て（または全員宛て）なら、ルータとして受け取る
+    if (FEAT.vlan && isL3(d)) {
+      const si = sviIfc(d, vl);
+      if (si && (f.dst === si.mac || f.dst === BCAST)) {
+        const g = { ...f, tag: null }, where = `VLAN ${vl} のインタフェース（${si.ip}）で`;
+        if (f.type === 'ARP') arpRx(t, d, si, g, where); else ipRx(t, d, si, g, where);
+        if (f.dst === si.mac) return;
+      }
+    }
+    switchFwd(t, d, port, vl, f, blocked);
+  }
+
+  // スイッチが、VLAN vl のフレームを送り出す（inPort は受け取ったポート。L3スイッチが自分で送るときは null）
+  function switchFwd(t, d, port, vl, f, blocked = (p) => stpBlocked(W, d.id, p)) {
     // 送り出せるポート：リンクがつながっていて、（VLANのテーマでは）同じVLANを送れるポート
     const canSend = (p) => !FEAT.vlan || vlanOutTag(d, p, vl).send;
     const send = (p) => transmit(t, d, p, FEAT.vlan ? { ...f, tag: vlanOutTag(d, p, vl).tag } : f);
@@ -2599,7 +2659,7 @@ function simulate(W, action) {
       .filter(p => p !== port && linkUpIn(W, d.id, p) && canSend(p) && !blocked(p)).sort((a, b) => a - b);
     const flood = (why) => {
       if (!others.length) { L(t, `${d.name}：${why}が、ほかに${FEAT.vlan ? `VLAN ${vl} の` : ''}つながっているポートがないので、ここで止まります。`, null, 'muted', d.id, '送り先がない'); return; }
-      L(t, `${d.name}：${why}ので、受け取ったポート以外の${FEAT.vlan ? `、VLAN ${vl} の` : ''}全ポート（${others.map(p => 'ポート' + p).join('、')}）へ送ります（フラッディング）。`, null, '', d.id, '全ポートへ送る');
+      L(t, `${d.name}：${why}ので、${port === null ? "" : "受け取ったポート以外の"}${FEAT.vlan ? `、VLAN ${vl} の` : ''}全ポート（${others.map(p => 'ポート' + p).join('、')}）へ送ります（フラッディング）。`, null, '', d.id, '全ポートへ送る');
       others.forEach(send);
     };
     if (f.dst === BCAST) return flood('宛先が全員宛て（ブロードキャスト）です');
@@ -2681,7 +2741,7 @@ function simulate(W, action) {
     const p = f.ip;
     // 全員宛て（255.255.255.255）：ホストは受け取る。ルータは中継しない（DHCPリレーを除く）
     if (p.dst === LIMITED_BCAST) {
-      if (d.type === 'router') {
+      if (isL3(d)) {
         if (p.proto === 'UDP' && p.udp.dport === 67 && p.dhcp && ifc.helper) return relayUp(t, d, ifc, p, f);
         L(t, `${d.name}：ポート${ifc.port}で全員宛て（${LIMITED_BCAST}）の${describe(f)}を受け取りました。ルータは全員宛てのパケットをほかのネットワークへ中継しないので、ここで止まります${p.dhcp ? '（このポートにはDHCPリレーの設定がありません）' : ''}。`, f, 'muted', d.id, '全員宛ては中継しない');
         if (p.dhcp) out.notes.push(`${d.name} のポート${ifc.port}に、DHCPリレー（DHCPサーバへ取り次ぐ設定）がありません。`);
@@ -2695,7 +2755,7 @@ function simulate(W, action) {
       if (p2) return forward(t, d, ifc, p2, { ...f, ip: p2 });
     }
     if (d.ifaces.some(i => i.ip && i.ip === p.dst)) return local(t, d, ifc, p, f, where);
-    if (d.type !== 'router') {
+    if (!isL3(d)) {
       L(t, `${d.name}：${describe(f)}を受け取りましたが、宛先IPアドレス ${p.dst} は自分ではないので捨てます（ホストは中継しません）。`, f, 'muted', d.id, '宛先IPが違う→捨てる');
       return;
     }
@@ -2736,7 +2796,7 @@ function simulate(W, action) {
     const m = p.dhcp;
     if (!m) { L(t, `${d.name}：UDPのポート${p.udp.dport}宛てを受け取りましたが、待ち受けていないので捨てます。`, f, 'muted', d.id); return; }
     // ルータ：DHCPサーバからリレー宛てに返ってきた返事を、元のネットワークへ全員宛てで流す
-    if (d.type === 'router') {
+    if (isL3(d)) {
       if (p.udp.dport === 67 && m.giaddr && d.ifaces.some(i => i.ip === m.giaddr)) return relayDown(t, d, p, f);
       L(t, `${d.name}：DHCPのメッセージを受け取りましたが、自分が取り次いだものではないので捨てます。`, f, 'muted', d.id);
       return;
@@ -3006,10 +3066,10 @@ function simulate(W, action) {
   function lookup(d, dst) {
     const cands = [];
     for (const i of d.ifaces) {
-      if (i.ip && linkUpIn(W, d.id, i.port)) cands.push({ net: netOf(i.ip, i.prefix), prefix: i.prefix, ifc: i, nh: null, kind: '直接接続' });
+      if (i.ip && portUp(W, d, i.port)) cands.push({ net: netOf(i.ip, i.prefix), prefix: i.prefix, ifc: i, nh: null, kind: '直接接続' });
     }
     for (const r of d.routes) {
-      const ifc = d.ifaces.find(i => i.ip && linkUpIn(W, d.id, i.port) && sameNet(r.via, i.ip, i.prefix));
+      const ifc = d.ifaces.find(i => i.ip && portUp(W, d, i.port) && sameNet(r.via, i.ip, i.prefix));
       if (ifc) cands.push({ net: ipToInt(r.net), prefix: r.prefix, ifc, nh: r.via, kind: '静的経路' });
     }
     const x = ipToInt(dst);
@@ -3066,8 +3126,8 @@ function simulate(W, action) {
   }
 
   function l3Send(t, d, ifc, nh, pkt, inIfc) {
-    if (!cableAt(d.id, ifc.port, W.cables)) { bad(t, `${d.name}：${portName(d, ifc.port)}にケーブルがつながっていないため、送れません。`, null, d.id, 'ケーブルがない'); return; }
-    if (!linkUpIn(W, d.id, ifc.port)) { bad(t, `${d.name}：${portName(d, ifc.port)}のリンクが切れている（相手のポートが無効）ため、送れません。`, null, d.id, 'リンクが切れている'); return; }
+    if (!isVirtualPort(ifc.port) && !cableAt(d.id, ifc.port, W.cables)) { bad(t, `${d.name}：${portName(d, ifc.port)}にケーブルがつながっていないため、送れません。`, null, d.id, 'ケーブルがない'); return; }
+    if (!portUp(W, d, ifc.port)) { bad(t, `${d.name}：${portName(d, ifc.port)}のリンクが切れている（相手のポートが無効）ため、送れません。`, null, d.id, 'リンクが切れている'); return; }
     const e = d.arp[nh];
     if (e && e.port === ifc.port) {
       L(t, `${d.name}：ARP表から ${nh} のMACアドレスは ${e.mac} と分かるので、それを宛先MACアドレスにして送ります。`, null, '', d.id, 'ARP表を見て送る');
@@ -3189,7 +3249,7 @@ function simulate(W, action) {
       for (const it of pending.splice(0)) {
         const d = dev(it.devId);
         bad(t, `${d.name}：${it.nh} からARP応答が返ってきませんでした。その宛先の機器が見つからないので、送ろうとしたパケットを捨てます。`, null, d.id, 'ARPの返事がない');
-        if (d.type === 'router' && it.inIfc) icmpErr(t, d, it.pkt, 3, 1);
+        if (isL3(d) && it.inIfc) icmpErr(t, d, it.pkt, 3, 1);
       }
       continue;
     }
