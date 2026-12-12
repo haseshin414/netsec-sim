@@ -706,6 +706,100 @@ function vpnTests({ check, sim, R }) {
   state.selected = null;
 }
 
+/* =====================================================================
+   リモートアクセスVPNの確かめ用：VPN_SAMPLE に、在宅のPC（HOME 192.0.2.50）と、本社ルータのリモートアクセスの設定を足す
+   ===================================================================== */
+const RA_ACCOUNTS = [
+  { user: 'yamada', name: '山田', enabled: true, mfa: true, leaked: true },
+  { user: 'sato', name: '佐藤', enabled: true, mfa: false, leaked: true },
+  { user: 'tanaka', name: '田中（退職）', enabled: true, mfa: false, leaked: true },
+];
+function raSample() {
+  const s = JSON.parse(JSON.stringify(VPN_SAMPLE));
+  const hq = s.devices.find(d => d.name === 'HQ');
+  hq.ra = { on: true, firmware: { ver: '7.0', latest: '7.2', vulnerable: true }, pool: '192.168.200.0/24', mfaRequired: false,
+    accounts: JSON.parse(JSON.stringify(RA_ACCOUNTS)),
+    log: [{ time: '03:12', user: 'tanaka', from: '203.0.113.200', country: '海外（架空）', result: '成功' },
+          { time: '09:01', user: 'yamada', from: '192.0.2.50', country: '国内', result: '成功' }] };
+  s.devices.push({ type: 'switch', name: 'ISP', x: 560, y: 420, locked: true });
+  s.devices.push({ type: 'pc', name: 'HOME', x: 760, y: 520, ip: '192.0.2.50', prefix: 24, gw: '192.0.2.1', vpnClient: { server: '203.0.113.2', user: 'yamada' } });
+  s.cables = s.cables.filter(c => c[0] !== 'WEB');
+  s.cables.push(['NET', 3, 'ISP', 1], ['WEB', 1, 'ISP', 2], ['HOME', 1, 'ISP', 3]);
+  return s;
+}
+function raTests({ check, sim, R }) {
+  state.view = 'free'; state.caseId = null;
+  loadScenario(raSample(), true);
+  const hq = R('HQ'), net = R('NET');
+  const login = (user, hasMfa, attacker = false) => raLogin(hq, { user, hasMfa, attacker });
+  check('ログイン：正しい社員（多要素認証あり）は成功', login('yamada', true).ok);
+  check('ログイン：脆弱性があると、攻撃者は多要素認証があっても入れる', login('yamada', false, true).ok && login('yamada', false, true).why.includes('脆弱性'));
+  hq.ra.firmware = { ver: '7.2', latest: '7.2', vulnerable: false };
+  check('ログイン：更新後も、漏れたパスワード＋多要素認証なしのアカウントには攻撃者が入れる', login('sato', false, true).ok && attackerCanLogin(hq));
+  check('ログイン：多要素認証を登録した人のアカウントには、攻撃者は入れない（多要素認証ができない）', !login('yamada', false, true).ok && login('yamada', false, true).why === '多要素認証ができない');
+  hq.ra.mfaRequired = true;
+  check('ログイン：更新＋多要素認証を必須にすると、攻撃者は入れない', !attackerCanLogin(hq));
+  check('ログイン：多要素認証を必須にすると、未登録の社員は理由付きで拒否される', !login('sato', false).ok && login('sato', false).why === '多要素認証が未登録');
+  hq.ra.mfaRequired = false;
+  hq.ra.accounts.forEach(a => { a.leaked = false; });
+  check('ログイン：更新＋一斉変更で攻撃者は入れない（パスワードが違う）', !attackerCanLogin(hq) && login('tanaka', false, true).why === 'パスワードが違う');
+  hq.ra.accounts[2].enabled = false;
+  check('ログイン：無効のアカウントは入れない', !login('tanaka', false).ok && login('tanaka', false).why === 'アカウントが無効');
+  hq.ra.on = false;
+  check('ログイン：VPNが無効なら誰も入れない', !login('yamada', true).ok && login('yamada', true).why === 'VPNが無効');
+  hq.ra.firmware.vulnerable = true;
+  check('ログイン：VPNが無効なら、脆弱性があっても入れない', !login('yamada', false, true).ok);
+
+  // 通信：在宅PCがVPNにつなぎ、社内へ ping
+  loadScenario(raSample(), true);
+  const net2 = R('NET');
+  let W = cloneWorld(false);
+  const home = () => W.devices.find(d => d.name === 'HOME'), hqW = () => W.devices.find(d => d.name === 'HQ');
+  let r = simulate(W, { kind: 'vpn', from: R('HOME').id });
+  check('在宅PCがVPNにつなぐと 192.168.200.x をもらう', r.result.ok && /^192\.168\.200\.\d+$/.test(home().vpn?.addr || ''));
+  check('VPNのログインは UDP 500（IKE）で本社ルータへ送る', r.hops.some(h => h.frame.ip?.proto === 'UDP' && h.frame.ip.udp.dport === 500 && h.frame.ip.dst === '203.0.113.2'));
+  check('ログイン1回ごとにログが1行増える', hqW().ra.log.length === 3 && hqW().ra.log[2].user === 'yamada' && hqW().ra.log[2].result === '成功');
+  check('つないだ結果が、機器に書き込む記録（効果）に入る', r.effects.some(e => e.kind === 'vpn') && r.effects.some(e => e.kind === 'ralog'));
+  r = simulate(W, { kind: 'ping', from: R('HOME').id, dst: '192.168.10.5' });
+  const onNet = r.hops.filter(h => h.frame.type === 'IPv4' && (h.from === net2.id || h.to === net2.id));
+  check('VPNにつないだ在宅PC → 本社サーバに ping が届く', r.result.ok);
+  check('在宅PCの通信はインターネットの上でESP', onNet.length > 0 && onNet.every(h => h.frame.ip.proto === 'ESP'));
+  check('サーバには、送信元が VPN でもらったアドレスで届く', r.hops.some(h => h.to === R('SRV').id && h.frame.ip?.src === home().vpn.addr));
+  r = simulate(W, { kind: 'ping', from: R('HOME').id, dst: '198.51.100.2' });
+  check('VPNにつないだまま、インターネットの別のネットワーク（支店ルータの外側）へ送ると、本社を通る（フルトンネル。記録に書く）', r.result.ok && r.hops.some(h => h.from === R('HOME').id && h.frame.ip?.proto === 'ESP') && r.logs.some(l => l.text.includes('フルトンネル')));
+  { const x = simulate(W, { kind: 'tcp', from: R('HOME').id, dst: '192.0.2.80', dport: 80 });
+    check('VPNにつないでいても、自宅と同じネットワーク（192.0.2.0/24）宛てはトンネルを通らない', x.result.ok && !x.hops.some(h => h.from === R('HOME').id && h.frame.ip?.proto === 'ESP')); }
+  W = cloneWorld(false);
+  W.devices.find(d => d.name === 'HQ').ra.accounts[0].enabled = false;
+  r = simulate(W, { kind: 'vpn', from: R('HOME').id });
+  check('アカウントが無効だと、VPNにつなげず理由が出る', !r.result.ok && r.result.text.includes('アカウントが無効') && !home().vpn);
+  check('つなげなかったログも残る（失敗）', W.devices.find(d => d.name === 'HQ').ra.log.slice(-1)[0].result.includes('失敗'));
+  check('VPNにつないでいないと、在宅PCから社内のアドレスには届かない', !sim('HOME', { kind: 'ping', dst: '192.168.10.5' }).result.ok);
+
+  // 画面（シナリオを読み直したので、機器を取り直す）
+  const hq2 = R('HQ');
+  openWindow(hq2.id, 'ra');
+  check('リモートアクセスのタブ：ファームウェアの版と脆弱性の注意', winBodyEl.textContent.includes('7.0') && winBodyEl.textContent.includes('7.2') && winBodyEl.textContent.includes('脆弱性'));
+  $('fw-update').click();
+  check('更新ボタンで最新の版になり、脆弱性の表示が消える', hq2.ra.firmware.ver === '7.2' && !hq2.ra.firmware.vulnerable);
+  winBodyEl.querySelector('[data-acct-toggle="tanaka"]').click();
+  check('アカウントを無効にするボタン', hq2.ra.accounts.find(a => a.user === 'tanaka').enabled === false);
+  { const f = $('ra-form'); f.querySelector('[name="mfa-required"]').checked = true; f.requestSubmit(); }
+  check('多要素認証を必須にするフォーム', hq2.ra.mfaRequired === true);
+  $('pw-reset').click();
+  check('全員のパスワードを一斉に変えるボタン', hq2.ra.accounts.every(a => !a.leaked));
+  openWindow(hq2.id, 'log');
+  { const sel = $('log-filter'); sel.value = 'abroad'; sel.dispatchEvent(new Event('change')); }
+  check('ログのタブで海外だけに絞れる', winBodyEl.textContent.includes('03:12') && !winBodyEl.textContent.includes('09:01'));
+  { const sel = $('log-filter'); sel.value = 'all'; sel.dispatchEvent(new Event('change')); }
+  check('ログのタブ：すべて', winBodyEl.textContent.includes('09:01'));
+  openWindow(R('HOME').id, 'comm');
+  check('在宅PCの「通信を試す」に「VPNにつなぐ」のボタン', !!$('vpn-btn'));
+  closeWindow();
+  check('ルータのタブにリモートアクセスとログ', ['ra', 'log'].every(k => tabsOf(R('HQ')).some(t => t[0] === k)));
+  state.selected = null;
+}
+
 function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   vlanTests({ check, sim, has, R });
   stpTests({ check, sim, has, R });
@@ -713,6 +807,7 @@ function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   sviTests({ check, sim, R });
   sviUiTests({ check, sim, R, loadCase });
   vpnTests({ check, sim, R });
+  raTests({ check, sim, R });
   const V = (dev, port, cfg) => { const d = R(dev); d.vlan = { ...(d.vlan || {}), [port]: cfg }; };
   state.view = 'free'; state.caseId = null;
   loadScenario(THEME.tutSample, true);

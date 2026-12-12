@@ -1921,7 +1921,7 @@ function createDevice(type, name, x, y) {
     d.routes = []; d.arp = {};
     d.nat = { on: false, inside: [], outside: 0, statics: [] }; d.natTable = [];
     d.acl = { on: false, stateful: true, rules: [] }; d.fwConn = {};
-    if (FEAT.vpn) d.tunnels = [];
+    if (FEAT.vpn) { d.tunnels = []; d.ra = raDefault(); }
   }
   return d;
 }
@@ -2312,6 +2312,7 @@ function loadScenario(scn, quiet = false) {
       d.routes = clone(s.routes || []);
     }
     for (const k of ['look', 'lookColor', 'disguise', 'spoof', 'locked', 'dhcp', 'noIcmp', 'filterPrivate', 'phy', 'down', 'vlan', 'stp', 'tunnels', 'ra', 'vpnClient']) if (s[k] !== undefined) d[k] = clone(s[k]);
+    if (FEAT.vpn && d.type === 'router') d.ra = { ...raDefault(), ...clone(s.ra || {}), sessions: {} };
     if (s.dhcpd) d.dhcpd = { pools: clone(s.dhcpd.pools || []), bindings: clone(s.dhcpd.bindings || {}) };
     if (s.type === 'router') {
       d.nat = { on: false, inside: [], outside: 0, statics: [], ...clone(s.nat || {}) };
@@ -2351,7 +2352,7 @@ function loadScenario(scn, quiet = false) {
    ===================================================================== */
 function cloneWorld(fresh) {
   const w = clone({ devices: state.devices, cables: state.cables });
-  if (fresh) for (const d of w.devices) { if (d.arp) d.arp = {}; if (d.macTable) d.macTable = {}; if (d.natTable) d.natTable = []; if (d.fwConn) d.fwConn = {}; }
+  if (fresh) for (const d of w.devices) { if (d.arp) d.arp = {}; if (d.macTable) d.macTable = {}; if (d.natTable) d.natTable = []; if (d.fwConn) d.fwConn = {}; if (d.vpn) d.vpn = null; if (d.ra) d.ra.sessions = {}; }
   return w;
 }
 
@@ -2364,6 +2365,9 @@ function applyEffect(W, e) {
   else if (e.kind === "nat") { if (!d.natTable.some(m => m.proto === e.value.proto && m.outPort === e.value.outPort)) d.natTable.push(e.value); }
   else if (e.kind === "conn") d.fwConn[e.key] = e.value;
   else if (e.kind === "bind") d.dhcpd.bindings[e.key] = e.value;
+  else if (e.kind === "vpn") d.vpn = e.value;
+  else if (e.kind === "ralog") d.ra.log.push(e.value);
+  else if (e.kind === "rasess") d.ra.sessions[e.key] = e.value;
   else if (e.kind === "lease") { d.ifaces[0].ip = e.value.ip; d.ifaces[0].prefix = e.value.prefix; d.gw = e.value.gw; d.lease = e.value.lease; }
 }
 
@@ -2379,7 +2383,7 @@ function describe(f) {
     return { 8: 'ping（ICMP エコー要求）', 0: 'pingの返事（ICMP エコー応答）', 3: 'ICMP 宛先到達不能', 11: 'ICMP 時間超過' }[p.icmp.type] || 'ICMP';
   }
   if (p.proto === 'ESP') return 'IPsec ESP（暗号化して包んだパケット）';
-  if (p.proto === 'UDP') return p.dhcp ? `DHCP ${p.dhcp.op}` : `UDP（ポート${p.udp.dport}）`;
+  if (p.proto === 'UDP') return p.dhcp ? `DHCP ${p.dhcp.op}` : p.ike ? `IKE（VPNの${{ REQ: '接続の申し込み', OK: '接続の許可', NG: '接続の拒否' }[p.ike.op]}）` : `UDP（ポート${p.udp.dport}）`;
   return `TCP（${p.tcp.flags.join('/')}）`;
 }
 // 通信の向きを見分ける鍵（NAT・ファイアウォールで使う）。ICMPのエコーは識別子をポートの代わりに使う
@@ -2436,6 +2440,10 @@ function lookupIn(W, d, dst, noTun = false) {
     const ifc = d.ifaces.find(i => i.ip && portUp(W, d, i.port) && sameNet(r.via, i.ip, i.prefix));
     if (ifc) cands.push({ net: ipToInt(r.net), prefix: r.prefix, ifc, nh: r.via, kind: '静的経路' });
   }
+  if (!noTun && FEAT.vpn && d.ra?.on) {
+    const [pn, pp] = d.ra.pool.split('/');
+    cands.push({ net: ipToInt(pn), prefix: Number(pp), ifc: raIfc(d), nh: null, kind: 'リモートアクセスVPNの利用者' });
+  }
   const x = ipToInt(dst);
   let best = null;
   for (const c of cands) {
@@ -2471,6 +2479,37 @@ function tunnelState(W) {
   }
   return out;
 }
+/* ---------------------------------------------------------------------
+   リモートアクセスVPN（FEAT.vpn）：在宅のPCがVPN機器（ルータ）にログインし、社内用のアドレスをもらってトンネルで社内に入る
+   - 方式は IKEv2（RFC 7296）で、利用者の認証は EAP（2.16節）、アドレスの配布は設定ペイロード（3.15節）として見せる
+     （製品によっては SSL-VPN（メーカー独自）を使う）
+   - 脆弱性は「ファームウェアの印」として扱う。脆弱性が残っている限り、攻撃者は認証を回避して入れる（この教材での扱い）
+   --------------------------------------------------------------------- */
+function raDefault() {
+  return { on: false, firmware: { ver: '1.0', latest: '1.0', vulnerable: false }, pool: '192.168.200.0/24', mfaRequired: false, accounts: [], log: [], sessions: {} };
+}
+const raIfc = (d) => ({ port: TUN_BASE, ip: null, prefix: 32, ra: true, mac: null });
+// ログインの判定。attacker：漏れたパスワードを試す攻撃者（多要素認証の端末は持っていない）
+function raLogin(d, { user, hasMfa, attacker }) {
+  const R = d.ra;
+  if (!R?.on) return { ok: false, why: 'VPNが無効' };
+  if (attacker && R.firmware?.vulnerable) return { ok: true, why: '脆弱性で認証を回避された' };
+  const a = (R.accounts || []).find(x => x.user === user);
+  if (!a || !a.enabled) return { ok: false, why: 'アカウントが無効' };
+  if (attacker && !a.leaked) return { ok: false, why: 'パスワードが違う' };
+  if (R.mfaRequired && !a.mfa) return { ok: false, why: '多要素認証が未登録' };
+  if (a.mfa && !hasMfa) return { ok: false, why: '多要素認証ができない' };
+  return { ok: true, why: '' };
+}
+function attackerCanLogin(d) {
+  return (d.ra?.accounts || []).some(a => raLogin(d, { user: a.user, hasMfa: false, attacker: true }).ok);
+}
+function raAssign(d, user) {
+  const [n] = d.ra.pool.split('/');
+  const k = Math.max(0, d.ra.accounts.findIndex(a => a.user === user));
+  return intToIp((ipToInt(n) + 10 + k) >>> 0);
+}
+
 function tunnelPortUp(W, d, port) {
   if (port === TUN_BASE) return !!d.ra?.on;
   return !!tunnelState(W)[d.id]?.[port - TUN_BASE]?.up;
@@ -2686,7 +2725,7 @@ function simulate(W, action) {
       return local(t, d, ifc, p, f, where);
     }
     // NAT：外側のポートの自分宛てに届いたパケットを、変換表を見て内側の機器宛てに書き換える
-    if (d.type === 'router' && d.nat?.on && ifc.port === d.nat.outside && p.dst === ifc.ip && p.proto !== 'ESP') {
+    if (d.type === 'router' && d.nat?.on && ifc.port === d.nat.outside && p.dst === ifc.ip && p.proto !== 'ESP' && !p.ike) {
       const p2 = natIn(t, d, ifc, p, f);
       if (p2) return forward(t, d, ifc, p2, { ...f, ip: p2 });
     }
@@ -2728,8 +2767,40 @@ function simulate(W, action) {
     if (p.proto === 'UDP') return udpRx(t, d, ifc, p, f);
   }
 
+  /* ---------------- リモートアクセスVPNのログイン（IKEv2 を単純にしたもの。RFC 7296） ---------------- */
+  function ikeRx(t, d, ifc, p, f) {
+    const k = p.ike;
+    if (k.op === 'REQ') {
+      if (d.type !== 'router' || !d.ra) { L(t, `${d.name}：VPNの接続の申し込みを受け取りましたが、VPN機器ではないので無視します。`, f, 'muted', d.id); return; }
+      const acct = d.ra.accounts.find(a => a.user === k.user);
+      const res = raLogin(d, { user: k.user, hasMfa: !!acct?.mfa, attacker: false });
+      const row = { time: 'いま', user: k.user, from: p.src, country: '国内', result: res.ok ? '成功' : `失敗（${res.why}）` };
+      d.ra.log.push(row); effect(t, 'ralog', d.id, null, row);
+      if (!res.ok) {
+        bad(t, `${d.name}：${p.src} から、アカウント ${k.user} で接続の申し込みがありましたが、断ります（${res.why}）。ログに記録します。`, f, d.id, `拒否：${res.why}`);
+        originate(t, d, { src: null, dst: p.src, ttl: DEFAULT_TTL, proto: 'UDP', udp: { sport: 500, dport: 500 }, ike: { op: 'NG', why: res.why } });
+        return;
+      }
+      const addr = raAssign(d, k.user);
+      d.ra.sessions[addr] = p.src; effect(t, 'rasess', d.id, addr, p.src);
+      L(t, `${d.name}：${p.src} から、アカウント ${k.user} で接続の申し込みがありました。パスワード${(d.ra.mfaRequired || acct?.mfa) ? 'と多要素認証' : ''}を確かめて成功しました（利用者の認証は EAP。RFC 7296 2.16節）。社内用のアドレス ${addr} を割り当てて返します（3.15節）。ログに記録します。`, f, 'good', d.id, '認証に成功');
+      originate(t, d, { src: null, dst: p.src, ttl: DEFAULT_TTL, proto: 'UDP', udp: { sport: 500, dport: 500 }, ike: { op: 'OK', addr } });
+      return;
+    }
+    if (!isHost(d) || action.kind !== 'vpn' || d.id !== action.from) { L(t, `${d.name}：VPNの返事を受け取りましたが、自分の申し込みへの返事ではないので無視します。`, f, 'muted', d.id); return; }
+    if (k.op === 'OK') {
+      d.vpn = { addr: k.addr, server: p.src }; effect(t, 'vpn', d.id, null, d.vpn);
+      L(t, `${d.name}：VPNにつながりました。社内用のアドレス ${k.addr} をもらいました。これからは、社内宛ての通信をトンネル（ESP）で送ります。`, f, 'good', d.id, 'VPNにつながった！');
+      out.result = { ok: true, text: `成功：${d.name} はVPNにつながり、社内用のアドレス ${k.addr} をもらいました。` };
+    } else {
+      bad(t, `${d.name}：VPNにつなげませんでした（${k.why}）。`, f, d.id, 'つなげなかった');
+      out.result = { ok: false, text: `VPNにつなげませんでした（${k.why}）。` };
+    }
+  }
+
   /* ---------------- DHCP（RFC 2131） ---------------- */
   function udpRx(t, d, ifc, p, f) {
+    if (p.ike) return ikeRx(t, d, ifc, p, f);
     const m = p.dhcp;
     if (!m) { L(t, `${d.name}：UDPのポート${p.udp.dport}宛てを受け取りましたが、待ち受けていないので捨てます。`, f, 'muted', d.id); return; }
     // ルータ：DHCPサーバからリレー宛てに返ってきた返事を、元のネットワークへ全員宛てで流す
@@ -2995,6 +3066,11 @@ function simulate(W, action) {
   function originate(t, d, pkt) {
     if (isHost(d)) {
       const i = d.ifaces[0];
+      if (FEAT.vpn && d.vpn && pkt.dst !== d.vpn.server && !(i.ip && sameNet(pkt.dst, i.ip, i.prefix))) {
+        const inner = { ...pkt, src: d.vpn.addr };
+        L(t, `${d.name}：VPNにつないでいるので、${pkt.dst} 宛てのパケットは、送信元を VPN でもらったアドレス ${d.vpn.addr} にして暗号化し、ESP で包んで VPN機器（${d.vpn.server}）へ送ります（フルトンネル：インターネット宛ても本社を通る）。`, null, '', d.id, 'ESPで包む');
+        pkt = { src: i.ip, dst: d.vpn.server, ttl: DEFAULT_TTL, proto: 'ESP', esp: { spi: 0x3000 + d.id, seq: 1, inner } };
+      }
       if (!i.ip) { bad(t, `${d.name}：IPアドレスが設定されていないため、送れません。`, null, d.id, 'IPアドレスがない'); return; }
       if (sameNet(pkt.dst, i.ip, i.prefix)) {
         L(t, `${d.name}：宛先 ${pkt.dst} は自分と同じネットワーク（${netText(i.ip, i.prefix)}）なので、直接届けます。`, null, '', d.id, '同じネットワーク→直接');
@@ -3040,7 +3116,7 @@ function simulate(W, action) {
     }
     let p2 = { ...p, ttl: p.ttl - 1 };
     L(t, `${d.name}：${portName(d, ifc.port)}で${describe(f)}を受け取りました。宛先 ${p.dst} を経路表で調べて「${r.desc}」を選びました。TTLを ${p.ttl} → ${p2.ttl} に減らし、ポート${r.ifc.port}から送ります（IPアドレスはそのまま、MACアドレスは付け替えます）。`, f, '', d.id, 'TTLを1減らして転送');
-    if (d.nat?.on && d.nat.inside.includes(ifc.port) && r.ifc.port === d.nat.outside) {
+    if (d.nat?.on && (d.nat.inside.includes(ifc.port) || ifc.ra) && r.ifc.port === d.nat.outside) {
       p2 = natOut(t, d, r.ifc, p2);
       if (!p2) return;
     }
@@ -3062,6 +3138,7 @@ function simulate(W, action) {
 
   function l3Send(t, d, ifc, nh, pkt, inIfc) {
     if (ifc.tunnel != null) return tunnelSend(t, d, ifc.tunnel, pkt);
+    if (ifc.ra) return raSend(t, d, pkt);
     if (!isVirtualPort(ifc.port) && !cableAt(d.id, ifc.port, W.cables)) { bad(t, `${d.name}：${portName(d, ifc.port)}にケーブルがつながっていないため、送れません。`, null, d.id, 'ケーブルがない'); return; }
     if (!portUp(W, d, ifc.port)) { bad(t, `${d.name}：${portName(d, ifc.port)}のリンクが切れている（相手のポートが無効）ため、送れません。`, null, d.id, 'リンクが切れている'); return; }
     const e = d.arp[nh];
@@ -3090,8 +3167,33 @@ function simulate(W, action) {
     L(t, `${d.name}：トンネル${id}へ送ります。パケット（${pkt.src} → ${pkt.dst}）を暗号化して ESP で包み、外側に新しいIPヘッダ（${st.local} → ${tn.peer}）を付けます（IPsec のトンネルモード。RFC 4301、RFC 4303）。`, null, '', d.id, 'ESPで包む');
     l3Send(t, d, r.ifc, r.nh, outer, null);
   }
+  // リモートアクセスVPNの利用者へ送る：その利用者の在宅のアドレス宛ての ESP で包む
+  function raSend(t, d, pkt) {
+    const client = d.ra.sessions?.[pkt.dst];
+    if (!client) { bad(t, `${d.name}：${pkt.dst} は、リモートアクセスVPNの利用者のアドレスですが、今つないでいる人がいないので捨てます。`, null, d.id, 'つないでいない'); return; }
+    const r = lookup(d, client, true);
+    if (!r) { bad(t, `${d.name}：利用者の在宅のアドレス ${client} への経路がないので送れません。`, null, d.id, '経路がない'); return; }
+    const outer = { src: r.ifc.ip, dst: client, ttl: DEFAULT_TTL, proto: 'ESP', esp: { spi: 0x2000 + d.id, seq: 1, inner: clone(pkt) } };
+    L(t, `${d.name}：${pkt.dst} はリモートアクセスVPNの利用者（在宅のアドレス ${client}）なので、暗号化して ESP で包み、${client} 宛てに送ります。`, null, '', d.id, 'ESPで包む');
+    l3Send(t, d, r.ifc, r.nh, outer, null);
+  }
   // ESP を受け取った：張れているトンネルの相手からなら、中身を取り出して、トンネルから受け取ったものとして扱う
   function espRx(t, d, ifc, p, f) {
+    // 在宅のPC：VPN機器から届いた ESP の中身を取り出す
+    if (isHost(d)) {
+      if (!d.vpn || p.src !== d.vpn.server) { L(t, `${d.name}：ESP を受け取りましたが、VPNにつないでいないので捨てます。`, f, 'muted', d.id); return; }
+      const q = clone(p.esp.inner);
+      L(t, `${d.name}：VPN機器（${p.src}）から ESP を受け取りました。暗号を解いて中身（${q.src} → ${q.dst}）を取り出します。`, f, 'learn', d.id, 'ESPから取り出す');
+      return local(t, d, ifc, q, { ...f, ip: q }, '');
+    }
+    // VPN機器：リモートアクセスの利用者から届いた ESP
+    const sess = d.ra?.on && Object.keys(d.ra.sessions || {}).find(a => d.ra.sessions[a] === p.src);
+    if (sess) {
+      const q = clone(p.esp.inner);
+      if (q.src !== sess) { bad(t, `${d.name}：${p.src} の ESP の中身の送信元 ${q.src} が、割り当てたアドレス ${sess} と違うので捨てます。`, f, d.id, '送信元が違う'); return; }
+      L(t, `${d.name}：リモートアクセスVPNの利用者（${p.src}）から ESP を受け取りました。暗号を解いて中身（${q.src} → ${q.dst}）を取り出します。`, f, 'learn', d.id, 'ESPから取り出す');
+      return ipRx(t, d, raIfc(d), { type: 'IPv4', src: f.src, dst: f.dst, ip: q }, 'リモートアクセスVPNから');
+    }
     const tn = (d.tunnels || []).find(x => x.peer === p.src);
     const st = tn && tunnelState(W)[d.id]?.[tn.id];
     if (!tn || !st?.up) {
@@ -3164,6 +3266,15 @@ function simulate(W, action) {
     effect(0, 'lease', src.id, null, { ip: '', prefix: src.ifaces[0].prefix, gw: '', lease: null });
     sendBcast(0, src, src.ifaces[0], { src: '0.0.0.0', dst: LIMITED_BCAST, ttl: DEFAULT_TTL, proto: 'UDP', udp: { sport: 68, dport: 67 },
       dhcp: { op: 'DISCOVER', xid: dh.xid, chaddr: src.ifaces[0].mac, giaddr: '' } });
+  } else if (action.kind === 'vpn') {
+    const vc = src.vpnClient;
+    out.result = { ok: false, text: 'VPN機器から返事がありませんでした。' };
+    if (!FEAT.vpn || !vc) { out.result.text = 'このPCにはVPNの設定がありません。'; }
+    else {
+      src.vpn = null;
+      L(0, `${src.name}：VPN機器 ${vc.server} に、アカウント ${vc.user} でつなぎます。IKE（UDP 500）で接続を申し込みます（IKEv2：RFC 7296）。`, null, '', src.id, 'VPNを申し込む');
+      originate(0, src, { src: srcIp, dst: vc.server, ttl: DEFAULT_TTL, proto: 'UDP', udp: { sport: 500, dport: 500 }, ike: { op: 'REQ', user: vc.user } });
+    }
   } else if (action.kind === 'trace') {
     L(0, `${src.name}：${action.dst} までの道すじを traceroute で調べます。TTLを1から順に増やした ping を1つずつ送ります（最大 ${trace.max} 回）。`, null, '', src.id, 'tracerouteを始める');
     traceSend(0);
@@ -3359,7 +3470,7 @@ function pktLabel(f) {
     return { text: { 8: 'ping', 0: 'ping返事', 3: 'ICMP到達不能', 11: 'ICMP時間超過' }[p.icmp.type] || 'ICMP', color: err ? PKT_COLORS.ICMPERR : PKT_COLORS.ICMP };
   }
   if (p.proto === 'ESP') return { text: 'ESP', color: PKT_COLORS.ESP };
-  if (p.proto === 'UDP') return { text: p.dhcp ? 'DHCP ' + p.dhcp.op : 'UDP', color: PKT_COLORS.DHCP };
+  if (p.proto === 'UDP') return { text: p.dhcp ? 'DHCP ' + p.dhcp.op : p.ike ? 'IKE' : 'UDP', color: p.ike ? PKT_COLORS.ESP : PKT_COLORS.DHCP };
   return { text: 'TCP ' + p.tcp.flags.join('/'), color: PKT_COLORS.TCP };
 }
 function drawPackets() {
@@ -3628,7 +3739,7 @@ function tabsOf(d) {
 }
 function tabsOfBase(d) {
   if (isHost(d)) return [['cfg', '基本設定'], ['comm', '通信を試す'], ...(FEAT.dhcp && d.type === 'server' ? [['dhcpd', 'DHCPサーバ']] : []), ['arp', 'ARP表'], ['about', '説明']];
-  if (d.type === 'router') return [['ports', 'ポートの設定'], ['routes', '経路表'], ...(FEAT.nat ? [['nat', 'NAT']] : []), ...(FEAT.fw ? [['acl', 'フィルタ（ルール）']] : []), ...(FEAT.vpn ? [['vpn', 'VPN']] : []), ['arp', 'ARP表'], ['about', '説明']];
+  if (d.type === 'router') return [['ports', 'ポートの設定'], ['routes', '経路表'], ...(FEAT.nat ? [['nat', 'NAT']] : []), ...(FEAT.fw ? [['acl', 'フィルタ（ルール）']] : []), ...(FEAT.vpn ? [['vpn', 'VPN'], ['ra', 'リモートアクセス'], ['log', 'ログ']] : []), ['arp', 'ARP表'], ['about', '説明']];
   return [['mac', 'MACアドレス表'], ['portlist', 'ポートの一覧'], ...(FEAT.vlan ? [['vlan', 'VLAN']] : []), ...(FEAT.stp ? [['stp', 'STP']] : []), ...(FEAT.svi ? [['svi', 'VLANインタフェース'], ['routes', '経路表'], ['sviacl', 'フィルタ（VLANごと）'], ['arp', 'ARP表']] : []), ...(FEAT.dhcp ? [['snoop', 'DHCPスヌーピング']] : []), ['about', '説明']];
 }
 const PROTO_OPTS = (sel, list) => list.map(([v, l]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${l}</option>`).join('');
@@ -3965,6 +4076,37 @@ function vpnTabHtml(d, dis) {
   return h;
 }
 
+// リモートアクセスVPN：設定・ファームウェア・アカウント
+function raTabHtml(d, dis) {
+  const R = d.ra, F = R.firmware;
+  let h = `<h3>リモートアクセスVPN</h3>
+    <form id="ra-form" class="cfg-grid">
+      <label for="f-ra-on">リモートアクセスVPN</label><select id="f-ra-on" name="ra-on" ${dis}>${PROTO_OPTS(R.on ? '1' : '0', [['1', '使う'], ['0', '使わない']])}</select>
+      <span class="lbl">多要素認証</span><label class="chk"><input type="checkbox" name="mfa-required" ${R.mfaRequired ? 'checked' : ''} ${dis}> 全員に必須にする（登録していない人はつなげなくなる）</label>
+      <span class="lbl">社内用のアドレス</span><div class="mono">${R.pool}（つないだ人に1つずつ割り当てる）</div>
+      <span></span><div><button class="btn" ${dis}>保存</button></div>
+    </form>
+    <h3>ファームウェア</h3>
+    <div class="tbl-wrap"><table class="tbl"><tbody><tr><th>今の版</th><td>${esc(F.ver)}</td></tr><tr><th>最新の版</th><td>${esc(F.latest)}</td></tr>
+      <tr><th>公表された脆弱性</th><td>${F.vulnerable ? '<strong>あり</strong>（この版には、ログインの仕組みを回避される脆弱性が公表されています。メーカーは更新を呼びかけています）' : 'なし（知られている脆弱性は直っています）'}</td></tr></tbody></table></div>
+    <p><button class="btn" id="fw-update" ${dis || F.ver === F.latest && !F.vulnerable ? 'disabled' : ''}>最新の版に更新する</button></p>
+    <h3>アカウント</h3>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>アカウント</th><th>名前</th><th>状態</th><th>多要素認証</th><th></th></tr></thead><tbody>${R.accounts.map(a => `<tr>
+      <td class="mono">${esc(a.user)}</td><td>${esc(a.name || '')}</td><td>${a.enabled ? '有効' : '<strong>無効</strong>'}</td><td>${a.mfa ? '登録済み' : '未登録'}</td>
+      <td><button class="btn sub btn-small" data-acct-toggle="${esc(a.user)}" ${dis}>${a.enabled ? '無効にする' : '有効にする'}</button></td></tr>`).join('')}</tbody></table></div>
+    <p><button class="btn sub" id="pw-reset" ${dis}>全員のパスワードを一斉に変える（次のログインで新しいパスワードにしてもらう）</button></p>
+    <div class="note"><strong>読み方：</strong>リモートアクセスVPNは、在宅などのPCが VPN機器にログインし、社内用のアドレスをもらって、暗号化したトンネルで社内に入る仕組みです。ログインできれば社内にいるのと同じなので、<strong>VPN機器は会社の「玄関」</strong>です。脆弱性の直っていないファームウェア、退職者のアカウントの消し忘れ、使い回されたパスワードは、そのまま侵入口になります（ランサムウェアの侵入経路として多く報告されています）。<br><strong>単純化：</strong>この教材では、方式を IKEv2（RFC 7296。利用者の認証は EAP、アドレスの配布は 3.15節）として見せます。製品によっては SSL-VPN（メーカー独自）を使います。脆弱性が残っている限り、攻撃者は認証を回避して入れるものとして扱います。ファームウェアを更新しても、すでに漏れたパスワードは使えるままです。</div>`;
+  return h;
+}
+function raLogHtml(d) {
+  const f = state.logFilter || 'all';
+  const rows = d.ra.log.filter(r => f === 'all' || (f === 'fail' ? r.result.includes('失敗') : r.country.includes('海外')));
+  return `<h3>VPN機器のログ（ログインの記録）</h3>
+    <div class="cfg-grid"><label for="log-filter">表示</label><select id="log-filter">${PROTO_OPTS(f, [['all', 'すべて'], ['fail', '失敗だけ'], ['abroad', '海外からだけ']])}</select></div>` +
+    (rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>時刻</th><th>アカウント</th><th>接続元のアドレス</th><th>接続元の国</th><th>結果</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.time)}</td><td class="mono">${esc(r.user)}</td><td class="mono">${esc(r.from)}</td><td>${esc(r.country)}</td><td>${esc(r.result)}</td></tr>`).join('')}</tbody></table></div>` : '<p>（当てはまる記録はありません）</p>') +
+    `<div class="note"><strong>読み方：</strong>ふだん使わない時間（夜中）、ふだんと違う国、退職した人のアカウント、失敗の繰り返しは、不審なログインの手がかりです。接続元の国は、この教材では説明用の架空の値です（実際は、アドレスから国を調べる仕組みを使い、正確でないこともあります）。ログは、侵入の調べ（いつ・どのアカウントで・どこから）に必要なので、消さずに残します。</div>`;
+}
+
 // L3スイッチ：VLANインタフェースの一覧と追加・変更・削除
 function sviTabHtml(d, dis) {
   const list = d.ifaces || [];
@@ -4114,6 +4256,10 @@ function winBody(d, tab) {
     html += stpTabHtml(d, dis);
   } else if (tab === 'vpn') {
     html += vpnTabHtml(d, dis);
+  } else if (tab === 'ra') {
+    html += raTabHtml(d, dis);
+  } else if (tab === 'log') {
+    html += raLogHtml(d);
   } else if (tab === 'svi') {
     html += sviTabHtml(d, dis);
   } else if (tab === 'sviacl') {
@@ -4157,6 +4303,7 @@ function winBody(d, tab) {
         <div><button class="btn" id="tcp-btn" ${busyDis}>TCPで接続する</button></div>
         ${FEAT.trace ? `<span></span><div><button class="btn" id="trace-btn" ${busyDis}>traceroute で道すじを調べる</button></div>` : ''}
         ${FEAT.phys ? `<span></span><div><button class="btn" id="speed-btn" ${busyDis}>ファイルを送って速さを測る</button></div>` : ''}
+        ${FEAT.vpn && d.vpnClient ? `<span class="lbl">VPN</span><div><button class="btn" id="vpn-btn" ${busyDis}>VPNにつなぐ（アカウント ${esc(d.vpnClient.user)}）</button>${d.vpn ? ` <span>つないでいる（社内用のアドレス ${d.vpn.addr}）</span> <button class="btn sub btn-small" id="vpn-off" ${busyDis}>切る</button>` : ''}</div>` : ''}
         ${FEAT.dhcp && d.dhcp ? `<span class="lbl">DHCP</span><div><button class="btn" id="dhcp-btn" ${busyDis}>IPアドレスを受け取り直す（DHCP）</button></div>` : ''}
       </div>
       ${state.lastTrace && state.lastTrace.devId === d.id ? traceTableHtml(state.lastTrace) : ''}
@@ -4529,6 +4676,14 @@ function bindWindow(d) {
       input.focus();
     };
   });
+  const vpnBtn = $('vpn-btn');
+  if (vpnBtn) vpnBtn.onclick = () => { state.msg = null; startSim({ kind: 'vpn', from: d.id, dst: d.vpnClient.server }, `―― ${d.name} から VPN機器 ${d.vpnClient.server} へ VPNの接続 ――`); };
+  const vpnOff = $('vpn-off');
+  if (vpnOff) vpnOff.onclick = () => {
+    if (locked()) return;
+    for (const x of state.devices) if (x.ra?.sessions) for (const [a, c] of Object.entries(x.ra.sessions)) if (a === d.vpn?.addr) delete x.ra.sessions[a];
+    log(`${d.name} のVPNを切りました。`); d.vpn = null; render();
+  };
   const pingBtn = $('ping-btn');
   if (pingBtn) {
     const dstInput = $('f-dst'), portInput = $('f-dport');
@@ -4632,6 +4787,35 @@ function bindFeatures(d) {
   onClick('[data-rule-down]', (b) => { const k = Number(b.dataset.ruleDown); move(k, k + 1); });
   onClick('[data-rule-del]', (b) => { aclWork(); const x = ACL().rules.splice(Number(b.dataset.ruleDel), 1)[0]; log(`${d.name} のルール「${ruleText(x)}」を削除しました。`); okMsg('ルールを削除しました。'); });
   onClick('#conn-clear', () => { d.fwConn = {}; log(`${d.name} の状態テーブルを消しました。`); });
+  // リモートアクセスVPN
+  onForm('ra-form', (fd) => {
+    physAction('ra', `ra:${d.name}`, () => {
+      d.ra.on = fd.get('ra-on') === '1';
+      d.ra.mfaRequired = fd.get('mfa-required') === 'on';
+      log(`${d.name} のリモートアクセスVPNを${d.ra.on ? '使う' : '使わない'}設定にしました（多要素認証：${d.ra.mfaRequired ? '全員に必須' : '必須にしない'}）。`);
+      okMsg('リモートアクセスVPNの設定を保存しました。');
+    });
+  });
+  onClick('#fw-update', () => physAction('fw', `fw:${d.name}`, () => {
+    const F = d.ra.firmware; F.ver = F.latest; F.vulnerable = false;
+    log(`${d.name} のファームウェアを ${F.latest} に更新しました。`);
+    okMsg(`ファームウェアを ${F.latest} に更新しました。公表された脆弱性は直りました。ただし、すでに漏れたパスワードは、更新しても使えるままです。`);
+  }));
+  onClick('#pw-reset', () => physAction('ra', `ra:${d.name}`, () => {
+    d.ra.accounts.forEach(a => { a.leaked = false; });
+    log(`${d.name} の全員のパスワードを一斉に変えました。`);
+    okMsg('全員のパスワードを変えました（漏れたパスワードは使えなくなりました）。');
+  }));
+  onClick('[data-acct-toggle]', (b) => {
+    const a = d.ra.accounts.find(x => x.user === b.dataset.acctToggle);
+    physAction('acct', `acct:${d.name}:${a.user}`, () => {
+      a.enabled = !a.enabled;
+      log(`${d.name} のアカウント ${a.user} を${a.enabled ? '有効' : '無効'}にしました。`);
+      okMsg(`アカウント ${a.user} を${a.enabled ? '有効' : '無効'}にしました。`);
+    });
+  });
+  const lf = $('log-filter');
+  if (lf) lf.onchange = () => { state.logFilter = lf.value; renderWindow(); };
   // VPN：トンネル
   const show = $('tun-show');
   if (show) show.onchange = () => { $('f-tun-psk').type = show.checked ? 'text' : 'password'; };
@@ -5095,6 +5279,7 @@ function caseTools() {
     W,
     tcp: (from, ip, port) => { const s = run(from, { kind: 'tcp', dst: ip, dport: port }); sims[from] = s; return !!s?.result.ok; },
     ping: (from, ip) => { const s = run(from, { kind: 'ping', dst: ip }); sims[from] = s; return !!s?.result.ok; },
+    vpn: (from) => { const s = run(from, { kind: 'vpn', dst: findIn(from)?.vpnClient?.server }); sims[from] = s; return !!s?.result.ok; },
     trace: (from, ip) => { const s = run(from, { kind: 'trace', dst: ip }); sims[from] = s; return s?.trace || []; },
     dhcp: (from) => { const s = run(from, { kind: 'dhcp' }); sims[from] = s; return !!s?.result.ok; },
     // DHCPで受け取る機器が、全部（名前の順に）受け取り直す。全員が受け取れたら true
