@@ -551,6 +551,87 @@ function sviTests({ check, sim, R }) {
   check('VLAN 20 のポートがすべて切れると、インタフェースは使えない', !sviUp(state, sw, 20) && sviUp(state, sw, 10));
   sw.down = [];
   check('ふつうのスイッチは isL3 が false', !isL3({ type: 'switch', name: 'x' }));
+  { const s = createDevice('switch', 'X', 0, 0); setSvi(s, [{ vlan: 10, ip: '10.0.0.1', prefix: 24 }]);
+    check('VLANインタフェースを作ったスイッチは「L3スイッチ」の絵と名前になる', labelOf(s) === 'L3スイッチ' && iconOf(s).includes('>L3<') && labelOf(createDevice('switch', 'Y', 0, 0)) !== 'L3スイッチ'); }
+}
+
+/* =====================================================================
+   L3スイッチのフィルタと設定画面の確かめ用
+   L3SW：VLAN 10（PC-A）・20（SRV-B）・99（来客）・100（出口。GW ルータの先にインターネットのWeb）
+   ===================================================================== */
+const FILTER_SAMPLE = {
+  devices: [
+    { type: 'switch', name: 'L3SW', x: 480, y: 300, look: 'l3switch',
+      vlan: { 1: ACC(10), 2: ACC(20), 3: ACC(99), 5: ACC(100) },
+      svi: [{ vlan: 10, ip: '192.168.10.1', prefix: 24 }, { vlan: 20, ip: '192.168.20.1', prefix: 24 },
+            { vlan: 99, ip: '192.168.99.1', prefix: 24 }, { vlan: 100, ip: '192.168.100.1', prefix: 24 }],
+      routes: [{ net: '0.0.0.0', prefix: 0, via: '192.168.100.254' }] },
+    { type: 'pc', name: 'PC-A', x: 200, y: 160, ip: '192.168.10.11', prefix: 24, gw: '192.168.10.1' },
+    { type: 'server', name: 'SRV-B', x: 200, y: 440, ip: '192.168.20.5', prefix: 24, gw: '192.168.20.1', listen: [443] },
+    { type: 'pc', name: '来客', x: 480, y: 520, ip: '192.168.99.21', prefix: 24, gw: '192.168.99.1' },
+    { type: 'router', name: 'GW', x: 760, y: 300, ifaces: [{ ip: '192.168.100.254', prefix: 24 }, { ip: '192.0.2.1', prefix: 24 }],
+      routes: [{ net: '192.168.0.0', prefix: 16, via: '192.168.100.1' }] },
+    { type: 'server', name: 'WEB', x: 960, y: 300, ip: '192.0.2.80', prefix: 24, gw: '192.0.2.1', listen: [80] },
+  ],
+  cables: [['PC-A', 1, 'L3SW', 1], ['SRV-B', 1, 'L3SW', 2], ['来客', 1, 'L3SW', 3], ['GW', 1, 'L3SW', 5], ['WEB', 1, 'GW', 2]],
+};
+const GUEST_RULES = [
+  { act: 'deny', proto: 'any', src: 'any', dst: '192.168.0.0/16', sport: '', dport: '' },
+  { act: 'allow', proto: 'any', src: 'any', dst: 'any', sport: '', dport: '' },
+];
+function sviUiTests({ check, sim, R, loadCase }) {
+  state.view = 'free'; state.caseId = null;
+  loadScenario(FILTER_SAMPLE, true);
+  let sw = R('L3SW');
+  check('フィルタなし：来客 → SRV-B に届く（VLAN間ルーティングで全部つながる）', sim('来客', { kind: 'ping', dst: '192.168.20.5' }).result.ok);
+  check('フィルタなし：来客 → インターネットのWebに届く', sim('来客', { kind: 'tcp', dst: '192.0.2.80', dport: 80 }).result.ok);
+  sviIfc(sw, 99).acl = { on: true, rules: clone(GUEST_RULES) };
+  let r = sim('来客', { kind: 'ping', dst: '192.168.20.5' });
+  check('VLAN 99 のフィルタ：来客 → 社内（SRV-B）は届かない', !r.result.ok && r.logs.some(l => l.devId === sw.id && l.text.includes('VLAN 99 のフィルタ')));
+  check('VLAN 99 のフィルタ：来客 → インターネットは届く（戻りは VLAN 100 から来るのでフィルタされない）', sim('来客', { kind: 'tcp', dst: '192.0.2.80', dport: 80 }).result.ok);
+  check('VLAN 99 のフィルタは VLAN 10 から来たパケットに使わない', sim('PC-A', { kind: 'tcp', dst: '192.168.20.5', dport: 443 }).result.ok);
+  sviIfc(sw, 99).acl = { on: true, rules: [] };
+  r = sim('来客', { kind: 'tcp', dst: '192.0.2.80', dport: 80 });
+  check('フィルタを有効にしてルールが空なら、そのVLANから出られない（暗黙の拒否）', !r.result.ok && r.logs.some(l => l.text.includes('暗黙の拒否')));
+  sviIfc(sw, 99).acl = { on: true, rules: [clone(GUEST_RULES[0])] };
+  check('拒否のルールだけでは、インターネットにも出られない', !sim('来客', { kind: 'tcp', dst: '192.0.2.80', dport: 80 }).result.ok);
+  sviIfc(sw, 99).acl = { on: false, rules: [] };
+
+  // 設定画面
+  const tabs = tabsOf(sw).map(t => t[0]);
+  check('L3スイッチのタブ：VLANインタフェース・経路表・フィルタ・ARP表', ['svi', 'routes', 'sviacl', 'arp'].every(t => tabs.includes(t)));
+  loadScenario(SVI_SAMPLE, true);
+  sw = R('L3SW');
+  openWindow(sw.id, 'svi');
+  const sviForm = (v, ip) => { const f = $('svi-form'); f.querySelector('[name="vlan"]').value = v; f.querySelector('[name="ip"]').value = ip; f.querySelector('[name="prefix"]').value = '24'; f.requestSubmit(); };
+  check('VLANインタフェースのタブに一覧が出る', winBodyEl.textContent.includes('192.168.10.1') && winBodyEl.textContent.includes('192.168.20.1'));
+  for (const [v, ip, why] of [['0', '192.168.30.1', 'VLAN 0'], ['4095', '192.168.30.1', 'VLAN 4095'], ['x', '192.168.30.1', '文字のVLAN'], ['30', '192.168.300.1', '不正なIPアドレス'], ['30', '192.168.10.2', 'ほかのVLANと同じネットワーク']]) {
+    sviForm(v, ip);
+    check(`VLANインタフェースのフォームは${why}を受け付けず理由を出す`, !sviIfc(sw, 30) && state.msg?.kind === 'err' && !!state.msg.text);
+  }
+  sviForm('30', '192.168.30.1');
+  check('VLANインタフェースのタブで VLAN 30 を足すと、PC-C から届く', sviIfc(sw, 30)?.ip === '192.168.30.1' && sim('PC-C', { kind: 'ping', dst: '192.168.20.5' }).result.ok);
+  sviForm('30', '192.168.30.254');
+  check('同じVLANを入れ直すと、アドレスを変える', sviIfc(sw, 30)?.ip === '192.168.30.254' && sw.ifaces.filter(i => i.vlan === 30).length === 1);
+  winBodyEl.querySelector('[data-svi-del="30"]').click();
+  check('VLANインタフェースを削除できる', !sviIfc(sw, 30));
+  openWindow(sw.id, 'routes');
+  { const f = $('route-form'); f.querySelector('[name="net"]').value = '0.0.0.0'; f.querySelector('[name="prefix"]').value = '0'; f.querySelector('[name="via"]').value = '192.168.10.254'; f.requestSubmit(); }
+  check('L3スイッチの経路表のタブで経路を足せる', sw.routes.some(x => x.net === '0.0.0.0' && x.via === '192.168.10.254') && winBodyEl.textContent.includes('VLAN 10 のインタフェース'));
+  openWindow(sw.id, 'sviacl');
+  { const pick = $('svi-acl-vlan'); pick.value = '20'; pick.dispatchEvent(new Event('change')); }
+  { const f = $('acl-form'); f.querySelector('[name="acl-on"]').value = '1'; f.requestSubmit(); }
+  { const f = $('rule-form'); f.querySelector('[name="act"]').value = 'allow'; f.querySelector('[name="proto"]').value = 'any'; f.querySelector('[name="src"]').value = 'any'; f.querySelector('[name="dst"]').value = 'any'; f.requestSubmit(); }
+  check('フィルタのタブで選んだVLAN（20）のフィルタだけが変わる', sviIfc(sw, 20).acl.on && sviIfc(sw, 20).acl.rules.length === 1 && !sviIfc(sw, 10).acl.on && !sw.acl);
+  check('フィルタのタブに「受け取る向き」「状態を持たない」の説明', winBodyEl.textContent.includes('VLAN 20 で受け取った') && winBodyEl.textContent.includes('状態'));
+  closeWindow();
+  // 余計な作業：ホストの設定の変更も数える
+  loadCase('case1');
+  openWindow(R('営業A').id, 'cfg');
+  $('cfg-form').requestSubmit();
+  check('ホストの設定を変えると余計な作業として数える', (state.caseRun.touched || []).includes('host:営業A'));
+  closeWindow();
+  state.view = 'free'; state.caseId = null; state.selected = null;
 }
 
 function themeTests({ check, sim, has, caseOk, loadCase, R }) {
@@ -558,6 +639,7 @@ function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   stpTests({ check, sim, has, R });
   vlanUiTests({ check, sim, R });
   sviTests({ check, sim, R });
+  sviUiTests({ check, sim, R, loadCase });
   const V = (dev, port, cfg) => { const d = R(dev); d.vlan = { ...(d.vlan || {}), [port]: cfg }; };
   state.view = 'free'; state.caseId = null;
   loadScenario(THEME.tutSample, true);

@@ -896,10 +896,17 @@ Object.assign(LOOKS, {
     </svg>`,
 });
 // 機器の種類の呼び名（見た目を変えた機器は、その呼び名）
-const LOOK_LABELS = { firewall: 'ファイアウォール', cloud: 'インターネット側のルータ', wifi: '無線LANルータ', printer: 'プリンタ' };
-const labelOf = (d) => LOOK_LABELS[d.look] || TYPES[d.type].label;
+LOOKS.l3switch = (c) => `
+    <svg width="48" height="36" viewBox="0 0 52 38" aria-hidden="true">
+      <rect x="3" y="6" width="46" height="26" rx="3" fill="none" stroke="${c}" stroke-width="4"/>
+      <text x="26" y="25" text-anchor="middle" font-size="15" font-weight="700" fill="${c}" font-family="sans-serif">L3</text>
+    </svg>`;
+const LOOK_LABELS = { l3switch: 'L3スイッチ', firewall: 'ファイアウォール', cloud: 'インターネット側のルータ', wifi: '無線LANルータ', printer: 'プリンタ' };
+const lookOf = (d) => d.look || (d.type === 'switch' && isL3(d) ? 'l3switch' : null);
+const labelOf = (d) => LOOK_LABELS[lookOf(d)] || TYPES[d.type].label;
 function iconOf(d) {
   if (d.disguise) return LOOKS.jack('#3d4650');
+  if (lookOf(d) === 'l3switch') return LOOKS.l3switch(d.lookColor || TYPES.switch.color);
   if (d.look && LOOKS[d.look]) return LOOKS[d.look](d.lookColor || TYPES[d.type].color);
   return TYPES[d.type].icon(TYPES[d.type].color);
 }
@@ -2905,6 +2912,19 @@ function simulate(W, action) {
     return true;
   }
   const ic0 = (p) => !!p.icmp?.orig;
+  // L3スイッチ：VLANインタフェースで受け取ったパケットのフィルタ（状態を持たない。上から順に、最初に当てはまったルールに従う）
+  function sviFilterOk(t, d, ifc, p, f) {
+    const A = ifc.acl, idx = A.rules.findIndex(r => ruleHit(r, p)), rule = A.rules[idx];
+    const what = `${describe(f)}（${p.src} → ${p.dst}${flowOf(p).dport !== null && p.proto !== 'ICMP' ? ':' + flowOf(p).dport : ''}）`;
+    if (rule && rule.act === 'allow') {
+      L(t, `${d.name}：VLAN ${ifc.vlan} のフィルタ：${what}は、ルール${idx + 1}（${ruleText(rule)}）で許可されたので通します。`, f, '', d.id, 'フィルタで許可');
+      return true;
+    }
+    const why = rule ? `ルール${idx + 1}（${ruleText(rule)}）に当てはまり、拒否` : 'どのルールにも当てはまらないので、最後の「暗黙の拒否」で拒否';
+    L(t, `${d.name}：VLAN ${ifc.vlan} のフィルタ：${what}は、${why}します。パケットを捨てます。`, f, 'bad', d.id, 'フィルタで拒否');
+    out.notes.push(`${d.name} の VLAN ${ifc.vlan} のフィルタで、${p.src} → ${p.dst} の${describe(f)}が拒否されました。`);
+    return false;
+  }
 
   // 自分で作ったパケットを送り出す（どこへ送るかを決める）
   function originate(t, d, pkt) {
@@ -2953,6 +2973,7 @@ function simulate(W, action) {
       out.notes.push(`${d.name}（インターネット側）で、プライベートアドレス（${isPrivate(p.src) ? p.src : p.dst}）のパケットが捨てられました。`);
       return;
     }
+    if (ifc.vlan != null && ifc.acl?.on && !sviFilterOk(t, d, ifc, p, f)) return;
     if (d.acl?.on && !filterOk(t, d, ifc, p, f)) return;
     const r = lookup(d, p.dst);
     if (!r) {
@@ -3459,20 +3480,20 @@ function arpTableHtml(d) {
   const dis = (state.busy || d.locked) ? 'disabled' : '';
   const rows = Object.entries(d.arp);
   const body = rows.length
-    ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>IPアドレス</th><th>MACアドレス</th><th>MACアドレスの持ち主</th>${d.type === 'router' ? '<th>ポート</th>' : ''}</tr></thead><tbody>` +
-      rows.map(([ip, e]) => `<tr><td class="mono">${ip}</td><td class="mono">${e.mac}</td><td>${esc(macOwner(e.mac))}</td>${d.type === 'router' ? `<td>${e.port}</td>` : ''}</tr>`).join('') +
+    ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>IPアドレス</th><th>MACアドレス</th><th>MACアドレスの持ち主</th>${isL3(d) ? '<th>ポート</th>' : ''}</tr></thead><tbody>` +
+      rows.map(([ip, e]) => `<tr><td class="mono">${ip}</td><td class="mono">${e.mac}</td><td>${esc(macOwner(e.mac))}</td>${isL3(d) ? `<td>${esc(portName(d, e.port))}</td>` : ''}</tr>`).join('') +
       `</tbody></table></div>`
     : '<p>（空です。通信すると、ARPで調べた相手がここに載ります）</p>';
   return `<h3>ARP表</h3>${body}<button class="btn sub btn-small" id="arp-clear" ${dis}>ARP表を消す</button>`;
 }
 function routeUsable(d, r) {
-  return d.ifaces.some(i => i.ip && linkUp(d.id, i.port) && sameNet(r.via, i.ip, i.prefix));
+  return d.ifaces.some(i => i.ip && portUp(state, d, i.port) && sameNet(r.via, i.ip, i.prefix));
 }
 function routeTableHtml(d) {
   const dis = (state.busy || d.locked) ? 'disabled' : '';
   const rows = [];
   for (const i of d.ifaces) {
-    if (i.ip && linkUp(d.id, i.port)) rows.push(`<tr><td class="mono">${netText(i.ip, i.prefix)}</td><td>直接つながっている（ポート${i.port}）</td><td>直接接続</td><td></td></tr>`);
+    if (i.ip && portUp(state, d, i.port)) rows.push(`<tr><td class="mono">${netText(i.ip, i.prefix)}</td><td>直接つながっている（${portName(d, i.port)}）</td><td>直接接続</td><td></td></tr>`);
   }
   d.routes.forEach((r, idx) => {
     const usable = routeUsable(d, r);
@@ -3530,7 +3551,7 @@ function tabsOf(d) {
 function tabsOfBase(d) {
   if (isHost(d)) return [['cfg', '基本設定'], ['comm', '通信を試す'], ...(FEAT.dhcp && d.type === 'server' ? [['dhcpd', 'DHCPサーバ']] : []), ['arp', 'ARP表'], ['about', '説明']];
   if (d.type === 'router') return [['ports', 'ポートの設定'], ['routes', '経路表'], ...(FEAT.nat ? [['nat', 'NAT']] : []), ...(FEAT.fw ? [['acl', 'フィルタ（ルール）']] : []), ['arp', 'ARP表'], ['about', '説明']];
-  return [['mac', 'MACアドレス表'], ['portlist', 'ポートの一覧'], ...(FEAT.vlan ? [['vlan', 'VLAN']] : []), ...(FEAT.stp ? [['stp', 'STP']] : []), ...(FEAT.dhcp ? [['snoop', 'DHCPスヌーピング']] : []), ['about', '説明']];
+  return [['mac', 'MACアドレス表'], ['portlist', 'ポートの一覧'], ...(FEAT.vlan ? [['vlan', 'VLAN']] : []), ...(FEAT.stp ? [['stp', 'STP']] : []), ...(FEAT.svi ? [['svi', 'VLANインタフェース'], ['routes', '経路表'], ['sviacl', 'フィルタ（VLANごと）'], ['arp', 'ARP表']] : []), ...(FEAT.dhcp ? [['snoop', 'DHCPスヌーピング']] : []), ['about', '説明']];
 }
 const PROTO_OPTS = (sel, list) => list.map(([v, l]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${l}</option>`).join('');
 
@@ -3565,14 +3586,13 @@ function natTabHtml(d, dis) {
 }
 
 // パケットフィルタのルール（ルータ・ファイアウォール）
-function aclTabHtml(d, dis) {
-  const A = d.acl;
-  let h = `<h3>フィルタの設定</h3>
+function aclTabHtml(d, dis, A = d.acl, svi = null) {
+  let h = `<h3>${svi ? `VLAN ${svi} で受け取ったパケットのフィルタ` : 'フィルタの設定'}</h3>
     <form id="acl-form" class="cfg-grid">
       <label for="f-acl-on">フィルタ</label>
       <select id="f-acl-on" name="acl-on" ${dis}>${PROTO_OPTS(A.on ? '1' : '0', [['1', '使う'], ['0', '使わない（すべて通す）']])}</select>
-      <label for="f-acl-st">通信の続きを覚える（ステートフル）</label>
-      <select id="f-acl-st" name="acl-st" ${dis}>${PROTO_OPTS(A.stateful ? '1' : '0', [['1', '覚える（戻りのパケットは自動で通す）'], ['0', '覚えない（1つずつルールで調べる）']])}</select>
+      ${svi ? '' : `<label for="f-acl-st">通信の続きを覚える（ステートフル）</label>
+      <select id="f-acl-st" name="acl-st" ${dis}>${PROTO_OPTS(A.stateful ? '1' : '0', [['1', '覚える（戻りのパケットは自動で通す）'], ['0', '覚えない（1つずつルールで調べる）']])}</select>`}
       <span></span><div><button class="btn" ${dis}>設定を保存</button></div>
     </form>
     <h3>ルール（上から順に調べ、最初に当てはまったものに従う）</h3>`;
@@ -3594,6 +3614,7 @@ function aclTabHtml(d, dis) {
       <label for="f-r-pos">入れる場所</label><select id="f-r-pos" name="pos" ${dis}>${PROTO_OPTS('end', [['end', 'いちばん下'], ['top', 'いちばん上']])}</select>
       <span></span><div><button class="btn sub" ${dis}>ルールを追加</button></div>
     </form>`;
+  if (svi) return h;
   const conns = Object.keys(d.fwConn);
   h += `<h3>状態テーブル（許可した通信の記録）</h3>` + (conns.length
     ? `<ul>${conns.map(k => { const [pr, s, sp, ds, dp] = k.split('|'); return `<li class="mono">${pr} ${s}${sp !== 'null' ? ':' + sp : ''} → ${ds}${dp !== 'null' ? ':' + dp : ''}</li>`; }).join('')}</ul>`
@@ -3844,6 +3865,38 @@ function measureSpeed(W, fromId, dst) {
 
 /* ===== VLAN・STP の画面（FEAT.vlan／FEAT.stp のテーマだけ） ===== */
 function vlanText(c) { return c.mode === 'access' ? `VLAN ${c.vlan}` : `許可：${c.allowed.join(', ') || '（なし）'}`; }
+// L3スイッチ：VLANインタフェースの一覧と追加・変更・削除
+function sviTabHtml(d, dis) {
+  const list = d.ifaces || [];
+  let h = `<h3>VLANインタフェース</h3>` + (list.length
+    ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>VLAN</th><th>IPアドレス</th><th>ネットワーク</th><th>状態</th><th></th></tr></thead><tbody>${list.map(i => `<tr>
+        <td>${i.vlan}</td><td class="mono">${i.ip}</td><td class="mono">${netText(i.ip, i.prefix)}</td>
+        <td>${portUp(state, d, i.port) ? '使える' : '<strong>使えない</strong>（このVLANのポートがつながっていない）'}</td>
+        <td><button class="btn sub btn-small" data-svi-del="${i.vlan}" ${dis}>削除</button></td></tr>`).join('')}</tbody></table></div>`
+    : '<p>（ありません。VLANインタフェースを作ると、このスイッチがVLANどうしをつなぐ「L3スイッチ」になります）</p>');
+  h += `<h3>VLANインタフェースを作る・変える</h3>
+    <form id="svi-form" class="cfg-grid">
+      <label for="f-svi-vlan">VLAN（1〜4094）</label><input id="f-svi-vlan" name="vlan" inputmode="numeric" placeholder="例：30" ${dis}>
+      <label for="f-svi-ip">IPアドレス</label><input id="f-svi-ip" name="ip" placeholder="例：192.168.30.1" ${dis}>
+      <label for="f-svi-prefix">サブネットマスク</label><select id="f-svi-prefix" name="prefix" ${dis}>${prefixOptions(24, HOST_PREFIXES)}</select>
+      <span></span><div><button class="btn" ${dis}>作る・変える</button></div>
+    </form>
+    <div class="note"><strong>読み方：</strong>VLANインタフェースは、そのVLANの中では1台のルータのように見えます。そのVLANのPCは、このIPアドレスを<strong>デフォルトゲートウェイ</strong>にします。VLANインタフェースのあるVLANどうしは、このスイッチが経路表を見て中継します（VLAN間ルーティング。TTLが1減ります）。同じVLANの中は、今までどおりスイッチとして送ります。メーカーによって「SVI」「VLANインタフェース」と呼び方が違います。この教材では、全部のVLANインタフェースが同じMACアドレスを使います（多くの製品と同じ）。</div>`;
+  return h;
+}
+// L3スイッチ：VLANごとのフィルタ
+function sviAclTabHtml(d, dis) {
+  const list = d.ifaces || [];
+  if (!list.length) return '<p>VLANインタフェースがありません。先に「VLANインタフェース」のタブで作ってください。</p>';
+  state.sviAcl = state.sviAcl || {};
+  let v = state.sviAcl[d.id];
+  if (!list.some(i => i.vlan === v)) v = state.sviAcl[d.id] = list[0].vlan;
+  return `<div class="cfg-grid"><label for="svi-acl-vlan">フィルタを見るVLAN</label>
+      <select id="svi-acl-vlan" ${state.busy ? 'disabled' : ''}>${list.map(i => `<option value="${i.vlan}" ${i.vlan === v ? 'selected' : ''}>VLAN ${i.vlan}（${netText(i.ip, i.prefix)}）</option>`).join('')}</select></div>`
+    + aclTabHtml(d, dis, sviIfc(d, v).acl, v)
+    + `<div class="note"><strong>読み方：</strong>このフィルタは、VLAN ${v} で受け取って、ほかのVLANやインターネットへ中継するパケットだけに使います（受け取る向き）。ほかのVLANから来たパケットや、戻りのパケットには使いません。L3スイッチのフィルタは、ふつう<strong>通信の状態を覚えません</strong>（1つずつルールで調べる）。リストを使うと、最後に「どれにも当てはまらなければ拒否」（暗黙の拒否）があるので、通したい通信を許可するルールも必要です。この教材では、L3スイッチ自身（VLANインタフェースのアドレス）宛てのパケットには使いません。</div>`;
+}
+
 function vlanTabHtml(d, dis) {
   const n = TYPES.switch.ports;
   const rows = Array.from({ length: n }, (_, k) => {
@@ -3959,6 +4012,10 @@ function winBody(d, tab) {
     html += vlanTabHtml(d, dis);
   } else if (tab === 'stp') {
     html += stpTabHtml(d, dis);
+  } else if (tab === 'svi') {
+    html += sviTabHtml(d, dis);
+  } else if (tab === 'sviacl') {
+    html += sviAclTabHtml(d, dis);
   } else if (tab === "panel") {
     html += panelHtml(d, dis);
   } else if (tab === "cfg") {
@@ -4321,6 +4378,7 @@ function bindWindow(d) {
     e.preventDefault();
     if (locked() || d.locked) return;
     if (isHost(d)) savePc(d, new FormData(form)); else saveRouter(d, new FormData(form));
+    if (isHost(d) && state.msg?.kind !== 'err') noteWork(`host:${d.name}`);
     if (state.msg?.kind !== 'err') clearDirty(form);
     render();
   };
@@ -4329,6 +4387,7 @@ function bindWindow(d) {
     e.preventDefault();
     if (locked() || d.locked) return;
     addRoute(d, new FormData(rform));
+    if (state.msg?.kind !== 'err') noteWork(`route:${d.name}`);
     if (state.msg?.kind !== 'err') { clearDirty(rform); rform.reset(); }
     render();
   };
@@ -4336,6 +4395,7 @@ function bindWindow(d) {
     b.onclick = () => {
       if (locked() || d.locked) return;
       const r = d.routes.splice(Number(b.dataset.delRoute), 1)[0];
+      noteWork(`route:${d.name}`);
       log(`${d.name} の静的経路 ${r.net}/${r.prefix}（次は ${r.via}）を削除しました。`);
       setMsg(d, 'ok', '経路を削除しました。');
       render();
@@ -4424,10 +4484,20 @@ function bindFeatures(d) {
   });
   onClick('#nat-clear', () => { d.natTable = []; log(`${d.name} のNATの変換表を消しました。`); });
   // フィルタ
+  // フィルタ：ルータは全体で1つ。L3スイッチは、タブで選んだVLANのもの
+  const sviTab = state.win?.tab === 'sviacl' && FEAT.svi;
+  const aclV = sviTab ? state.sviAcl?.[d.id] : null;
+  const ACL = () => sviTab ? sviIfc(d, aclV).acl : d.acl;
+  const aclWork = () => { if (sviTab) noteWork(`acl:${d.name}:${aclV}`); };
+  const pick = $('svi-acl-vlan');
+  if (pick) pick.onchange = () => { state.sviAcl[d.id] = Number(pick.value); renderWindow(); };
   onForm('acl-form', (fd) => {
-    d.acl.on = fd.get('acl-on') === '1';
-    d.acl.stateful = fd.get('acl-st') === '1';
-    log(`${d.name} のフィルタを${d.acl.on ? '使う' : '使わない'}設定にしました（${d.acl.stateful ? '通信の続きを覚える' : '通信の続きを覚えない'}）。`);
+    const A = ACL();
+    A.on = fd.get('acl-on') === '1';
+    if (!sviTab) A.stateful = fd.get('acl-st') === '1';
+    aclWork();
+    log(sviTab ? `${d.name} の VLAN ${aclV} のフィルタを${A.on ? '使う' : '使わない'}設定にしました。`
+      : `${d.name} のフィルタを${A.on ? '使う' : '使わない'}設定にしました（${A.stateful ? '通信の続きを覚える' : '通信の続きを覚えない'}）。`);
     okMsg('フィルタの設定を保存しました。');
   });
   onForm('rule-form', (fd, fm) => {
@@ -4436,16 +4506,40 @@ function bindFeatures(d) {
     const sp = String(fd.get('sport')).trim(), dp = String(fd.get('dport')).trim();
     if ((sp !== '' && !isPort(Number(sp))) || (dp !== '' && !isPort(Number(dp)))) return errMsg('ポート番号は 1〜65535 の数か、空にしてください。');
     const r = { act: fd.get('act'), proto: fd.get('proto'), src, dst, sport: sp === '' ? '' : Number(sp), dport: dp === '' ? '' : Number(dp) };
-    if (fd.get('pos') === 'top') d.acl.rules.unshift(r); else d.acl.rules.push(r);
+    if (fd.get('pos') === 'top') ACL().rules.unshift(r); else ACL().rules.push(r);
+    aclWork();
     log(`${d.name} にルールを追加しました：${ruleText(r)}（${fd.get('pos') === 'top' ? 'いちばん上' : 'いちばん下'}）`);
     fm.reset();
     okMsg('ルールを追加しました。');
   });
-  const move = (k, to) => { const R = d.acl.rules; const [x] = R.splice(k, 1); R.splice(to, 0, x); log(`${d.name} のルール「${ruleText(x)}」を ${to + 1} 番目に動かしました。`); };
+  const move = (k, to) => { aclWork(); const R = ACL().rules; const [x] = R.splice(k, 1); R.splice(to, 0, x); log(`${d.name} のルール「${ruleText(x)}」を ${to + 1} 番目に動かしました。`); };
   onClick('[data-rule-up]', (b) => { const k = Number(b.dataset.ruleUp); move(k, k - 1); });
   onClick('[data-rule-down]', (b) => { const k = Number(b.dataset.ruleDown); move(k, k + 1); });
-  onClick('[data-rule-del]', (b) => { const x = d.acl.rules.splice(Number(b.dataset.ruleDel), 1)[0]; log(`${d.name} のルール「${ruleText(x)}」を削除しました。`); okMsg('ルールを削除しました。'); });
+  onClick('[data-rule-del]', (b) => { aclWork(); const x = ACL().rules.splice(Number(b.dataset.ruleDel), 1)[0]; log(`${d.name} のルール「${ruleText(x)}」を削除しました。`); okMsg('ルールを削除しました。'); });
   onClick('#conn-clear', () => { d.fwConn = {}; log(`${d.name} の状態テーブルを消しました。`); });
+  // L3スイッチ：VLANインタフェース
+  onForm('svi-form', (fd) => {
+    const vs = String(fd.get('vlan')).trim(), v = Number(vs), ip = String(fd.get('ip')).trim(), prefix = Number(fd.get('prefix'));
+    if (!/^\d+$/.test(vs) || !VLAN_ID_OK(v)) return errMsg('VLAN は 1〜4094 の数で入れてください。');
+    if (ipToInt(ip) === null) return errMsg('IPアドレスの形が正しくありません（例：192.168.30.1）。');
+    const other = (d.ifaces || []).find(i => i.vlan !== v && sameNet(ip, i.ip, Math.min(prefix, i.prefix)));
+    if (other) return errMsg(`${ip} は、VLAN ${other.vlan} のインタフェース（${netText(other.ip, other.prefix)}）と同じネットワークです。VLANごとに別のネットワークにしてください。`);
+    physAction('svi', `svi:${d.name}:${v}`, () => {
+      const had = !!sviIfc(d, v);
+      setSvi(d, [...d.ifaces.filter(i => i.vlan !== v), { vlan: v, ip, prefix }]);
+      log(`${d.name} の VLAN ${v} のインタフェースを ${ip}/${prefix} に${had ? '変えました' : 'しました'}。`);
+      okMsg(`VLAN ${v} のインタフェースを${had ? '変えました' : '作りました'}。`);
+    });
+  });
+  onClick('[data-svi-del]', (b) => {
+    const v = Number(b.dataset.sviDel);
+    physAction('svi', `svi:${d.name}:${v}`, () => {
+      setSvi(d, d.ifaces.filter(i => i.vlan !== v));
+      for (const [ip, e] of Object.entries(d.arp)) if (e.port === SVI_BASE + v) delete d.arp[ip];
+      log(`${d.name} の VLAN ${v} のインタフェースを削除しました。`);
+      okMsg(`VLAN ${v} のインタフェースを削除しました。`);
+    });
+  });
   // DHCPサーバ
   onClick('#dhcpd-on', () => { d.dhcpd = { pools: [], bindings: {} }; log(`${d.name} をDHCPサーバとして動かしました。`); });
   winBodyEl.querySelectorAll('.pool-form').forEach(fm => {
