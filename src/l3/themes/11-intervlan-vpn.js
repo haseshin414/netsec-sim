@@ -686,6 +686,9 @@ function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   check('チュートリアルの配置：支店PC → ファイルサーバ（VPN）', sim('支店PC', { kind: 'tcp', dst: '192.168.10.5', dport: 445 }).result.ok);
   check('チュートリアルの配置：来客 → インターネットは届き、社内には届かない', sim('来客', { kind: 'tcp', dst: '192.0.2.80', dport: 443 }).result.ok && !sim('来客', { kind: 'ping', dst: '192.168.10.5' }).result.ok);
   check('チュートリアルの配置：攻撃者は入れない', !attackerCanLogin(R('本社ルータ')));
+  openWindow(R('営業A').id, 'comm');
+  check('Webの機能（features.web）がないテーマでは「Webページを開く」もプロキシの欄も出ない', !$('web-btn') && !winBodyEl.textContent.includes('プロキシ'));
+  closeWindow();
   // レビューの指摘：トンネルの先へ返すICMPの送信元、記録のポート番号、変えていない保存、ケース6の解説
   { R('支店ルータ').routes.push({ net: '192.168.100.0', prefix: 24, via: 'tun:1' });
     const s = sim('支店PC', { kind: 'ping', dst: '192.168.100.77' });

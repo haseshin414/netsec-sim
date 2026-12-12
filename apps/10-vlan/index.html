@@ -901,7 +901,17 @@ LOOKS.l3switch = (c) => `
       <rect x="3" y="6" width="46" height="26" rx="3" fill="none" stroke="${c}" stroke-width="4"/>
       <text x="26" y="25" text-anchor="middle" font-size="15" font-weight="700" fill="${c}" font-family="sans-serif">L3</text>
     </svg>`;
-const LOOK_LABELS = { l3switch: 'L3スイッチ', firewall: 'ファイアウォール', cloud: 'インターネット側のルータ', wifi: '無線LANルータ', printer: 'プリンタ' };
+LOOKS.proxy = (c) => `
+    <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+      <rect x="6" y="3" width="32" height="38" rx="3" fill="none" stroke="${c}" stroke-width="4"/>
+      <path d="M12 16 H32 M26 10 L32 16 L26 22 M32 30 H12 M18 24 L12 30 L18 36" fill="none" stroke="${c}" stroke-width="3"/>
+    </svg>`;
+LOOKS['cloud-svc'] = (c) => `
+    <svg width="52" height="40" viewBox="0 0 52 40" aria-hidden="true">
+      <path d="M14 34 H40 A9 9 0 0 0 40 16 A13 13 0 0 0 15 13 A10 10 0 0 0 14 34 Z" fill="none" stroke="${c}" stroke-width="4"/>
+      <rect x="21" y="20" width="10" height="9" rx="1" fill="${c}"/><path d="M23 20 V17 A3 3 0 0 1 29 17 V20" fill="none" stroke="${c}" stroke-width="2.5"/>
+    </svg>`;
+const LOOK_LABELS = { proxy: 'プロキシ', 'cloud-svc': 'クラウドサービス', l3switch: 'L3スイッチ', firewall: 'ファイアウォール', cloud: 'インターネット側のルータ', wifi: '無線LANルータ', printer: 'プリンタ' };
 const lookOf = (d) => d.look || (d.type === 'switch' && isL3(d) ? 'l3switch' : null);
 const labelOf = (d) => LOOK_LABELS[lookOf(d)] || TYPES[d.type].label;
 function iconOf(d) {
@@ -2434,6 +2444,7 @@ function loadScenario(scn, quiet = false) {
   state.win = null;
   state.macSeq = 1;
   state.lastDst = {};
+  state.names = clone(scn.names || []);
   for (const s of scn.devices) {
     const d = createDevice(s.type, s.name, s.x, s.y);
     if (isHost(d)) {
@@ -2446,7 +2457,7 @@ function loadScenario(scn, quiet = false) {
       (s.ifaces || []).forEach((f, i) => { d.ifaces[i].ip = f.ip || ''; d.ifaces[i].prefix = f.prefix ?? 24; });
       d.routes = clone(s.routes || []);
     }
-    for (const k of ['look', 'lookColor', 'disguise', 'spoof', 'locked', 'dhcp', 'noIcmp', 'filterPrivate', 'phy', 'down', 'vlan', 'stp', 'tunnels', 'ra', 'vpnClient']) if (s[k] !== undefined) d[k] = clone(s[k]);
+    for (const k of ['look', 'lookColor', 'disguise', 'spoof', 'locked', 'dhcp', 'noIcmp', 'filterPrivate', 'phy', 'down', 'vlan', 'stp', 'tunnels', 'ra', 'vpnClient', 'proxy', 'user', 'svc']) if (s[k] !== undefined) d[k] = clone(s[k]);
     if (FEAT.vpn && d.type === 'router') d.ra = { ...raDefault(), ...clone(s.ra || {}), sessions: {} };
     if (s.dhcpd) d.dhcpd = { pools: clone(s.dhcpd.pools || []), bindings: clone(s.dhcpd.bindings || {}) };
     if (s.type === 'router') {
@@ -2486,7 +2497,7 @@ function loadScenario(scn, quiet = false) {
    - 結果：logs（記録）、hops（ケーブルを通ったパケット）、effects（表の変化）
    ===================================================================== */
 function cloneWorld(fresh) {
-  const w = clone({ devices: state.devices, cables: state.cables });
+  const w = clone({ devices: state.devices, cables: state.cables, names: state.names || [] });
   if (fresh) for (const d of w.devices) { if (d.arp) d.arp = {}; if (d.macTable) d.macTable = {}; if (d.natTable) d.natTable = []; if (d.fwConn) d.fwConn = {}; if (d.vpn) d.vpn = null; if (d.ra) d.ra.sessions = {}; }
   return w;
 }
@@ -2502,6 +2513,7 @@ function applyEffect(W, e) {
   else if (e.kind === "bind") d.dhcpd.bindings[e.key] = e.value;
   else if (e.kind === "vpn") d.vpn = e.value;
   else if (e.kind === "ralog") d.ra.log.push(e.value);
+  else if (e.kind === "proxylog") d.proxy.log.push(e.value);
   else if (e.kind === "rasess") d.ra.sessions[e.key] = e.value;
   else if (e.kind === "lease") { d.ifaces[0].ip = e.value.ip; d.ifaces[0].prefix = e.value.prefix; d.gw = e.value.gw; d.lease = e.value.lease; }
 }
@@ -2519,8 +2531,10 @@ function describe(f) {
   }
   if (p.proto === 'ESP') return 'IPsec ESP（暗号化して包んだパケット）';
   if (p.proto === 'UDP') return p.dhcp ? `DHCP ${p.dhcp.op}` : p.ike ? `IKE（VPNの${{ REQ: '接続の申し込み', OK: '接続の許可', NG: '接続の拒否' }[p.ike.op]}）` : `UDP（ポート${p.udp.dport}）`;
+  if (p.http) return `HTTP（${httpText(p.http)}）`;
   return `TCP（${p.tcp.flags.join('/')}）`;
 }
+const httpText = (h) => h.status ? `${h.status} ${HTTP_REASON[h.status] || ''}` : h.line.replace(/ HTTP\/1\.1$/, '');
 // 通信の向きを見分ける鍵（NAT・ファイアウォールで使う）。ICMPのエコーは識別子をポートの代わりに使う
 function flowOf(p) {
   if (p.proto === 'TCP') return { proto: 'TCP', sport: p.tcp.sport, dport: p.tcp.dport };
@@ -2625,6 +2639,40 @@ function raDefault() {
 }
 const raIfc = (d) => ({ port: TUN_BASE, ip: null, prefix: 32, ra: true, mac: null });
 // ログインの判定。attacker：漏れたパスワードを試す攻撃者（多要素認証の端末は持っていない）
+/* =====================================================================
+   Webの入口（FEAT.web のテーマだけで使う）
+   - 世界の names：[{ host, ip, category, note }]（名前の表。DNS の問い合わせは省く。テーマ2）
+   - PC の proxy：'アドレス:ポート'（空ならプロキシを使わない）
+   - サーバの proxy：{ port, blockHosts, blockCategories, allowHosts, log }（プロキシ）
+   ===================================================================== */
+const HTTP_REASON = { 200: '接続しました', 403: '拒否', 502: '相手につながらない' };
+function nameLookup(W, host) {
+  const h = String(host || '').trim().toLowerCase();
+  return (W.names || []).find(n => n.host.toLowerCase() === h) || null;
+}
+// 名前がルールの名前と同じか、そのサブドメイン（a.gyomu.example は gyomu.example に当たる。xgyomu.example は当たらない）
+function hostMatches(host, pat) {
+  const h = String(host || '').trim().toLowerCase(), p = String(pat || '').trim().toLowerCase();
+  return !!p && (h === p || h.endsWith('.' + p));
+}
+// プロキシの判定：例外の許可 → 禁止するサイト → 禁止する分類 → それ以外は許可
+function proxyDecide(px, entry, host) {
+  if (!entry) return { ok: false, rule: '名前の表にない' };
+  const a = (px.allowHosts || []).find(p => hostMatches(host, p));
+  if (a) return { ok: true, rule: `例外の許可：${a}` };
+  const b = (px.blockHosts || []).find(p => hostMatches(host, p));
+  if (b) return { ok: false, rule: `禁止するサイト：${b}` };
+  if ((px.blockCategories || []).includes(entry.category)) return { ok: false, rule: `禁止する分類：${entry.category}` };
+  return { ok: true, rule: 'どのルールにも当たらない（許可）' };
+}
+function parseProxy(text) {
+  const m = /^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/.exec(String(text || '').trim());
+  if (!m || ipToInt(m[1]) === null || Number(m[2]) < 1 || Number(m[2]) > 65535) return null;
+  return { ip: m[1], port: Number(m[2]) };
+}
+const isProxy = (d) => !!d && typeof d.proxy === 'object' && d.proxy !== null;
+const HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i;
+
 function raLogin(d, { user, hasMfa, attacker }) {
   const R = d.ra;
   if (!R?.on) return { ok: false, why: 'VPNが無効' };
@@ -3356,6 +3404,7 @@ function simulate(W, action) {
     const reply = (fl, seq, ack) => originate(t, d, { src: p.dst, dst: p.src, ttl: DEFAULT_TTL, proto: 'TCP', tcp: { sport: s.dport, dport: s.sport, flags: fl, seq, ack } });
     if (s.flags.includes('RST')) {
       bad(t, `${d.name}：TCP（RST）を受け取りました。相手 ${p.src} のポート${s.sport}は待ち受けていないため、接続を拒否されました。`, f, d.id, '拒否された');
+      if (c?.app?.kind === 'relay') httpReply(t, d, c.app.back, 502, `${c.app.host} の443番につながらない`);
       delete tcp[key];
       return;
     }
@@ -3375,6 +3424,7 @@ function simulate(W, action) {
       c.state = 'ESTABLISHED';
       L(t, `${d.name}：SYN/ACK を受け取りました。確認応答番号 ${s.ack} は「自分のSYNの番号＋1」なので、正しい返事です。ACK を返します（状態：SYN-SENT → ESTABLISHED）。`, f, 'learn', d.id, 'ACKを返す');
       reply(['ACK'], c.iss + 1, s.seq + 1);
+      if (c.app) appEstablished(t, d, c, p);
       return;
     }
     if (flags === 'ACK' && c && c.state === 'SYN-RECEIVED' && s.ack === c.iss + 1) {
@@ -3385,7 +3435,90 @@ function simulate(W, action) {
       }
       return;
     }
+    if (p.http) return httpRx(t, d, p, f);
     L(t, `${d.name}：予期しないTCPセグメントを受け取ったので無視します。`, f, 'muted', d.id);
+  }
+
+  /* ---------------- Webの入口：名前の表・プロキシ（CONNECT）・Webページを開く ---------------- */
+  function tcpOpen(t, d, dst, dport, app) {
+    const sport = 49152 + Math.floor(Math.random() * 16000);
+    const iss = isn();
+    tcp[`${d.id}|${sport}|${dst}|${dport}`] = { state: 'SYN-SENT', iss, app };
+    originate(t, d, { src: d.ifaces[0].ip, dst, ttl: DEFAULT_TTL, proto: 'TCP', tcp: { sport, dport, flags: ['SYN'], seq: iss, ack: 0 } });
+  }
+  function webStart() {
+    const s0 = dev(action.from);
+    const host = String(action.host || '').trim().toLowerCase();
+    out.result = { ok: false, text: `失敗：${host} のページは開けませんでした（返事が来ませんでした）。` };
+    if (!FEAT.web) { out.result.text = 'この教材では、Webページを開く機能は使いません。'; return; }
+    const e = nameLookup(W, host);
+    if (!e) {
+      bad(0, `${s0.name}：「${host}」を名前の表で調べましたが、見つかりません。アドレスが分からないので開けません。`, null, s0.id, '名前が分からない');
+      out.result.text = `失敗：「${host}」は名前の表にありません。`;
+      return;
+    }
+    L(0, `${s0.name}：${host} を名前の表で調べると ${e.ip} です（本来は DNS で調べる。テーマ2）。`, null, '', s0.id, '名前→アドレス');
+    const px = parseProxy(s0.proxy);
+    if (px) {
+      L(0, `${s0.name}：プロキシ ${px.ip} の${px.port}番に TCPで接続し、${host} への中継を頼みます。`, null, '', s0.id, 'プロキシへ');
+      tcpOpen(0, s0, px.ip, px.port, { kind: 'connect', host });
+    } else {
+      L(0, `${s0.name}：プロキシの設定がないので、${host}（${e.ip}）の443番へ直接 TCPで接続します。`, null, '', s0.id, '直接つなぐ');
+      tcpOpen(0, s0, e.ip, 443, { kind: 'direct', host });
+    }
+  }
+  function webResult(t, d, host, via) {
+    const e = nameLookup(W, host);
+    L(t, `${d.name}：${host} のページが開きました（${via}）。${e?.note ? `ただし、${e.note}。` : ''}`, null, e?.note ? 'bad' : 'good', d.id, e?.note ? '偽のページ！' : 'ページが開いた');
+    out.result = { ok: true, text: `成功：${host}（${e?.ip}）のページが開きました（${via}）。${e?.note ? `注意：${e.note}。` : ''}` };
+  }
+  function appEstablished(t, d, c, p) {
+    const a = c.app, s = p.tcp;
+    if (a.kind === 'connect') {
+      L(t, `${d.name}：プロキシとの接続ができたので、「CONNECT ${a.host}:443」（${a.host} の443番につないでください）を送ります（RFC 9110 9.3.6節）。`, null, '', d.id, 'CONNECTを送る');
+      originate(t, d, { src: p.dst, dst: p.src, ttl: DEFAULT_TTL, proto: 'TCP', tcp: { sport: s.dport, dport: s.sport, flags: ['PSH', 'ACK'], seq: c.iss + 1, ack: s.seq + 1 }, http: { line: `CONNECT ${a.host}:443 HTTP/1.1`, host: a.host } });
+    } else if (a.kind === 'direct') {
+      webResult(t, d, a.host, '直接');
+    } else if (a.kind === 'relay') {
+      L(t, `${d.name}：${a.host} との接続ができたので、${a.back.name} に「200 接続しました」を返します。ここから先は、PCと相手の間の暗号化された通信（TLS）をそのまま中継します。`, null, 'good', d.id, '200を返す');
+      httpReply(t, d, a.back, 200, '');
+    }
+  }
+  // プロキシから、頼んできたPCへ返事を送る（back：{ ip, cport, lport, name }）
+  function httpReply(t, d, back, status, reason) {
+    originate(t, d, { src: d.ifaces[0].ip, dst: back.ip, ttl: DEFAULT_TTL, proto: 'TCP', tcp: { sport: back.lport, dport: back.cport, flags: ['PSH', 'ACK'], seq: 1, ack: 1 }, http: { status, reason, line: `HTTP/1.1 ${status}` } });
+  }
+  function httpRx(t, d, p, f) {
+    const h = p.http, s = p.tcp;
+    if (h.status) {
+      const a = tcp[`${d.id}|${s.dport}|${p.src}|${s.sport}`]?.app;
+      if (!a) { L(t, `${d.name}：HTTPの返事を受け取りましたが、頼んだ覚えがないので無視します。`, f, 'muted', d.id); return; }
+      if (h.status === 200) {
+        L(t, `${d.name}：プロキシから「200 接続しました」が届きました。`, f, 'good', d.id);
+        webResult(t, d, a.host, 'プロキシ経由');
+      } else {
+        bad(t, `${d.name}：プロキシから「${h.status} ${HTTP_REASON[h.status] || ''}」が届きました${h.reason ? `（${h.reason}）` : ''}。ページは開けません。`, f, d.id, `${h.status} ${HTTP_REASON[h.status] || ''}`);
+        out.result = { ok: false, text: `失敗：${a.host} は開けませんでした（プロキシの返事：${h.status} ${HTTP_REASON[h.status] || ''}${h.reason ? `。${h.reason}` : ''}）。` };
+      }
+      return;
+    }
+    const m = /^CONNECT (\S+):(\d+) /.exec(h.line || '');
+    const back = { ip: p.src, cport: s.sport, lport: s.dport, name: W.devices.find(x => isHost(x) && x.ifaces[0].ip === p.src)?.name || p.src };
+    if (!isProxy(d) || !m) {
+      bad(t, `${d.name}：HTTPの要求を受け取りましたが、プロキシではないので断ります。`, f, d.id, '断る');
+      httpReply(t, d, back, 403, 'プロキシではない');
+      return;
+    }
+    const host = m[1].toLowerCase(), e = nameLookup(W, host), dec = proxyDecide(d.proxy, e, host);
+    const row = { time: 'いま', from: back.name, ip: p.src, host, category: e?.category || '（名前の表にない）', result: dec.ok ? '許可' : '拒否', rule: dec.rule };
+    d.proxy.log.push(row); effect(t, 'proxylog', d.id, null, row);
+    if (!dec.ok) {
+      bad(t, `${d.name}：${back.name}（${p.src}）から「CONNECT ${host}:443」を受け取りました。分類は「${row.category}」です。ルール「${dec.rule}」に当たるので拒否し、「403 拒否」を返します。アクセスのログに記録します。`, f, d.id, '拒否（403）');
+      httpReply(t, d, back, 403, dec.rule);
+      return;
+    }
+    L(t, `${d.name}：${back.name}（${p.src}）から「CONNECT ${host}:443」を受け取りました。分類は「${row.category}」、ルール「${dec.rule}」で許可します。アクセスのログに記録し、${host}（${e.ip}）の443番へ、プロキシ自身が TCPで接続します。`, f, 'learn', d.id, '許可→相手へ');
+    tcpOpen(t, d, e.ip, 443, { kind: 'relay', host, back });
   }
 
   // ===== 始める =====
@@ -3415,6 +3548,8 @@ function simulate(W, action) {
   } else if (action.kind === 'trace') {
     L(0, `${src.name}：${action.dst} までの道すじを traceroute で調べます。TTLを1から順に増やした ping を1つずつ送ります（最大 ${trace.max} 回）。`, null, '', src.id, 'tracerouteを始める');
     traceSend(0);
+  } else if (action.kind === 'web' || action.kind === 'signin') {
+    webStart();
   } else if (action.dst === srcIp) {
     L(0, `${src.name}：宛先は自分自身なので、ネットワークには送り出しません。`, null, '', src.id);
     out.result = { ok: true, text: `宛先 ${action.dst} は ${src.name} 自身です。` };
@@ -3483,7 +3618,7 @@ function simulate(W, action) {
     const lines = trace.hops.map(h => `${h.k}：${h.ip ? `${h.ip}${h.who ? `（${h.who}）` : ''}` : '*'}`);
     if (!out.result.ok) out.result = { ok: false, text: `traceroute：${src.name} から ${action.dst} まで届きませんでした。` };
     out.result.text += `［${lines.join('　')}］`;
-  } else if (!out.result.ok) {
+  } else if (!out.result.ok && action.kind !== 'web' && action.kind !== 'signin') {
     out.result.text = action.kind === 'ping'
       ? `失敗：${src.name} から ${action.dst} への ping に返事がありませんでした。`
       : action.kind === 'dhcp' ? `失敗：${src.name} は DHCP でアドレスを受け取れませんでした。`
@@ -3598,7 +3733,7 @@ $('play-btn').onclick = () => { player.playing = !player.playing; player.stepOnc
 $('step-btn').onclick = () => { if (!player.playing) { player.playing = true; player.stepOnce = true; updatePlayerUI(); } };
 $('end-btn').onclick = () => finish();
 
-const PKT_COLORS = { ARP: '#8a4b00', ICMP: '#0a4a8a', ICMPERR: '#a61b1b', TCP: '#6a1b9a', DHCP: '#1d6b35', ESP: '#37474f' };
+const PKT_COLORS = { ARP: '#8a4b00', ICMP: '#0a4a8a', ICMPERR: '#a61b1b', TCP: '#6a1b9a', DHCP: '#1d6b35', ESP: '#37474f', HTTP: '#00695c' };
 function pktLabel(f) {
   if (f.type === 'ARP') return { text: f.arp.op === 1 ? 'ARP要求' : 'ARP応答', color: PKT_COLORS.ARP };
   const p = f.ip;
@@ -3608,6 +3743,7 @@ function pktLabel(f) {
   }
   if (p.proto === 'ESP') return { text: 'ESP', color: PKT_COLORS.ESP };
   if (p.proto === 'UDP') return { text: p.dhcp ? 'DHCP ' + p.dhcp.op : p.ike ? 'IKE' : 'UDP', color: p.ike ? PKT_COLORS.ESP : PKT_COLORS.DHCP };
+  if (p.http) return { text: 'HTTP', color: PKT_COLORS.HTTP };
   return { text: 'TCP ' + p.tcp.flags.join('/'), color: PKT_COLORS.TCP };
 }
 function drawPackets() {
@@ -3875,7 +4011,7 @@ function tabsOf(d) {
   return tabsOfBase(d);
 }
 function tabsOfBase(d) {
-  if (isHost(d)) return [['cfg', '基本設定'], ['comm', '通信を試す'], ...(FEAT.dhcp && d.type === 'server' ? [['dhcpd', 'DHCPサーバ']] : []), ['arp', 'ARP表'], ['about', '説明']];
+  if (isHost(d)) return [['cfg', '基本設定'], ['comm', '通信を試す'], ...(FEAT.dhcp && d.type === 'server' ? [['dhcpd', 'DHCPサーバ']] : []), ...(FEAT.web && isProxy(d) ? [['pxrules', 'プロキシのルール'], ['pxlog', 'アクセスのログ']] : []), ['arp', 'ARP表'], ['about', '説明']];
   if (d.type === 'router') return [['ports', 'ポートの設定'], ['routes', '経路表'], ...(FEAT.nat ? [['nat', 'NAT']] : []), ...(FEAT.fw ? [['acl', 'フィルタ（ルール）']] : []), ...(FEAT.vpn ? [['vpn', 'VPN'], ['ra', 'リモートアクセス'], ['log', 'ログ']] : []), ['arp', 'ARP表'], ['about', '説明']];
   return [['mac', 'MACアドレス表'], ['portlist', 'ポートの一覧'], ...(FEAT.vlan ? [['vlan', 'VLAN']] : []), ...(FEAT.stp ? [['stp', 'STP']] : []), ...(FEAT.svi ? [['svi', 'VLANインタフェース'], ['routes', '経路表'], ['sviacl', 'フィルタ（VLANごと）'], ['arp', 'ARP表']] : []), ...(FEAT.dhcp ? [['snoop', 'DHCPスヌーピング']] : []), ['about', '説明']];
 }
@@ -4235,6 +4371,33 @@ function raTabHtml(d, dis) {
     <div class="note"><strong>読み方：</strong>リモートアクセスVPNは、在宅などのPCが VPN機器にログインし、社内用のアドレスをもらって、暗号化したトンネルで社内に入る仕組みです。ログインできれば社内にいるのと同じなので、<strong>VPN機器は会社の「玄関」</strong>です。脆弱性の直っていないファームウェア、退職者のアカウントの消し忘れ、使い回されたパスワードは、そのまま侵入口になります（ランサムウェアの侵入経路として多く報告されています）。<br><strong>単純化：</strong>この教材では、方式を IKEv2（RFC 7296。利用者の認証は EAP、アドレスの配布は 3.15節）として見せます。製品によっては SSL-VPN（メーカー独自）を使います。脆弱性が残っている限り、攻撃者は認証を回避して入れるものとして扱います。ファームウェアを更新しても、すでに漏れたパスワードは使えるままです。</div>`;
   return h;
 }
+// プロキシ：ルール（例外の許可・禁止するサイト・禁止する分類）
+const PX_LISTS = [['allowHosts', '例外の許可（いちばん先に調べる）'], ['blockHosts', '禁止するサイト']];
+function pxRulesHtml(d, dis) {
+  const P = d.proxy;
+  const cats = [...new Set([...(state.names || []).map(n => n.category), ...P.blockCategories])].filter(Boolean);
+  let h = `<h3>プロキシのルール</h3><p>調べる順番：<strong>1. 例外の許可 → 2. 禁止するサイト → 3. 禁止する分類 → 4. どれにも当たらなければ許可</strong>。サイトの名前は、そのサブドメインにも当たります（gyomu.example は a.gyomu.example にも当たる）。</p>`;
+  for (const [k, label] of PX_LISTS) {
+    h += `<h4>${label}</h4>` + (P[k].length ? `<ul>${P[k].map(x => `<li><span class="mono">${esc(x)}</span> <button class="btn sub btn-small" data-px-del="${k}|${esc(x)}" ${dis}>削除</button></li>`).join('')}</ul>` : '<p>（なし）</p>');
+  }
+  h += `<form id="px-form" class="cfg-grid">
+      <label for="f-px-list">足す場所</label><select id="f-px-list" name="list" ${dis}>${PROTO_OPTS('blockHosts', PX_LISTS)}</select>
+      <label for="f-px-host">サイトの名前</label><input id="f-px-host" name="host" placeholder="例：bad.example" ${dis}>
+      <span></span><div><button class="btn" ${dis}>足す</button></div>
+    </form>
+    <h4>禁止する分類</h4><div class="tbl-wrap"><table class="tbl"><thead><tr><th>分類</th><th>状態</th><th></th></tr></thead><tbody>${cats.map(c => { const on = P.blockCategories.includes(c); return `<tr><td>${esc(c)}</td><td>${on ? '<strong>禁止</strong>' : '許可'}</td><td><button class="btn sub btn-small" data-px-cat="${esc(c)}" ${dis}>${on ? '禁止をやめる' : '禁止する'}</button></td></tr>`; }).join('')}</tbody></table></div>
+    <div class="note"><strong>読み方：</strong>プロキシは、社員のPCからのWebの通信を代わりに中継し、名前と分類を見て許可・拒否します。分類（業務・ニュース・新しく登録されたドメインなど）の付け方は製品の機能で、規格はありません。開けないサイトがあっても、分類の禁止をやめるのではなく、確かめたサイトだけを「例外の許可」に足すのが基本です。</div>`;
+  return h;
+}
+function pxLogHtml(d) {
+  const f = state.pxlogFilter || 'all';
+  const pcs = [...new Set(d.proxy.log.map(r => r.from))];
+  const rows = d.proxy.log.filter(r => f === 'all' || (f === 'deny' ? r.result === '拒否' : r.from === f.slice(3)));
+  return `<h3>アクセスのログ</h3>
+    <div class="cfg-grid"><label for="pxlog-filter">表示</label><select id="pxlog-filter">${PROTO_OPTS(f, [['all', 'すべて'], ['deny', '拒否だけ'], ...pcs.map(p => [`pc:${p}`, `${p} だけ`])])}</select></div>` +
+    (rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>時刻</th><th>PC</th><th>名前</th><th>分類</th><th>結果</th><th>当たったルール</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.time)}</td><td>${esc(r.from)}<br><small class="mono">${esc(r.ip)}</small></td><td class="mono">${esc(r.host)}</td><td>${esc(r.category)}</td><td>${r.result === '拒否' ? '<strong>拒否</strong>' : '許可'}</td><td>${esc(r.rule)}</td></tr>`).join('')}</tbody></table></div>` : '<p>（記録はありません）</p>') +
+    `<div class="note"><strong>読み方：</strong>いつ・どのPCが・どの名前に・どうなったかを見ます。同じ名前へ一定の間隔でくり返す通信、知らない名前、「未分類」「新しく登録されたドメイン」は、不審な通信の手がかりです。</div>`;
+}
 function raLogHtml(d) {
   const f = state.logFilter || 'all';
   const rows = d.ra.log.filter(r => f === 'all' || (f === 'fail' ? r.result.includes('失敗') : r.country.includes('海外')));
@@ -4397,6 +4560,10 @@ function winBody(d, tab) {
     html += raTabHtml(d, dis);
   } else if (tab === 'log') {
     html += raLogHtml(d);
+  } else if (tab === 'pxrules') {
+    html += pxRulesHtml(d, dis);
+  } else if (tab === 'pxlog') {
+    html += pxLogHtml(d);
   } else if (tab === 'svi') {
     html += sviTabHtml(d, dis);
   } else if (tab === 'sviacl') {
@@ -4420,6 +4587,8 @@ function winBody(d, tab) {
         ${auto ? `<span class="lbl">DHCPで受け取った情報</span><div>${d.lease ? `DHCPサーバ ${d.lease.server} から受け取り済み（貸し出し期間 ${Math.round(d.lease.lease / 3600)} 時間）` : i.ip.startsWith('169.254.') ? '受け取れなかったので、仮のアドレス（リンクローカルアドレス）を使っています' : 'まだ受け取っていません（「通信を試す」タブで受け取れます）'}</div>` : ''}
         <label for="f-listen">待ち受けるTCPポート</label>
         <input id="f-listen" name="listen" value="${esc(d.listen.join(', '))}" placeholder="例：80, 443（空でもよい）" ${dis}>
+        ${FEAT.web && d.type === 'pc' ? `<label for="f-proxy">プロキシ（アドレス:ポート）</label>
+        <input id="f-proxy" name="proxy" value="${esc(typeof d.proxy === 'string' ? d.proxy : '')}" placeholder="例：192.168.10.8:8080（空ならプロキシを使わない）" ${dis}>` : ''}
         <span class="lbl">MACアドレス</span>
         <code>${i.mac}</code>
         <span></span>
@@ -4441,6 +4610,9 @@ function winBody(d, tab) {
         ${FEAT.trace ? `<span></span><div><button class="btn" id="trace-btn" ${busyDis}>traceroute で道すじを調べる</button></div>` : ''}
         ${FEAT.phys ? `<span></span><div><button class="btn" id="speed-btn" ${busyDis}>ファイルを送って速さを測る</button></div>` : ''}
         ${FEAT.vpn && d.vpnClient ? `<span class="lbl">VPN</span><div><button class="btn" id="vpn-btn" ${busyDis}>VPNにつなぐ（アカウント ${esc(d.vpnClient.user)}）</button>${d.vpn ? ` <span>つないでいる（社内用のアドレス ${d.vpn.addr}）</span> <button class="btn sub btn-small" id="vpn-off" ${busyDis}>切る</button>` : ''}</div>` : ''}
+        ${FEAT.web && d.type === 'pc' ? `<label for="web-host">Webページ（名前）</label>
+        <input id="web-host" name="host" value="${esc(state.lastHost?.[d.id] ?? (state.names?.[0]?.host || ''))}" placeholder="例：gyomu.example" ${busyDis}>
+        <span></span><div><button class="btn" id="web-btn" ${busyDis}>Webページを開く</button></div>` : ''}
         ${FEAT.dhcp && d.dhcp ? `<span class="lbl">DHCP</span><div><button class="btn" id="dhcp-btn" ${busyDis}>IPアドレスを受け取り直す（DHCP）</button></div>` : ''}
       </div>
       ${state.lastTrace && state.lastTrace.devId === d.id ? traceTableHtml(state.lastTrace) : ''}
@@ -4587,6 +4759,10 @@ function framePanel(f) {
         ['シーケンス番号', s.seq],
         ['確認応答番号', s.flags.includes('ACK') ? s.ack : `${s.ack}<br><small>（ACKフラグがないので使わない）</small>`],
       ]) + `</div>`;
+      if (p.http) html += `<div class="layer"><h4>HTTP（第7層）</h4>` + rows([
+        [p.http.status ? '返事の1行目' : '要求の1行目', esc(p.http.status ? `HTTP/1.1 ${p.http.status}（${HTTP_REASON[p.http.status] || ''}）` : p.http.line)],
+        ...(p.http.reason ? [['理由（説明のため）', esc(p.http.reason)]] : []),
+      ]) + `<div class="note"><strong>読み方：</strong>PCは、プロキシに「CONNECT 名前:443」（その名前の443番につないでください）と頼みます（RFC 9110 9.3.6節）。プロキシは名前を見てルールで判断し、許可すれば相手につないで「200」を返します。その先は、PCと相手の間の TLS（テーマ4）で暗号化されていて、プロキシにも中身は見えません。</div></div>`;
     }
   }
   html += `<div class="note"><strong>単純化：</strong>主な項目だけを載せています。チェックサム、長さ、識別子などは省略しています。シーケンス番号は読みやすいよう小さな数にしています（実際は32ビットの数で、推測されにくい値を選びます）。</div>`;
@@ -4776,10 +4952,10 @@ function bindWindow(d) {
   if (form) form.onsubmit = (e) => {
     e.preventDefault();
     if (locked() || d.locked) return;
-    const before = isHost(d) ? JSON.stringify([d.ifaces, d.gw, d.listen]) : null;
+    const before = isHost(d) ? JSON.stringify([d.ifaces, d.gw, d.listen, d.proxy]) : null;
     if (isHost(d)) savePc(d, new FormData(form)); else saveRouter(d, new FormData(form));
     // 何も変えずに保存したときは、余計な作業に数えない
-    if (isHost(d) && state.msg?.kind !== 'err' && JSON.stringify([d.ifaces, d.gw, d.listen]) !== before) noteWork(`host:${d.name}`);
+    if (isHost(d) && state.msg?.kind !== 'err' && JSON.stringify([d.ifaces, d.gw, d.listen, d.proxy]) !== before) noteWork(`host:${d.name}`);
     if (state.msg?.kind !== 'err') clearDirty(form);
     render();
   };
@@ -4815,6 +4991,13 @@ function bindWindow(d) {
       input.focus();
     };
   });
+  const webBtn = $('web-btn');
+  if (webBtn) webBtn.onclick = () => {
+    const host = $('web-host').value.trim().toLowerCase();
+    if (!host) return;
+    state.msg = null; state.lastHost = { ...(state.lastHost || {}), [d.id]: host };
+    startSim({ kind: 'web', from: d.id, dst: host, host }, `―― ${d.name} で ${host} を開く ――`);
+  };
   const vpnBtn = $('vpn-btn');
   if (vpnBtn) vpnBtn.onclick = () => { state.msg = null; startSim({ kind: 'vpn', from: d.id, dst: d.vpnClient.server }, `―― ${d.name} から VPN機器 ${d.vpnClient.server} へ VPNの接続 ――`); };
   const vpnOff = $('vpn-off');
@@ -4857,6 +5040,25 @@ function bindFeatures(d) {
   const onClick = (sel, fn) => winBodyEl.querySelectorAll(sel).forEach(b => { b.onclick = () => { if (guard()) return; fn(b); render(); }; });
   const okMsg = (t) => setMsg(d, 'ok', t);
   const errMsg = (t) => setMsg(d, 'err', t);
+  if (FEAT.web && isProxy(d)) {
+    onForm('px-form', (fd) => {
+      const list = String(fd.get('list')), host = String(fd.get('host')).trim().toLowerCase();
+      if (!PX_LISTS.some(([k]) => k === list)) return;
+      if (!HOST_RE.test(host)) { errMsg(`「${esc(host)}」はサイトの名前の形ではありません（例：bad.example）。`); return; }
+      if (d.proxy[list].includes(host)) { errMsg(`${esc(host)} はすでに入っています。`); return; }
+      physAction('proxy', `proxy:${d.name}`, () => { d.proxy[list].push(host); log(`${d.name} の「${PX_LISTS.find(([k]) => k === list)[1]}」に ${host} を足しました。`); okMsg(`${esc(host)} を足しました。`); });
+    });
+    onClick('[data-px-del]', (b) => {
+      const [list, host] = b.dataset.pxDel.split('|');
+      physAction('proxy', `proxy:${d.name}`, () => { d.proxy[list] = d.proxy[list].filter(x => x !== host); log(`${d.name} のルールから ${host} を消しました。`); });
+    });
+    onClick('[data-px-cat]', (b) => {
+      const c = b.dataset.pxCat, P = d.proxy;
+      physAction('proxy', `proxy:${d.name}`, () => { P.blockCategories = P.blockCategories.includes(c) ? P.blockCategories.filter(x => x !== c) : [...P.blockCategories, c]; log(`${d.name} で、分類「${c}」を${P.blockCategories.includes(c) ? '禁止' : '許可'}にしました。`); });
+    });
+  }
+  const pxf = $('pxlog-filter');
+  if (pxf) pxf.onchange = () => { state.pxlogFilter = pxf.value; renderWindow(); };
   const isPort = (x) => Number.isInteger(x) && x >= 1 && x <= 65535;
   const netSpec = (s) => {
     s = s.trim();
@@ -5093,7 +5295,10 @@ function savePc(d, fd) {
   if (e1) errs.push(e1);
   if (gw !== '' && ipToInt(gw) === null) errs.push(`デフォルトゲートウェイ「${esc(gw)}」の形が正しくありません。`);
   if (gw !== '' && gw === ip) errs.push('デフォルトゲートウェイに、自分自身のIPアドレスは入れられません。');
+  const proxyText = fd.has('proxy') ? String(fd.get('proxy')).trim() : null;
+  if (proxyText && !parseProxy(proxyText)) errs.push(`プロキシ「${esc(proxyText)}」の形が正しくありません（例：192.168.10.8:8080）。`);
   if (errs.length) { setMsg(d, 'err', '保存しませんでした。<br>' + errs.join('<br>')); return; }
+  if (proxyText !== null && proxyText !== (d.proxy || '')) { log(`${d.name} のプロキシを ${proxyText || '（使わない）'} にしました。`); d.proxy = proxyText; }
   if (ip && gw && !sameNet(gw, ip, prefix)) warns.push(`デフォルトゲートウェイ ${gw} が、自分のネットワーク（${netText(ip, prefix)}）の中にありません。このままでは別のネットワークへ送れません。`);
   const dup = ip ? duplicateOf(ip, d, 1) : null;
   if (dup) warns.push(`${ip} は ${esc(dup)} も使っています（IPアドレスの重複）。`);
@@ -5418,6 +5623,7 @@ function caseTools() {
     W,
     tcp: (from, ip, port) => { const s = run(from, { kind: 'tcp', dst: ip, dport: port }); sims[from] = s; return !!s?.result.ok; },
     ping: (from, ip) => { const s = run(from, { kind: 'ping', dst: ip }); sims[from] = s; return !!s?.result.ok; },
+    web: (from, host) => { const s = run(from, { kind: 'web', dst: host, host }); sims[from] = s; return !!s?.result.ok; },
     vpn: (from) => { const s = run(from, { kind: 'vpn', dst: findIn(from)?.vpnClient?.server }); sims[from] = s; return !!s?.result.ok; },
     trace: (from, ip) => { const s = run(from, { kind: 'trace', dst: ip }); sims[from] = s; return s?.trace || []; },
     dhcp: (from) => { const s = run(from, { kind: 'dhcp' }); sims[from] = s; return !!s?.result.ok; },
