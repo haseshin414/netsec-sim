@@ -1881,6 +1881,7 @@ function createDevice(type, name, x, y) {
     d.routes = []; d.arp = {};
     d.nat = { on: false, inside: [], outside: 0, statics: [] }; d.natTable = [];
     d.acl = { on: false, stateful: true, rules: [] }; d.fwConn = {};
+    if (FEAT.vpn) d.tunnels = [];
   }
   return d;
 }
@@ -2270,7 +2271,7 @@ function loadScenario(scn, quiet = false) {
       (s.ifaces || []).forEach((f, i) => { d.ifaces[i].ip = f.ip || ''; d.ifaces[i].prefix = f.prefix ?? 24; });
       d.routes = clone(s.routes || []);
     }
-    for (const k of ['look', 'lookColor', 'disguise', 'spoof', 'locked', 'dhcp', 'noIcmp', 'filterPrivate', 'phy', 'down', 'vlan', 'stp']) if (s[k] !== undefined) d[k] = clone(s[k]);
+    for (const k of ['look', 'lookColor', 'disguise', 'spoof', 'locked', 'dhcp', 'noIcmp', 'filterPrivate', 'phy', 'down', 'vlan', 'stp', 'tunnels', 'ra', 'vpnClient']) if (s[k] !== undefined) d[k] = clone(s[k]);
     if (s.dhcpd) d.dhcpd = { pools: clone(s.dhcpd.pools || []), bindings: clone(s.dhcpd.bindings || {}) };
     if (s.type === 'router') {
       d.nat = { on: false, inside: [], outside: 0, statics: [], ...clone(s.nat || {}) };
@@ -2337,6 +2338,7 @@ function describe(f) {
   if (p.proto === 'ICMP') {
     return { 8: 'ping（ICMP エコー要求）', 0: 'pingの返事（ICMP エコー応答）', 3: 'ICMP 宛先到達不能', 11: 'ICMP 時間超過' }[p.icmp.type] || 'ICMP';
   }
+  if (p.proto === 'ESP') return 'IPsec ESP（暗号化して包んだパケット）';
   if (p.proto === 'UDP') return p.dhcp ? `DHCP ${p.dhcp.op}` : `UDP（ポート${p.udp.dport}）`;
   return `TCP（${p.tcp.flags.join('/')}）`;
 }
@@ -2344,6 +2346,7 @@ function describe(f) {
 function flowOf(p) {
   if (p.proto === 'TCP') return { proto: 'TCP', sport: p.tcp.sport, dport: p.tcp.dport };
   if (p.proto === 'UDP') return { proto: 'UDP', sport: p.udp.sport, dport: p.udp.dport };
+  if (p.proto === 'ESP') return { proto: 'ESP', sport: null, dport: null };
   if (p.icmp.type === 8 || p.icmp.type === 0) return { proto: 'ICMP', sport: p.icmp.id, dport: p.icmp.id };
   return { proto: 'ICMP', sport: null, dport: null };
 }
@@ -2375,6 +2378,67 @@ const TRACE_MAX = 8;     // traceroute で調べる最大の数（実際のコ�
 function ruleText(r) {
   const port = (x) => (x === '' || x === undefined ? '' : ':' + x);
   return `${r.act === 'allow' ? '許可' : '拒否'}　${r.proto === 'any' ? 'すべて' : r.proto}　${r.src || 'any'}${port(r.sport)} → ${r.dst || 'any'}${port(r.dport)}`;
+}
+
+// ルータ・L3スイッチの経路表を調べる（ロンゲストマッチ）。noTun のときはトンネルへの経路を使わない（トンネルの外側のパケット用）
+function tunIfc(d, id) { return { port: TUN_BASE + id, ip: null, prefix: 32, tunnel: id, mac: null }; }
+function lookupIn(W, d, dst, noTun = false) {
+  const cands = [];
+  for (const i of d.ifaces) {
+    if (i.ip && portUp(W, d, i.port)) cands.push({ net: netOf(i.ip, i.prefix), prefix: i.prefix, ifc: i, nh: null, kind: '直接接続' });
+  }
+  for (const r of d.routes) {
+    if (String(r.via).startsWith('tun:')) {
+      const id = Number(String(r.via).slice(4));
+      if (!noTun && FEAT.vpn && (d.tunnels || []).some(x => x.id === id)) cands.push({ net: ipToInt(r.net), prefix: r.prefix, ifc: tunIfc(d, id), nh: null, kind: `静的経路、トンネル${id}へ` });
+      continue;
+    }
+    const ifc = d.ifaces.find(i => i.ip && portUp(W, d, i.port) && sameNet(r.via, i.ip, i.prefix));
+    if (ifc) cands.push({ net: ipToInt(r.net), prefix: r.prefix, ifc, nh: r.via, kind: '静的経路' });
+  }
+  const x = ipToInt(dst);
+  let best = null;
+  for (const c of cands) {
+    if (((x & maskInt(c.prefix)) >>> 0) === c.net && (!best || c.prefix > best.prefix)) best = c;
+  }
+  if (!best) return null;
+  return { ifc: best.ifc, nh: best.nh || dst, desc: `${intToIp(best.net)}/${best.prefix}（${best.kind}${best.nh ? `、次は ${best.nh}` : ''}）` };
+}
+
+/* ---------------------------------------------------------------------
+   VPN（FEAT.vpn のテーマだけで使う）：ルートベースの拠点間トンネル（IPsec のトンネルモード。RFC 4301、ESP は RFC 4303）
+   - ルータの設定 tunnels: [{ id, name, peer, psk }]。経路の「次」に 'tun:<id>' を書くと、そのトンネルへ送る
+   - トンネルが張れるか：相手の外側のアドレスへの経路があり、相手にこちら向きのトンネルの設定があり、事前共有鍵が同じで、
+     相手からこちらへの経路もあること。IKE（RFC 7296）のやり取りの1つずつは再現しない（設定を比べて決める）
+   --------------------------------------------------------------------- */
+function tunnelState(W) {
+  const out = {};
+  for (const d of W.devices) {
+    if (d.type !== 'router' || !(d.tunnels || []).length) continue;
+    out[d.id] = {};
+    for (const tn of d.tunnels) {
+      const res = (up, why, local = null) => (out[d.id][tn.id] = { up, why, local });
+      const go = lookupIn(W, d, tn.peer, true);
+      if (!go) { res(false, '相手のアドレスへの経路がない'); continue; }
+      const local = go.ifc.ip;
+      const peer = W.devices.find(x => x.type === 'router' && x.ifaces.some(i => i.ip === tn.peer));
+      const ptn = peer && (peer.tunnels || []).find(x => x.peer === local);
+      if (!ptn) { res(false, '相手が見つからない', local); continue; }
+      if (String(ptn.psk) !== String(tn.psk)) { res(false, '事前共有鍵が違う', local); continue; }
+      if (!lookupIn(W, peer, local, true)) { res(false, '相手からこちらへの経路がない', local); continue; }
+      res(true, '', local);
+    }
+  }
+  return out;
+}
+function tunnelPortUp(W, d, port) {
+  if (port === TUN_BASE) return !!d.ra?.on;
+  return !!tunnelState(W)[d.id]?.[port - TUN_BASE]?.up;
+}
+function viaText(d, via) {
+  if (!String(via).startsWith('tun:')) return via;
+  const id = Number(String(via).slice(4)), tn = (d.tunnels || []).find(x => x.id === id);
+  return `トンネル${id}${tn?.name ? `（${tn.name}）` : ''}`;
 }
 
 function simulate(W, action) {
@@ -2582,7 +2646,7 @@ function simulate(W, action) {
       return local(t, d, ifc, p, f, where);
     }
     // NAT：外側のポートの自分宛てに届いたパケットを、変換表を見て内側の機器宛てに書き換える
-    if (d.type === 'router' && d.nat?.on && ifc.port === d.nat.outside && p.dst === ifc.ip) {
+    if (d.type === 'router' && d.nat?.on && ifc.port === d.nat.outside && p.dst === ifc.ip && p.proto !== 'ESP') {
       const p2 = natIn(t, d, ifc, p, f);
       if (p2) return forward(t, d, ifc, p2, { ...f, ip: p2 });
     }
@@ -2595,6 +2659,7 @@ function simulate(W, action) {
   }
 
   function local(t, d, ifc, p, f, where) {
+    if (p.proto === 'ESP') return espRx(t, d, ifc, p, f);
     if (p.proto === 'ICMP') {
       const ic = p.icmp;
       if (ic.type === 8) {
@@ -2907,24 +2972,8 @@ function simulate(W, action) {
     l3Send(t, d, r.ifc, r.nh, pkt, null);
   }
 
-  // ルータの経路表を調べる（ロンゲストマッチ）
-  function lookup(d, dst) {
-    const cands = [];
-    for (const i of d.ifaces) {
-      if (i.ip && portUp(W, d, i.port)) cands.push({ net: netOf(i.ip, i.prefix), prefix: i.prefix, ifc: i, nh: null, kind: '直接接続' });
-    }
-    for (const r of d.routes) {
-      const ifc = d.ifaces.find(i => i.ip && portUp(W, d, i.port) && sameNet(r.via, i.ip, i.prefix));
-      if (ifc) cands.push({ net: ipToInt(r.net), prefix: r.prefix, ifc, nh: r.via, kind: '静的経路' });
-    }
-    const x = ipToInt(dst);
-    let best = null;
-    for (const c of cands) {
-      if (((x & maskInt(c.prefix)) >>> 0) === c.net && (!best || c.prefix > best.prefix)) best = c;
-    }
-    if (!best) return null;
-    return { ifc: best.ifc, nh: best.nh || dst, desc: `${intToIp(best.net)}/${best.prefix}（${best.kind}${best.nh ? `、次は ${best.nh}` : ''}）` };
-  }
+  // ルータの経路表を調べる（ロンゲストマッチ）。中身は lookupIn（トンネルの経路も含む）
+  function lookup(d, dst, noTun = false) { return lookupIn(W, d, dst, noTun); }
 
   function forward(t, d, ifc, p, f) {
     // インターネット側のルータ：プライベートアドレスの付いたパケットは運ばない（RFC 1918 3節）
@@ -2937,20 +2986,20 @@ function simulate(W, action) {
     if (d.acl?.on && !filterOk(t, d, ifc, p, f)) return;
     const r = lookup(d, p.dst);
     if (!r) {
-      L(t, `${d.name}：ポート${ifc.port}で${describe(f)}を受け取りました。宛先 ${p.dst} への経路が経路表にないため捨てます。送信元 ${p.src} へ「ICMP 宛先到達不能」を返します。`, f, 'bad', d.id, '経路がない→捨てる');
+      L(t, `${d.name}：${portName(d, ifc.port)}で${describe(f)}を受け取りました。宛先 ${p.dst} への経路が経路表にないため捨てます。送信元 ${p.src} へ「ICMP 宛先到達不能」を返します。`, f, 'bad', d.id, '経路がない→捨てる');
       out.notes.push(`${d.name} の経路表に、${p.dst} への経路がありませんでした。`);
       icmpErr(t, d, p, 3, 0);
       return;
     }
     // 経路を調べてから TTL を確かめる（経路がなければ、TTLが1でも「宛先到達不能」を返す）
     if (p.ttl <= 1) {
-      L(t, `${d.name}：ポート${ifc.port}で${describe(f)}を受け取りました。TTLが ${p.ttl} で、1減らすと0になるため捨てます。送信元 ${p.src} へ「ICMP 時間超過」を返します。`, f, 'bad', d.id, 'TTL切れ→捨てる');
+      L(t, `${d.name}：${portName(d, ifc.port)}で${describe(f)}を受け取りました。TTLが ${p.ttl} で、1減らすと0になるため捨てます。送信元 ${p.src} へ「ICMP 時間超過」を返します。`, f, 'bad', d.id, 'TTL切れ→捨てる');
       out.notes.push('転送の途中でTTLが0になり、パケットが捨てられました（経路がループしている可能性があります）。');
       icmpErr(t, d, p, 11, 0);
       return;
     }
     let p2 = { ...p, ttl: p.ttl - 1 };
-    L(t, `${d.name}：ポート${ifc.port}で${describe(f)}を受け取りました。宛先 ${p.dst} を経路表で調べて「${r.desc}」を選びました。TTLを ${p.ttl} → ${p2.ttl} に減らし、ポート${r.ifc.port}から送ります（IPアドレスはそのまま、MACアドレスは付け替えます）。`, f, '', d.id, 'TTLを1減らして転送');
+    L(t, `${d.name}：${portName(d, ifc.port)}で${describe(f)}を受け取りました。宛先 ${p.dst} を経路表で調べて「${r.desc}」を選びました。TTLを ${p.ttl} → ${p2.ttl} に減らし、ポート${r.ifc.port}から送ります（IPアドレスはそのまま、MACアドレスは付け替えます）。`, f, '', d.id, 'TTLを1減らして転送');
     if (d.nat?.on && d.nat.inside.includes(ifc.port) && r.ifc.port === d.nat.outside) {
       p2 = natOut(t, d, r.ifc, p2);
       if (!p2) return;
@@ -2972,6 +3021,7 @@ function simulate(W, action) {
   }
 
   function l3Send(t, d, ifc, nh, pkt, inIfc) {
+    if (ifc.tunnel != null) return tunnelSend(t, d, ifc.tunnel, pkt);
     if (!isVirtualPort(ifc.port) && !cableAt(d.id, ifc.port, W.cables)) { bad(t, `${d.name}：${portName(d, ifc.port)}にケーブルがつながっていないため、送れません。`, null, d.id, 'ケーブルがない'); return; }
     if (!portUp(W, d, ifc.port)) { bad(t, `${d.name}：${portName(d, ifc.port)}のリンクが切れている（相手のポートが無効）ため、送れません。`, null, d.id, 'リンクが切れている'); return; }
     const e = d.arp[nh];
@@ -2985,6 +3035,32 @@ function simulate(W, action) {
     if (already) { L(t, `${d.name}：${nh} へのARPの返事を待っているので、このパケットも一緒に待たせます。`, null, 'muted', d.id); return; }
     L(t, `${d.name}：${nh} のMACアドレスがARP表にないので、先に「${nh} は誰？」というARP要求を全員宛て（ブロードキャスト）で送ります。`, null, '', d.id, 'ARP要求を全員へ');
     transmit(t, d, ifc.port, { src: ifc.mac, dst: BCAST, type: 'ARP', arp: { op: 1, sha: ifc.mac, spa: ifc.ip, tha: ZERO_MAC, tpa: nh } });
+  }
+
+  // トンネルへ送る：ESP で包み、外側のIPヘッダ（自分の外側 → 相手の外側）を付けて送り出す
+  function tunnelSend(t, d, id, pkt) {
+    const tn = d.tunnels.find(x => x.id === id), st = tunnelState(W)[d.id]?.[id] || { up: false, why: '設定がない' };
+    if (!st.up) {
+      bad(t, `${d.name}：経路表で選んだトンネル${id}が張れていない（${st.why}）ので、送れずに捨てます。`, null, d.id, 'トンネルが張れていない');
+      out.notes.push(`${d.name} のトンネル${id}が張れていません（${st.why}）。`);
+      return;
+    }
+    const outer = { src: st.local, dst: tn.peer, ttl: DEFAULT_TTL, proto: 'ESP', esp: { spi: 0x1000 + d.id * 16 + id, seq: 1, inner: clone(pkt) } };
+    const r = lookup(d, tn.peer, true);
+    L(t, `${d.name}：トンネル${id}へ送ります。パケット（${pkt.src} → ${pkt.dst}）を暗号化して ESP で包み、外側に新しいIPヘッダ（${st.local} → ${tn.peer}）を付けます（IPsec のトンネルモード。RFC 4301、RFC 4303）。`, null, '', d.id, 'ESPで包む');
+    l3Send(t, d, r.ifc, r.nh, outer, null);
+  }
+  // ESP を受け取った：張れているトンネルの相手からなら、中身を取り出して、トンネルから受け取ったものとして扱う
+  function espRx(t, d, ifc, p, f) {
+    const tn = (d.tunnels || []).find(x => x.peer === p.src);
+    const st = tn && tunnelState(W)[d.id]?.[tn.id];
+    if (!tn || !st?.up) {
+      bad(t, `${d.name}：${p.src} から ESP を受け取りましたが、${p.src} とのトンネルが張れていないので、中身を取り出せずに捨てます。`, f, d.id, '取り出せない');
+      return;
+    }
+    const inner = clone(p.esp.inner);
+    L(t, `${d.name}：トンネル${tn.id}の相手（${p.src}）から ESP を受け取りました。暗号を解いて中身（${inner.src} → ${inner.dst}）を取り出します。`, f, 'learn', d.id, 'ESPから取り出す');
+    ipRx(t, d, tunIfc(d, tn.id), { type: 'IPv4', src: f.src, dst: f.dst, ip: inner }, `トンネル${tn.id}から`);
   }
 
   function flush(t, d, ip) {
@@ -3234,7 +3310,7 @@ $('play-btn').onclick = () => { player.playing = !player.playing; player.stepOnc
 $('step-btn').onclick = () => { if (!player.playing) { player.playing = true; player.stepOnce = true; updatePlayerUI(); } };
 $('end-btn').onclick = () => finish();
 
-const PKT_COLORS = { ARP: '#8a4b00', ICMP: '#0a4a8a', ICMPERR: '#a61b1b', TCP: '#6a1b9a', DHCP: '#1d6b35' };
+const PKT_COLORS = { ARP: '#8a4b00', ICMP: '#0a4a8a', ICMPERR: '#a61b1b', TCP: '#6a1b9a', DHCP: '#1d6b35', ESP: '#37474f' };
 function pktLabel(f) {
   if (f.type === 'ARP') return { text: f.arp.op === 1 ? 'ARP要求' : 'ARP応答', color: PKT_COLORS.ARP };
   const p = f.ip;
@@ -3242,6 +3318,7 @@ function pktLabel(f) {
     const err = p.icmp.type === 3 || p.icmp.type === 11;
     return { text: { 8: 'ping', 0: 'ping返事', 3: 'ICMP到達不能', 11: 'ICMP時間超過' }[p.icmp.type] || 'ICMP', color: err ? PKT_COLORS.ICMPERR : PKT_COLORS.ICMP };
   }
+  if (p.proto === 'ESP') return { text: 'ESP', color: PKT_COLORS.ESP };
   if (p.proto === 'UDP') return { text: p.dhcp ? 'DHCP ' + p.dhcp.op : 'UDP', color: PKT_COLORS.DHCP };
   return { text: 'TCP ' + p.tcp.flags.join('/'), color: PKT_COLORS.TCP };
 }
@@ -3447,6 +3524,7 @@ function arpTableHtml(d) {
   return `<h3>ARP表</h3>${body}<button class="btn sub btn-small" id="arp-clear" ${dis}>ARP表を消す</button>`;
 }
 function routeUsable(d, r) {
+  if (String(r.via).startsWith('tun:')) return (d.tunnels || []).some(x => `tun:${x.id}` === r.via);
   return d.ifaces.some(i => i.ip && portUp(state, d, i.port) && sameNet(r.via, i.ip, i.prefix));
 }
 function routeTableHtml(d) {
@@ -3457,7 +3535,7 @@ function routeTableHtml(d) {
   }
   d.routes.forEach((r, idx) => {
     const usable = routeUsable(d, r);
-    rows.push(`<tr><td class="mono">${r.net}/${r.prefix}</td><td class="mono">${r.via}${usable ? '' : '<br><small>※次の行き先が、直接つながったネットワークの中にないため使われていない</small>'}</td><td>静的経路</td><td><button class="btn sub btn-small" data-del-route="${idx}" ${dis}>削除</button></td></tr>`);
+    rows.push(`<tr><td class="mono">${r.net}/${r.prefix}</td><td class="mono">${esc(viaText(d, r.via))}${usable ? '' : '<br><small>※次の行き先が、直接つながったネットワークの中にないため使われていない</small>'}</td><td>静的経路</td><td><button class="btn sub btn-small" data-del-route="${idx}" ${dis}>削除</button></td></tr>`);
   });
   return `<h3>経路表</h3>` + (rows.length
     ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>宛先ネットワーク</th><th>次の行き先</th><th>種類</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`
@@ -3510,7 +3588,7 @@ function tabsOf(d) {
 }
 function tabsOfBase(d) {
   if (isHost(d)) return [['cfg', '基本設定'], ['comm', '通信を試す'], ...(FEAT.dhcp && d.type === 'server' ? [['dhcpd', 'DHCPサーバ']] : []), ['arp', 'ARP表'], ['about', '説明']];
-  if (d.type === 'router') return [['ports', 'ポートの設定'], ['routes', '経路表'], ...(FEAT.nat ? [['nat', 'NAT']] : []), ...(FEAT.fw ? [['acl', 'フィルタ（ルール）']] : []), ['arp', 'ARP表'], ['about', '説明']];
+  if (d.type === 'router') return [['ports', 'ポートの設定'], ['routes', '経路表'], ...(FEAT.nat ? [['nat', 'NAT']] : []), ...(FEAT.fw ? [['acl', 'フィルタ（ルール）']] : []), ...(FEAT.vpn ? [['vpn', 'VPN']] : []), ['arp', 'ARP表'], ['about', '説明']];
   return [['mac', 'MACアドレス表'], ['portlist', 'ポートの一覧'], ...(FEAT.vlan ? [['vlan', 'VLAN']] : []), ...(FEAT.stp ? [['stp', 'STP']] : []), ...(FEAT.svi ? [['svi', 'VLANインタフェース'], ['routes', '経路表'], ['sviacl', 'フィルタ（VLANごと）'], ['arp', 'ARP表']] : []), ...(FEAT.dhcp ? [['snoop', 'DHCPスヌーピング']] : []), ['about', '説明']];
 }
 const PROTO_OPTS = (sel, list) => list.map(([v, l]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${l}</option>`).join('');
@@ -3825,6 +3903,28 @@ function measureSpeed(W, fromId, dst) {
 
 /* ===== VLAN・STP の画面（FEAT.vlan／FEAT.stp のテーマだけ） ===== */
 function vlanText(c) { return c.mode === 'access' ? `VLAN ${c.vlan}` : `許可：${c.allowed.join(', ') || '（なし）'}`; }
+// VPN：拠点間トンネルの一覧と設定
+function vpnTabHtml(d, dis) {
+  const T = d.tunnels || [], st = tunnelState(state)[d.id] || {};
+  let h = `<h3>拠点間VPN（トンネル）</h3>` + (T.length
+    ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>トンネル</th><th>名前</th><th>相手の外側のアドレス</th><th>事前共有鍵</th><th>状態</th><th></th></tr></thead><tbody>${T.map(tn => `<tr>
+        <td>トンネル${tn.id}</td><td>${esc(tn.name || '')}</td><td class="mono">${esc(tn.peer)}</td><td>${'•'.repeat(6)}（${String(tn.psk).length}文字）</td>
+        <td>${st[tn.id]?.up ? '張れている' : `<strong>張れていない</strong>（${esc(st[tn.id]?.why || '')}）`}</td>
+        <td><button class="btn sub btn-small" data-tun-del="${tn.id}" ${dis}>削除</button></td></tr>`).join('')}</tbody></table></div>`
+    : '<p>（トンネルはありません）</p>');
+  h += `<h3>トンネルを作る・変える</h3>
+    <form id="tun-form" class="cfg-grid">
+      <label for="f-tun-id">トンネル</label><select id="f-tun-id" name="id" ${dis}>${T.map(tn => `<option value="${tn.id}">トンネル${tn.id}${tn.name ? `（${esc(tn.name)}）` : ''}を変える</option>`).join('')}<option value="new">新しく作る</option></select>
+      <label for="f-tun-name">名前（メモ）</label><input id="f-tun-name" name="name" placeholder="例：支店" ${dis}>
+      <label for="f-tun-peer">相手の外側のアドレス</label><input id="f-tun-peer" name="peer" placeholder="例：198.51.100.2" ${dis}>
+      <label for="f-tun-psk">事前共有鍵</label><input id="f-tun-psk" name="psk" type="password" autocomplete="off" ${dis}>
+      <span></span><label class="chk"><input type="checkbox" id="tun-show"> 鍵を表示する</label>
+      <span></span><div><button class="btn" ${dis}>保存</button></div>
+    </form>
+    <div class="note"><strong>読み方：</strong>拠点間VPNは<strong>トンネル</strong>と<strong>経路</strong>の2つでできています。トンネルは、両側のルータが「相手の外側のアドレス」と「事前共有鍵」をそろえると張れます。張れたトンネルに、経路表で「この宛先はトンネルへ」と決めた通信だけが流れます（ルートベースのVPN）。トンネルに入るパケットは暗号化され、ESP で包んでインターネットを通ります。トンネルへ送る通信は、NAT（アドレスの変換）をしません。メーカーの方式によっては「NATの対象から外す」設定が必要です。<br><strong>単純化：</strong>本物は、IKE（鍵交換。RFC 7296）のやり取りでトンネルを張ります。この教材では、そのやり取りは見せず、設定を比べて「張れている／張れていない（理由）」を決めます。</div>`;
+  return h;
+}
+
 // L3スイッチ：VLANインタフェースの一覧と追加・変更・削除
 function sviTabHtml(d, dis) {
   const list = d.ifaces || [];
@@ -3972,6 +4072,8 @@ function winBody(d, tab) {
     html += vlanTabHtml(d, dis);
   } else if (tab === 'stp') {
     html += stpTabHtml(d, dis);
+  } else if (tab === 'vpn') {
+    html += vpnTabHtml(d, dis);
   } else if (tab === 'svi') {
     html += sviTabHtml(d, dis);
   } else if (tab === 'sviacl') {
@@ -4049,6 +4151,8 @@ function winBody(d, tab) {
         <select id="f-rprefix" name="prefix" ${dis}>${prefixOptions(24, ROUTE_PREFIXES)}</select>
         <label for="f-via">次の行き先（隣のルータのIPアドレス）</label>
         <input id="f-via" name="via" placeholder="例：10.0.0.2" ${dis}>
+        ${FEAT.vpn && (d.tunnels || []).length ? `<label for="f-via-tun">または、トンネルへ</label>
+        <select id="f-via-tun" name="via-tun" ${dis}><option value="">（使わない）</option>${d.tunnels.map(tn => `<option value="${tn.id}">トンネル${tn.id}${tn.name ? `（${esc(tn.name)}）` : ''}</option>`).join('')}</select>` : ''}
         <span></span>
         <div><button class="btn" ${dis}>経路を追加</button></div>
       </form>
@@ -4117,8 +4221,19 @@ function framePanel(f) {
     html += `<div class="layer"><h4>IPヘッダ（第3層）</h4>` + rows([
       ['送信元IPアドレス', p.src], ['宛先IPアドレス', p.dst],
       ['TTL（生存時間）', `${p.ttl}<br><small>ルータを1台通るたびに1減る</small>`],
-      ['プロトコル番号', p.proto === 'ICMP' ? '1（中身はICMP）' : p.proto === 'UDP' ? '17（中身はUDP）' : '6（中身はTCP）'],
+      ['プロトコル番号', p.proto === 'ICMP' ? '1（中身はICMP）' : p.proto === 'UDP' ? '17（中身はUDP）' : p.proto === 'ESP' ? '50（中身はESP。IPsec）' : '6（中身はTCP）'],
     ]) + `</div>`;
+    if (p.proto === 'ESP') {
+      const q = p.esp.inner;
+      html += `<div class="layer"><h4>ESP（IPsec）</h4>` + rows([
+        ['SPI（どのトンネルかの番号）', '0x' + p.esp.spi.toString(16)], ['シーケンス番号', p.esp.seq],
+        ['暗号化された中身', '下の「内側のパケット」（本物は暗号化されていて、途中の機器からは読めない）'],
+      ]) + `</div><div class="layer"><h4>内側のパケット（暗号化されている部分）</h4>` + rows([
+        ['送信元IPアドレス', q.src], ['宛先IPアドレス', q.dst], ['TTL', q.ttl],
+        ['中身', esc(describe({ type: 'IPv4', ip: q }))],
+      ]) + `</div><div class="note"><strong>読み方：</strong>トンネルモードの IPsec は、元のパケットをまるごと暗号化して ESP で包み、外側に新しいIPヘッダ（ルータの外側のアドレスどうし）を付けます。インターネットの途中の機器は外側のヘッダだけを見て運び、社内のアドレス（192.168.…）は外に出ません。この教材では、説明のため中身を見せています。本物は認証用のデータ（ICV）なども付きます。</div><p class="source">根拠：RFC 4301（IPsec の仕組み）、RFC 4303（ESP、プロトコル番号 50）</p>`;
+      return html;
+    }
     if (p.proto === 'UDP') {
       html += `<div class="layer"><h4>UDPヘッダ（第4層）</h4>` + rows([['送信元ポート番号', p.udp.sport], ['宛先ポート番号', `${p.udp.dport}${p.udp.dport === 67 ? '<br><small>（DHCPサーバ）</small>' : p.udp.dport === 68 ? '<br><small>（DHCPクライアント）</small>' : ''}`]]) + `</div>`;
       const m = p.dhcp;
@@ -4477,6 +4592,28 @@ function bindFeatures(d) {
   onClick('[data-rule-down]', (b) => { const k = Number(b.dataset.ruleDown); move(k, k + 1); });
   onClick('[data-rule-del]', (b) => { aclWork(); const x = ACL().rules.splice(Number(b.dataset.ruleDel), 1)[0]; log(`${d.name} のルール「${ruleText(x)}」を削除しました。`); okMsg('ルールを削除しました。'); });
   onClick('#conn-clear', () => { d.fwConn = {}; log(`${d.name} の状態テーブルを消しました。`); });
+  // VPN：トンネル
+  const show = $('tun-show');
+  if (show) show.onchange = () => { $('f-tun-psk').type = show.checked ? 'text' : 'password'; };
+  const tsel = $('f-tun-id');
+  const fillTun = () => { const tn = (d.tunnels || []).find(x => String(x.id) === tsel.value); $('f-tun-name').value = tn?.name || ''; $('f-tun-peer').value = tn?.peer || ''; $('f-tun-psk').value = ''; };
+  if (tsel) { tsel.onchange = fillTun; fillTun(); }
+  onForm('tun-form', (fd) => {
+    const idv = String(fd.get('id')), peer = String(fd.get('peer')).trim(), psk = String(fd.get('psk')), name = String(fd.get('name')).trim();
+    if (ipToInt(peer) === null) return errMsg('相手の外側のアドレスの形が正しくありません（例：198.51.100.2）。');
+    if (psk === '') return errMsg('事前共有鍵を入れてください（両側で同じ文字列にします）。');
+    physAction('tunnel', `tunnel:${d.name}`, () => {
+      const id = idv === 'new' ? Math.max(0, ...d.tunnels.map(x => x.id)) + 1 : Number(idv);
+      const old = d.tunnels.find(x => x.id === id);
+      if (old) Object.assign(old, { peer, psk, name: name || old.name }); else d.tunnels.push({ id, name, peer, psk });
+      log(`${d.name} のトンネル${id}を設定しました（相手 ${peer}）。`);
+      okMsg(`トンネル${id}を保存しました。`);
+    });
+  });
+  onClick('[data-tun-del]', (b) => {
+    const id = Number(b.dataset.tunDel);
+    physAction('tunnel', `tunnel:${d.name}`, () => { d.tunnels = d.tunnels.filter(x => x.id !== id); log(`${d.name} のトンネル${id}を削除しました。`); okMsg(`トンネル${id}を削除しました。`); });
+  });
   // L3スイッチ：VLANインタフェース
   onForm('svi-form', (fd) => {
     const vs = String(fd.get('vlan')).trim(), v = Number(vs), ip = String(fd.get('ip')).trim(), prefix = Number(fd.get('prefix'));
@@ -4642,9 +4779,10 @@ function saveRouter(d, fd) {
 function addRoute(d, fd) {
   const net = String(fd.get('net')).trim();
   const prefix = Number(fd.get('prefix'));
-  const via = String(fd.get('via')).trim();
+  const tun = String(fd.get('via-tun') || '');
+  const via = tun ? `tun:${tun}` : String(fd.get('via')).trim();
   if (ipToInt(net) === null) { setMsg(d, 'err', '宛先ネットワークの形が正しくありません（例：192.168.2.0）。'); return; }
-  if (ipToInt(via) === null) { setMsg(d, 'err', '次の行き先の形が正しくありません（例：10.0.0.2）。'); return; }
+  if (!tun && ipToInt(via) === null) { setMsg(d, 'err', '次の行き先の形が正しくありません（例：10.0.0.2）。'); return; }
   const n = ipToInt(net);
   if (((n & ~maskInt(prefix)) >>> 0) !== 0) {
     setMsg(d, 'err', `${net}/${prefix} はネットワークの書き方になっていません（ホスト部が0ではありません）。${intToIp((n & maskInt(prefix)) >>> 0)} と入れてください。`);
@@ -4652,7 +4790,7 @@ function addRoute(d, fd) {
   }
   if (d.routes.some(r => r.net === net && r.prefix === prefix)) { setMsg(d, 'err', `${net}/${prefix} の経路はすでにあります。直すときは、先に古い経路を削除してください。`); return; }
   d.routes.push({ net, prefix, via });
-  log(`${d.name} に静的経路を追加しました：${net}/${prefix} 宛ては、次は ${via} へ。`);
+  log(`${d.name} に静的経路を追加しました：${net}/${prefix} 宛ては、次は ${viaText(d, via)} へ。`);
   const reach = routeUsable(d, { via });
   setMsg(d, reach ? 'ok' : 'warn', reach ? '経路を追加しました。'
     : `経路を追加しました。ただし、次の行き先 ${via} は、このルータが直接つながっているどのネットワークにも入っていないため、今は使われません。`);

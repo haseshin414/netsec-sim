@@ -10,7 +10,7 @@ const THEME = {
   key: 'netsec-sim-intervlan-vpn-progress-v1',
   tools: ['pc', 'server', 'switch'],
   legend: [['ARP', '#8a4b00'], ['ping', '#0a4a8a'], ['TCP', '#6a1b9a'], ['ICMPエラー', '#a61b1b']],
-  features: { vlan: true, stp: true, svi: true, extraWork: true },
+  features: { vlan: true, stp: true, svi: true, nat: true, vpn: true, extraWork: true },
   homeIntro: `<p>会社のスイッチは、ふつう <strong>VLAN</strong> で部署ごとに分けて使います。同じスイッチにつながっていても、VLANが違えば別のネットワークです。スイッチの間は <strong>トランク</strong> で、複数のVLANをタグ（IEEE 802.1Q）で区別して運びます。冗長化のためにスイッチを2本でつなぐと輪（ループ）ができるので、<strong>スパニングツリー（STP）</strong> で1本を止めます。情シスとして、業者が作ったVLANの表を読んで判断できるようになることが目標です。</p>`,
   tutBlurb: 'ガイドに沿って、スイッチの「VLAN」タブでポートごとのVLANを見て、2階のPCから ping を送り、トランクでタグが付く様子とSTPの表を見ます（約5分）。',
   freeBlurb: 'サンプルを読み込み、ポートのVLANを変えたり、トランクの許可するVLANやネイティブVLANを変えたり、スイッチを2本でつないでSTPを切り替えたりして、通信がどう変わるか試します。',
@@ -634,12 +634,85 @@ function sviUiTests({ check, sim, R, loadCase }) {
   state.view = 'free'; state.caseId = null; state.selected = null;
 }
 
+/* =====================================================================
+   拠点間VPN（ルートベース）の確かめ用
+   本社ルータ HQ（LAN 192.168.10.0/24、外側 203.0.113.2）と支店ルータ BR（LAN 192.168.50.0/24、外側 198.51.100.2）を
+   インターネット越しのトンネル1でつなぐ
+   ===================================================================== */
+const VPN_SAMPLE = {
+  devices: [
+    { type: 'server', name: 'SRV', x: 120, y: 160, ip: '192.168.10.5', prefix: 24, gw: '192.168.10.1', listen: [445] },
+    { type: 'router', name: 'HQ', x: 320, y: 160, ifaces: [{ ip: '192.168.10.1', prefix: 24 }, { ip: '203.0.113.2', prefix: 29 }],
+      nat: { on: true, inside: [1], outside: 2 },
+      routes: [{ net: '0.0.0.0', prefix: 0, via: '203.0.113.1' }, { net: '192.168.50.0', prefix: 24, via: 'tun:1' }],
+      tunnels: [{ id: 1, name: '支店', peer: '198.51.100.2', psk: 'k1' }] },
+    { type: 'router', name: 'NET', look: 'cloud', x: 560, y: 260, locked: true, filterPrivate: true,
+      ifaces: [{ ip: '203.0.113.1', prefix: 29 }, { ip: '198.51.100.1', prefix: 24 }, { ip: '192.0.2.1', prefix: 24 }] },
+    { type: 'router', name: 'BR', x: 800, y: 160, ifaces: [{ ip: '192.168.50.1', prefix: 24 }, { ip: '198.51.100.2', prefix: 24 }],
+      nat: { on: true, inside: [1], outside: 2 },
+      routes: [{ net: '0.0.0.0', prefix: 0, via: '198.51.100.1' }, { net: '192.168.10.0', prefix: 24, via: 'tun:1' }],
+      tunnels: [{ id: 1, name: '本社', peer: '203.0.113.2', psk: 'k1' }] },
+    { type: 'pc', name: 'BPC', x: 1000, y: 160, ip: '192.168.50.11', prefix: 24, gw: '192.168.50.1' },
+    { type: 'server', name: 'WEB', x: 560, y: 480, ip: '192.0.2.80', prefix: 24, gw: '192.0.2.1', listen: [80] },
+  ],
+  cables: [['SRV', 1, 'HQ', 1], ['HQ', 2, 'NET', 1], ['NET', 2, 'BR', 2], ['BPC', 1, 'BR', 1], ['WEB', 1, 'NET', 3]],
+};
+function vpnTests({ check, sim, R }) {
+  state.view = 'free'; state.caseId = null;
+  loadScenario(VPN_SAMPLE, true);
+  const hq = R('HQ'), br = R('BR'), net = R('NET');
+  const onNet = (r) => r.hops.filter(h => h.frame.type === 'IPv4' && (h.from === net.id || h.to === net.id));
+  check('トンネルの状態：両側の設定が合っていれば張れている', tunnelState(state)[hq.id]?.[1]?.up && tunnelState(state)[br.id]?.[1]?.up);
+  let r = sim('BPC', { kind: 'ping', dst: '192.168.10.5' });
+  check('トンネルが張れている：支店PC → 本社サーバに届く', r.result.ok);
+  check('インターネットの上ではESPに包まれ、外側は 198.51.100.2 → 203.0.113.2',
+    onNet(r).length > 0 && onNet(r).every(h => h.frame.ip.proto === 'ESP') && onNet(r).some(h => h.frame.ip.src === '198.51.100.2' && h.frame.ip.dst === '203.0.113.2'));
+  const intoSrv = r.hops.filter(h => h.to === R('SRV').id && h.frame.type === 'IPv4' && h.frame.ip.icmp?.type === 8);
+  check('内側のTTLは支店ルータ・本社ルータでそれぞれ1減る（64→62）', intoSrv.length > 0 && intoSrv[0].frame.ip.ttl === 62 && intoSrv[0].frame.ip.src === '192.168.50.11');
+  const esp = onNet(r).find(h => h.frame.ip.proto === 'ESP');
+  check('パケットの名前は ESP', !!esp && pktLabel(esp.frame).text.includes('ESP') && describe(esp.frame).includes('ESP'));
+  { const keep = state.selected; state.selected = { kind: 'hop', text: 'ESP' };
+    const html = framePanel(esp.frame); state.selected = keep;
+    check('パケットの中身：プロトコル番号 50、ESP の層、内側のIPヘッダ', html.includes('50') && html.includes('ESP') && html.includes('192.168.50.11') && html.includes('RFC 4303')); }
+  check('支店のインターネット（Webサーバ）はトンネルを通らない', (() => { const x = sim('BPC', { kind: 'tcp', dst: '192.0.2.80', dport: 80 }); return x.result.ok && !x.hops.some(h => h.frame.ip?.proto === 'ESP'); })());
+  hq.tunnels[0].psk = 'zz';
+  check('事前共有鍵が違うと張れず、理由が出る', !tunnelState(state)[hq.id][1].up && tunnelState(state)[br.id][1].why === '事前共有鍵が違う');
+  r = sim('BPC', { kind: 'ping', dst: '192.168.10.5' });
+  check('張れていないトンネルへの経路のパケットは、その場で捨てる（記録「トンネル1が張れていない」）',
+    !r.result.ok && r.logs.some(l => l.devId === br.id && l.text.includes('トンネル1が張れていない')));
+  check('張れていないトンネルのパケットを、インターネットへ平文で出さない', !onNet(r).some(h => isPrivate(h.frame.ip.dst) || isPrivate(h.frame.ip.src)));
+  hq.tunnels[0].psk = 'k1';
+  br.routes = br.routes.filter(x => x.via !== 'tun:1');
+  r = sim('BPC', { kind: 'ping', dst: '192.168.10.5' });
+  check('経路がないと、既定の経路へ流れて NAT され、インターネットで捨てられる',
+    !r.result.ok && onNet(r).some(h => h.frame.ip.src === '198.51.100.2' && h.frame.ip.dst === '192.168.10.5') && r.logs.some(l => l.devId === net.id && l.text.includes('プライベートアドレス')));
+  br.tunnels[0].peer = '203.0.113.99';
+  check('相手のアドレスにトンネルの相手がいないと「相手が見つからない」', tunnelState(state)[br.id][1].why === '相手が見つからない');
+  br.tunnels[0].peer = '203.0.113.2';
+  // 画面：経路のフォームでトンネルを選ぶ
+  openWindow(br.id, 'routes');
+  { const f = $('route-form'); f.querySelector('[name="net"]').value = '192.168.10.0'; f.querySelector('[name="prefix"]').value = '24'; f.querySelector('[name="via"]').value = ''; f.querySelector('[name="via-tun"]').value = '1'; f.requestSubmit(); }
+  check('経路のフォームでトンネルを選べる', br.routes.some(x => x.net === '192.168.10.0' && x.via === 'tun:1') && winBodyEl.textContent.includes('トンネル1') && sim('BPC', { kind: 'ping', dst: '192.168.10.5' }).result.ok);
+  // 画面：VPNタブで鍵をそろえる
+  hq.tunnels[0].psk = 'zz';
+  openWindow(hq.id, 'vpn');
+  check('VPNタブにトンネルの表と状態（理由）が出る', winBodyEl.textContent.includes('198.51.100.2') && winBodyEl.textContent.includes('事前共有鍵が違う') && !winBodyEl.textContent.includes('zz'));
+  { const f = $('tun-form'); f.querySelector('[name="id"]').value = '1'; f.querySelector('[name="peer"]').value = '198.51.100.2'; f.querySelector('[name="psk"]').value = 'k1'; f.requestSubmit(); }
+  check('VPNタブで鍵をそろえると張れる', hq.tunnels[0].psk === 'k1' && tunnelState(state)[hq.id][1].up && sim('BPC', { kind: 'ping', dst: '192.168.10.5' }).result.ok);
+  { const f = $('tun-form'); f.querySelector('[name="id"]').value = '1'; f.querySelector('[name="peer"]').value = '1.2.3'; f.querySelector('[name="psk"]').value = 'k1'; f.requestSubmit(); }
+  check('VPNタブは不正な相手のアドレス・空の鍵を受け付けない', hq.tunnels[0].peer === '198.51.100.2' && state.msg?.kind === 'err');
+  closeWindow();
+  check('ルータのタブに VPN', tabsOf(hq).some(t => t[0] === 'vpn'));
+  state.selected = null;
+}
+
 function themeTests({ check, sim, has, caseOk, loadCase, R }) {
   vlanTests({ check, sim, has, R });
   stpTests({ check, sim, has, R });
   vlanUiTests({ check, sim, R });
   sviTests({ check, sim, R });
   sviUiTests({ check, sim, R, loadCase });
+  vpnTests({ check, sim, R });
   const V = (dev, port, cfg) => { const d = R(dev); d.vlan = { ...(d.vlan || {}), [port]: cfg }; };
   state.view = 'free'; state.caseId = null;
   loadScenario(THEME.tutSample, true);
