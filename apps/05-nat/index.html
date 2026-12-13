@@ -548,6 +548,16 @@
   .sw-rec { border: 1px solid #9aa5b0; border-radius: 6px; margin: 0.3rem 0; padding: 0.2rem 0.6rem; }
   .sw-rec summary { cursor: pointer; }
   .sw-port-list { margin: 0.2rem 0; padding-left: 1.3rem; }
+  /* ポートマップ */
+  .pm-sum { margin: 0.2rem 0 0.5rem; }
+  .pm-tbl td { vertical-align: top; }
+  .pm-row.pm-warn td { background: #fff6e0; }
+  .pm-mac { margin: 0 0 0.3rem; }
+  .pm-tbl td.pm-st { white-space: nowrap; }
+  .pm-tbl td.pm-dev { min-width: 13rem; }
+  .pm-mac .mono { white-space: nowrap; }
+  .pm-w { color: #7a3d00; font-weight: bold; margin: 0.1rem 0 0.3rem; }
+  .pm-mac.unk { color: #8a1515; }
   .win-body { flex: 1; overflow: auto; padding: 1rem 1.25rem 1.5rem; }
   .win-body h3 { font-size: 1.1rem; margin: 1.2rem 0 0.4rem; }
   .win-body h3:first-child { margin-top: 0; }
@@ -2412,7 +2422,7 @@ function loadScenario(scn, quiet = false) {
       (s.ifaces || []).forEach((f, i) => { d.ifaces[i].ip = f.ip || ''; d.ifaces[i].prefix = f.prefix ?? 24; });
       d.routes = clone(s.routes || []);
     }
-    for (const k of ['look', 'lookColor', 'disguise', 'spoof', 'locked', 'dhcp', 'noIcmp', 'filterPrivate', 'phy', 'down', 'vlan', 'stp', 'tunnels', 'ra', 'vpnClient', 'proxy', 'user', 'svc']) if (s[k] !== undefined) d[k] = clone(s[k]);
+    for (const k of ['look', 'lookColor', 'disguise', 'unlisted', 'spoof', 'locked', 'dhcp', 'noIcmp', 'filterPrivate', 'phy', 'down', 'vlan', 'stp', 'tunnels', 'ra', 'vpnClient', 'proxy', 'user', 'svc']) if (s[k] !== undefined) d[k] = clone(s[k]);
     if (FEAT.vpn && d.type === 'router') d.ra = { ...raDefault(), ...clone(s.ra || {}), sessions: {} };
     if (FEAT.web && s.svc) { const v = clone(s.svc); d.svc = { ...svcDefault(), ...v, policy: { ...svcDefault().policy, ...(v.policy || {}) } }; d.svc.accounts = d.svc.accounts.map(a => ({ enabled: true, mfa: 'none', leaked: false, fatigued: false, forward: '', ...a })); }
     if (FEAT.web && isProxy(s)) d.proxy = { port: 8080, blockHosts: [], blockCategories: [], allowHosts: [], log: [], ...clone(s.proxy) };
@@ -4100,7 +4110,7 @@ function tabsOf(d) {
 function tabsOfBase(d) {
   if (isHost(d)) return [['cfg', '基本設定'], ['comm', '通信を試す'], ...(FEAT.dhcp && d.type === 'server' ? [['dhcpd', 'DHCPサーバ']] : []), ...(FEAT.web && isProxy(d) ? [['pxrules', 'プロキシのルール'], ['pxlog', 'アクセスのログ']] : []), ...(FEAT.web && d.svc ? [['svcacct', 'アカウント'], ['policy', 'ポリシー'], ['signlog', 'サインインのログ'], ['sess', 'セッション']] : []), ['arp', 'ARP表'], ['about', '説明']];
   if (d.type === 'router') return [['ports', 'ポートの設定'], ['routes', '経路表'], ...(FEAT.nat ? [['nat', 'NAT']] : []), ...(FEAT.fw ? [['acl', 'フィルタ（ルール）']] : []), ...(FEAT.vpn ? [['vpn', 'VPN'], ['ra', 'リモートアクセス'], ['log', 'ログ']] : []), ['arp', 'ARP表'], ['about', '説明']];
-  return [['mac', 'MACアドレス表'], ['swlog', '中の処理の記録'], ['portlist', 'ポートの一覧'], ['port', 'ポート1つの詳細'], ...(FEAT.vlan ? [['vlan', 'VLAN']] : []), ...(FEAT.stp ? [['stp', 'STP']] : []), ...(FEAT.svi ? [['svi', 'VLANインタフェース'], ['routes', '経路表'], ['sviacl', 'フィルタ（VLANごと）'], ['arp', 'ARP表']] : []), ...(FEAT.dhcp ? [['snoop', 'DHCPスヌーピング']] : []), ['about', '説明']];
+  return [['mac', 'MACアドレス表'], ['swlog', '中の処理の記録'], ['portmap', 'ポートマップ'], ['portlist', 'ポートの一覧'], ['port', 'ポート1つの詳細'], ...(FEAT.vlan ? [['vlan', 'VLAN']] : []), ...(FEAT.stp ? [['stp', 'STP']] : []), ...(FEAT.svi ? [['svi', 'VLANインタフェース'], ['routes', '経路表'], ['sviacl', 'フィルタ（VLANごと）'], ['arp', 'ARP表']] : []), ...(FEAT.dhcp ? [['snoop', 'DHCPスヌーピング']] : []), ['about', '説明']];
 }
 const PROTO_OPTS = (sel, list) => list.map(([v, l]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${l}</option>`).join('');
 
@@ -4794,6 +4804,8 @@ function winBody(d, tab) {
     html += dhcpdTabHtml(d, dis);
   } else if (tab === 'snoop') {
     html += snoopTabHtml(d, dis);
+  } else if (tab === 'portmap') {
+    html += portMapHtml(d);
   } else if (tab === 'port') {
     html += portDetailHtml(d, dis);
   } else if (tab === 'swlog') {
@@ -5046,7 +5058,7 @@ function partsOf(d) {
     parts.push({ k: 'brain', name: '転送の頭脳', desc: '届いたフレームの「送信元MACアドレスと受け取ったポート」を覚え（MACアドレス表）、宛先MACアドレスを見て、どのポートから出すかを決める。IPアドレスは見ない',
       val: `覚えたMACアドレス ${Object.keys(d.macTable || {}).length}件`, tabs: pick('mac', 'swlog', 'vlan', 'stp', 'snoop') });
     parts.push({ k: 'port', name: 'ポートの列', desc: 'LANケーブルを挿す穴が並ぶ。ポートごとに、有効・無効やVLANを決める',
-      strip: true, tabs: pick('port', 'panel', 'portlist') });
+      strip: true, tabs: pick('portmap', 'port', 'panel', 'portlist') });
   } else {
     const f = pick('nat', 'acl', 'vpn', 'ra', 'log');
     if (f.length) parts.push({ k: 'func', name: '追加の機能', desc: '中継するパケットを書き換える（NAT）・止める（フィルタ）・暗号化して運ぶ（VPN）など',
@@ -5158,6 +5170,87 @@ function swLogHtml(d) {
   if (recs.length > shown.length) h += `<p>多いので、最後の ${shown.length} 個だけ出しています（全部で ${recs.length} 個）。</p>`;
   h += shown.map((r, k) => `<details class="sw-rec"${k === shown.length - 1 ? ' open' : ''}><summary>${swSummary(r)}</summary>${swPipeline(r)}</details>`).join('');
   return h + `<p class="source">根拠：IEEE 802.1Q（学習と転送、入口での選別、タグ）、IEEE 802.1D-2004（ブリッジの転送の手順）</p>`;
+}
+
+/* ===== ポートマップ（全ポートの一覧。実際の管理ツールの「スイッチのポートマッパー」にあたる） =====
+   地図のケーブル（答え）は使わず、本物の管理者が見られる情報だけで組み立てる：
+   (1) このスイッチのMACアドレス表（どのポートの先に、どのMACアドレスがいるか）
+   (2) ルータ・L3スイッチのARP表（そのMACアドレスは、どのIPアドレスか）
+   (3) 機器の台帳（情シスが管理する、MACアドレス・IPアドレス・名前の一覧）。台帳にない機器は「不明な機器」
+   IPアドレスはARP表から取り、ARP表に載っていなければ台帳の値を出す。両方あって食い違えば知らせる */
+function pmGateways() { return state.devices.filter(g => (g.type === 'router' || isL3(g)) && g.arp); }
+function pmIpOf(mac) {
+  for (const g of pmGateways()) for (const [ip, e] of Object.entries(g.arp)) if (e.mac === mac) return { ip, from: g.name };
+  return null;
+}
+function pmLedger(mac) {
+  for (const v of state.devices) {
+    if (v.spoof || v.unlisted || v.disguise) continue;
+    const i = (v.ifaces || []).find(x => x.mac === mac);
+    if (i) return { name: v.name, ip: i.ip || null };
+  }
+  return null;
+}
+function portMapRows(d) {
+  const n = TYPES[d.type].ports, recs = swRecs(d.id);
+  const st = FEAT.stp ? stpState(state)[d.id] : null;
+  const rows = [];
+  for (let p = 1; p <= n; p++) {
+    const c = cableAt(d.id, p), dn = (d.down || []).includes(p), up = !!c && !dn && linkUp(d.id, p);
+    const r = { p, warn: [], used: !!c };
+    r.status = dn ? '無効' : !c ? '未接続' : up ? '接続' : 'リンクなし';
+    r.cls = dn ? 'off' : !c ? '' : up ? 'on' : 'nolink';
+    if (up && st && st.roles[p] === 'alternate') r.status = '接続（STPで止めている）';
+    if (FEAT.phys) {
+      const l = physLinkIn(state, d.id, p);
+      r.speed = l.up ? `${l.speed}・${DUPLEX_LABEL[l.duplex]}` : '―';
+      if (l.errors.crc || l.errors.late) r.warn.push(`エラー（CRC ${l.errors.crc}、遅れた衝突 ${l.errors.late}）`);
+      if (l.up && l.speed < 1000) r.warn.push(`${l.speed}Mbps（1000Mbpsより遅い）`);
+      if (c && !l.up && !dn) r.warn.push('ケーブルはあるのにリンクがない');
+    } else if (c && !up && !dn) r.warn.push('ケーブルはあるのにリンクがない');
+    if (FEAT.vlan) { const v = portVlan(d, p); r.vlan = v.mode === 'access' ? String(v.vlan) : `トランク（${v.allowed.join('・') || 'なし'}）`; }
+    r.macs = Object.entries(d.macTable || {}).filter(([, q]) => q === p).map(([key]) => {
+      const { vlan, mac } = macSplit(key), hit = pmIpOf(mac), led = pmLedger(mac);
+      return { mac, vlan, ip: hit?.ip || led?.ip || null, ipFrom: hit ? 'ARP表' : led?.ip ? '台帳' : null, name: led?.name || null, unknown: !led, clash: !!(hit && led?.ip && hit.ip !== led.ip), ledIp: led?.ip || null };
+    });
+    if (r.macs.length > 1) r.warn.push(`この先にスイッチかハブがある（MACアドレスが ${r.macs.length} 件）`);
+    if (r.macs.some(m => m.unknown)) r.warn.push('台帳にない機器がいる（持ち込み・なりすましの疑い）');
+    for (const m of r.macs.filter(x => x.clash)) r.warn.push(`ARP表では ${m.ip} だが、台帳では ${m.ledIp}`);
+    r.rx = recs.filter(x => x.inPort === p).length;
+    r.tx = recs.filter(x => x.out.some(o => o.port === p)).length;
+    rows.push(r);
+  }
+  return rows;
+}
+function portMapHtml(d) {
+  const rows = portMapRows(d);
+  const f = state.pmFilter || 'all';
+  const shown = rows.filter(r => f === 'all' || (f === 'used' && r.used) || (f === 'warn' && (r.warn.length || r.macs.some(m => m.unknown))));
+  const used = rows.filter(r => r.used).length;
+  const unknown = rows.reduce((k, r) => k + r.macs.filter(m => m.unknown).length, 0);
+  const warns = rows.filter(r => r.warn.length).length;
+  const learned = rows.reduce((k, r) => k + r.macs.length, 0);
+  const macCell = (r) => !r.macs.length ? '―' : r.macs.map(m =>
+    `<div class="pm-mac${m.unknown ? ' unk' : ''}"><span class="mono">${m.mac}</span>${FEAT.vlan && m.vlan != null && r.vlan && r.vlan.startsWith('トランク') ? `（VLAN ${m.vlan}）` : ''}<br>→ ${m.ip ? `<span class="mono">${m.ip}</span>（${m.ipFrom}）` : 'IPアドレス不明'} → ${m.name ? esc(m.name) : '<strong>不明な機器</strong>'}</div>`).join('');
+  const head = `<th>ポート</th><th>状態${FEAT.phys ? '・速度' : ''}${FEAT.vlan ? '・VLAN' : ''}・受信／送信</th><th>この先の機器（MAC → IP → 名前）と気になる点</th>`;
+  const body = shown.map(r => `<tr class="pm-row ${r.warn.length ? 'pm-warn' : ''}" data-pm-port="${r.p}">
+      <td><button type="button" class="anat-port pick ${r.cls}" data-pick-port="${r.p}" aria-label="ポート${r.p}の詳細を見る">P${r.p}</button></td>
+      <td class="pm-st"><strong>${r.status}</strong>${r.used ? `${FEAT.phys ? `<br>${r.speed}` : ''}${FEAT.vlan ? `<br>VLAN ${esc(r.vlan)}` : ''}<br>受信 ${r.rx}／送信 ${r.tx}` : ''}</td>
+      <td class="pm-dev">${macCell(r)}${r.warn.map(w => `<div class="pm-w">⚠ ${w}</div>`).join('')}</td></tr>`).join('');
+  return `<h3>ポートマップ（全ポートの一覧）</h3>
+    <p class="pm-sum">使っているポート <strong>${used} / ${rows.length}</strong>　覚えている機器 <strong>${learned}</strong>　不明な機器 <strong>${unknown}</strong>　気になるポート <strong>${warns}</strong></p>
+    <div class="cfg-grid"><label for="pm-filter">表示</label><select id="pm-filter">${PROTO_OPTS(f, [['all', 'すべてのポート'], ['used', '使っているポートだけ'], ['warn', '気になるポート・不明な機器だけ']])}</select></div>
+    ${learned ? '' : '<p class="msg warn">まだ機器が載っていません。スイッチは、機器からフレームが届いて初めてMACアドレスを覚えます。どこかのPCから ping を送ってから、もう一度見てください。</p>'}
+    <div class="tbl-wrap"><table class="tbl pm-tbl"><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="3">（当てはまるポートはありません）</td></tr>`}</tbody></table></div>
+    <div class="note"><strong>この表の作り方：</strong>ケーブルを目で追わずに、次の3つを突き合わせて作ります。
+    <br>(1) このスイッチの <strong>MACアドレス表</strong>：ポートごとに、その先にいるMACアドレス
+    <br>(2) ルータ（ゲートウェイ）の <strong>ARP表</strong>：MACアドレスとIPアドレスの対応${pmGateways().length ? `（今は ${pmGateways().map(g => esc(g.name)).join('、')} のARP表を使っています）` : '（この地図にはルータがないので、IPアドレスは分かりません）'}
+    <br>(3) <strong>機器の台帳</strong>：情シスが管理する、機器ごとのMACアドレス・IPアドレス・名前の一覧。台帳にないMACアドレスは「不明な機器」になります（持ち込みの機器や、なりすましを見つける手がかり）
+    <br>IPアドレスの横の（ARP表）（台帳）は、どこから分かったかを表します。ARP表と台帳で食い違うときは ⚠ が付きます。
+    <br>1つのポートの先にMACアドレスが何件もいるときは、その先に別のスイッチ（またはハブ）があります。
+    <br><strong>実際の管理ツール</strong>は、SNMP という仕組みで、管理機能付きのスイッチ（マネージドスイッチ）から (1) を、ルータから (2) を読み取り、(3) は台帳や DNS の逆引きなどで調べます。管理機能のない安いスイッチ（アンマネージドスイッチ）からは読み取れません。
+    <br><strong>単純化：</strong>MACアドレス表の古い記録が時間で消える動き（エージング）は再現しません。「受信／送信」は直前の通信でこのスイッチが受け取った・送り出したフレームの数です（実際のツールは、スイッチが数えている累計の数を読みます）。</div>
+    <p class="source">根拠：RFC 4188（BRIDGE-MIB：MACアドレス表）、RFC 4363（Q-BRIDGE-MIB：VLANごとのMACアドレス表）、RFC 4293（IP-MIB：ARP表）、RFC 2863（IF-MIB：ポートの状態とエラーの数）、RFC 3411（SNMPの全体の仕組み）</p>`;
 }
 
 /* ===== ポート1つの詳細（L1 物理層とL2 データリンク層の様子を、1か所にまとめる） ===== */
@@ -5277,6 +5370,8 @@ function renderWindow() {
   win.querySelectorAll('[data-pick-port]').forEach(b => {
     b.onclick = () => { state.panelPort = state.panelPort || {}; state.panelPort[d.id] = Number(b.dataset.pickPort); state.win.tab = 'port'; renderWindow(); updateTutorial(); };
   });
+  const pmf = $('pm-filter');
+  if (pmf) pmf.onchange = () => { state.pmFilter = pmf.value; renderWindow(); };
   winBodyEl.querySelectorAll('[data-go-tab]').forEach(b => {
     b.onclick = () => { state.win.tab = b.dataset.goTab; renderWindow(); updateTutorial(); $('tab-' + b.dataset.goTab)?.focus(); };
   });
@@ -6631,6 +6726,17 @@ function runSelfTest() {
         const goTab = go?.dataset.goTab;
         go?.click();
         check('ポート1つの詳細：「〇〇で見る・変える」で、その設定の画面に移る', !!goTab && state.win.tab === goTab);
+        // ポートマップ：全ポートが1行ずつ並び、MACアドレス表に載っている機器がすべて出る。名前はARP表と台帳から引く
+        $('tab-portmap').click();
+        const pmRows = winBodyEl.querySelectorAll('.pm-row');
+        check('ポートマップ：全ポートが1行ずつ並ぶ', state.win.tab === 'portmap' && pmRows.length === TYPES.switch.ports);
+        const learnedMacs = Object.keys(sw.macTable).map(k => macSplit(k).mac);
+        check('ポートマップ：MACアドレス表に載っている機器が、そのポートの行に出る', learnedMacs.length > 0 && Object.entries(sw.macTable).every(([k, p]) => winBodyEl.querySelector(`.pm-row[data-pm-port="${p}"]`)?.textContent.includes(macSplit(k).mac)));
+        check('ポートマップ：名前は台帳（MACアドレス）から、IPアドレスはARP表か台帳から引く', portMapRows(sw).every(r => r.macs.every(m => (m.name === (pmLedger(m.mac)?.name || null)) && (!m.ip || m.ip === (pmIpOf(m.mac)?.ip || pmLedger(m.mac)?.ip)))));
+        check('ポートマップ：MACアドレスが2件以上のポートは「この先にスイッチかハブ」と出る', portMapRows(sw).every(r => r.macs.length < 2 || r.warn.some(w => w.includes('スイッチかハブ'))));
+        $('pm-filter').value = 'used'; $('pm-filter').dispatchEvent(new Event('change'));
+        check('ポートマップ：「使っているポートだけ」で未接続の行が消える', [...winBodyEl.querySelectorAll('.pm-row')].length === usedPorts(sw.id).length);
+        state.pmFilter = 'all';
         closeWindow();
       }
     }

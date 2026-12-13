@@ -288,7 +288,7 @@ const CASES = [
     scenario: dhNet({
       f1: [{ name: '教室PC1' }, { name: '教室PC2' }, { name: '受付PC' }],
       extra: [(D, C) => {
-        D.push({ type: 'server', look: 'wifi', name: '持ち込みの無線LANルータ', x: 360, y: 40, ip: '192.168.0.1', prefix: 24, gw: '', locked: true,
+        D.push({ type: 'server', look: 'wifi', name: '持ち込みの無線LANルータ', unlisted: true, x: 360, y: 40, ip: '192.168.0.1', prefix: 24, gw: '', locked: true,
           dhcpd: { pools: [{ net: '192.168.0.0', prefix: 24, start: '192.168.0.2', end: '192.168.0.50', gw: '192.168.0.1' }], bindings: {} } });
         C.push(['持ち込みの無線LANルータ', 1, '1階スイッチ', 5]);
       }],
