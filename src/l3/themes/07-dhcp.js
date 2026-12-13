@@ -86,7 +86,7 @@ Object.assign(THEME.info, {
     <p class="source">根拠：RFC 2131 3.1節・4.1節・4.3節、RFC 3927</p>`,
   pc: INFO.pc + `
     <h3>DHCPで受け取る</h3>
-    <p>「基本設定」で「DHCPで受け取る」を選ぶと、IPアドレス・サブネットマスク・デフォルトゲートウェイを、DHCPサーバから受け取ります。「通信を試す」タブの「IPアドレスを受け取り直す（DHCP）」で、受け取り直せます。</p>
+    <p>「基本設定」で「DHCPで受け取る」を選ぶと、IPアドレス・サブネットマスク・デフォルトゲートウェイを、DHCPサーバから受け取ります。「通信を試す」ボタンの「IPアドレスを受け取り直す（DHCP）」で、受け取り直せます。</p>
     <p class="source">根拠：RFC 2131 3.1節</p>`,
   router: INFO.router + `
     <h3>DHCPリレー</h3>
@@ -142,8 +142,8 @@ const CASES = [
       ],
     },
     hints: [
-      '受付PCの「通信を試す」で「IPアドレスを受け取り直す（DHCP）」を押しましょう。受け取ったアドレスとデフォルトゲートウェイは何ですか（「基本設定」タブでも見られます）。',
-      'PCに配られたデフォルトゲートウェイは、どこから来たのでしょうか。DHCPサーバの「DHCPサーバ」タブで、1階の範囲の設定を見ましょう。',
+      '受付PCの「通信を試す」で「IPアドレスを受け取り直す（DHCP）」を押しましょう。受け取ったアドレスとデフォルトゲートウェイは何ですか（「基本設定」ボタンでも見られます）。',
+      'PCに配られたデフォルトゲートウェイは、どこから来たのでしょうか。DHCPサーバの「DHCPサーバ」ボタンで、1階の範囲の設定を見ましょう。',
       'DHCPサーバの 192.168.10.0/24 の範囲の「デフォルトゲートウェイ（ルータ）」を 192.168.10.1 に直して保存します。',
     ],
     scenario: dhNet({
@@ -177,7 +177,7 @@ const CASES = [
     },
     hints: [
       'つながらない端末で「IPアドレスを受け取り直す（DHCP）」を押し、記録を追いましょう。DHCPサーバは、なぜ返事をしないのでしょうか。',
-      'DHCPサーバの「DHCPサーバ」タブで、1階の範囲と貸し出し表を見ましょう。貸し出し表の「持ち主」が分からない行は、だれのものでしょうか。',
+      'DHCPサーバの「DHCPサーバ」ボタンで、1階の範囲と貸し出し表を見ましょう。貸し出し表の「持ち主」が分からない行は、だれのものでしょうか。',
       '範囲が 192.168.10.100〜192.168.10.103 の4つしかありません。範囲の最後を 192.168.10.199 に広げて保存します（片付けた機械の分を貸し出し表から消す方法もあります）。',
     ],
     scenario: dhNet({
@@ -349,16 +349,16 @@ const CASES = [
    チュートリアル
    ===================================================================== */
 const TUT_STEPS = [
-  { text: '作業エリアの <strong>PC1</strong> をダブルクリックして、設定ウィンドウを開きましょう。PC1は「DHCPで受け取る」設定で、まだIPアドレスがありません。',
+  { text: '作業エリアの <strong>PC1</strong> をダブルクリックして、機器の画面を開きましょう。PC1は「DHCPで受け取る」設定で、まだIPアドレスがありません。',
     target: () => canvas.querySelector(`.device[data-id="${byName('PC1')?.id}"]`),
     done: () => state.win?.devId === byName('PC1')?.id },
-  { text: '設定ウィンドウの <strong>「通信を試す」</strong> タブを押しましょう。',
+  { text: '機器の画面の <strong>「通信を試す」</strong> ボタンを押しましょう。',
     target: () => $('tab-comm'), done: () => state.win?.tab === 'comm' },
   { text: '<strong>「IPアドレスを受け取り直す（DHCP）」</strong> を押しましょう。',
     target: () => $('dhcp-btn'), done: () => !!state.tut?.sawBusy },
   { text: '再生中です。緑のパケットがDHCPです。<strong>DISCOVER</strong>（ください）→ <strong>OFFER</strong>（どうぞ）→ <strong>REQUEST</strong>（それにします）→ <strong>ACK</strong>（確定）の順に流れます。最後まで再生されると次へ進みます。',
     target: () => $('step-btn'), done: () => !!state.tut?.sawBusy && !state.busy, resetBusy: true },
-  { text: '<strong>DHCPサーバ</strong> をダブルクリックし、<strong>「DHCPサーバ」</strong> タブで「貸し出し表」を見ましょう。PC1のMACアドレスと、貸したアドレスが記録されています。',
+  { text: '<strong>DHCPサーバ</strong> をダブルクリックし、<strong>「DHCPサーバ」</strong> ボタンで「貸し出し表」を見ましょう。PC1のMACアドレスと、貸したアドレスが記録されています。',
     target: () => (state.win?.devId === byName('DHCPサーバ')?.id ? $('tab-dhcpd') : canvas.querySelector(`.device[data-id="${byName('DHCPサーバ')?.id}"]`)),
     done: () => state.win?.devId === byName('DHCPサーバ')?.id && state.win.tab === 'dhcpd' },
   { text: 'チュートリアルはここまでです。PC2でも受け取ってみると、次のアドレスが配られます。次は <strong>ケース</strong> に挑戦してみましょう。',

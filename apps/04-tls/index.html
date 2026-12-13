@@ -263,9 +263,9 @@
   .win { border: 1px solid var(--text); border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); }
   .win-head { background: #2b3138; }
   .win-close { border-width: 1px; }
-  .win-tabs { background: #eceeef; border-bottom: 1px solid var(--line); gap: 0; }
-  .win-tabs button { border: 1px solid var(--line); border-bottom: none; border-radius: 0; color: var(--text); margin-left: -1px; }
-  .win-tabs button[aria-selected="true"] { background: #ffffff; color: var(--text); box-shadow: inset 0 3px 0 var(--accent); }
+  .win-tabs:not(.anat) { background: #eceeef; border-bottom: 1px solid var(--line); gap: 0; }
+  .win-tabs:not(.anat) button { border: 1px solid var(--line); border-bottom: none; border-radius: 0; color: var(--text); margin-left: -1px; }
+  .win-tabs:not(.anat) button[aria-selected="true"] { background: #ffffff; color: var(--text); box-shadow: inset 0 3px 0 var(--accent); }
   .cfg-grid input, .cfg-grid select, .form-tbl input, .form-tbl select { border-width: 1px; border-radius: 2px; }
   .rep-box { border: 1px solid #111111; border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); }
   .rep-head h2 { color: #111111; }

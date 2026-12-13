@@ -205,7 +205,7 @@ const CASES = [
     },
     hints: [
       '業務クラウドの「サインインのログ」を「a だけ」で絞りましょう。社員Aさんが入力した直後に、海外からのサインインが成功していませんか。',
-      '「セッション」タブに、海外からのアカウント a のセッションが残っています。パスワードを変えるだけでは、このセッションは残ります（この教材のサービスの動き）。',
+      '「セッション」ボタンに、海外からのアカウント a のセッションが残っています。パスワードを変えるだけでは、このセッションは残ります（この教材のサービスの動き）。',
       'アカウント a の「パスワードを変える」と「サインアウトさせる」の両方をします。ほかの社員が同じページを開かないよう、プロキシで gyomu-login.example を「禁止するサイト」に足します。',
     ],
     scenario: company({ acct: { a: { mfa: 'none', leaked: true } }, sessions: sess('a'),
@@ -348,7 +348,7 @@ const CASES = [
     },
     hints: [
       '業務クラウドの「サインインのログ」を「e だけ」で、プロキシの「アクセスのログ」を「経理E だけ」で見ましょう。先週、偽のログインページを開いたあとに、海外からのサインインがあります。',
-      'アカウント e のセッションが残っていて、「アカウント」タブを見ると、メールの自動転送が外のアドレスに設定されています。攻撃者は、転送で取引のメールを読み、取引先をだます準備をしていました。',
+      'アカウント e のセッションが残っていて、「アカウント」ボタンを見ると、メールの自動転送が外のアドレスに設定されています。攻撃者は、転送で取引のメールを読み、取引先をだます準備をしていました。',
       'アカウント e の「パスワードを変える」「サインアウトさせる」「転送をやめる」をします。同じ手口を防ぐため、多要素認証を全員に必須にし、プロキシで gyomu-login.example を禁止します。',
     ],
     scenario: company({ acct: { e: { leaked: true, forward: 'keiri-backup@free-mail.example' } }, sessions: sess('e', '198.51.100.201'),
@@ -375,16 +375,16 @@ const CASES = [
 ];
 
 const TUT_STEPS = [
-  { text: '作業エリアの <strong>社員A</strong> をダブルクリックし、「通信を試す」タブの <strong>Webページ（名前）</strong> に <strong>gyomu.example</strong> を入れて <strong>「Webページを開く」</strong> を押し、最後まで再生しましょう。',
+  { text: '作業エリアの <strong>社員A</strong> をダブルクリックし、「通信を試す」ボタンの <strong>Webページ（名前）</strong> に <strong>gyomu.example</strong> を入れて <strong>「Webページを開く」</strong> を押し、最後まで再生しましょう。',
     target: () => $('web-btn') || canvas.querySelector(`.device[data-id="${byName('社員A')?.id}"]`),
     done: () => !state.busy && tutRow('gyomu.example', '許可') },
   { text: '開けました。社員Aは、プロキシに「CONNECT gyomu.example:443」と頼み、プロキシが名前を調べて業務クラウドへつなぎ、「200」を返しました。次は同じ欄に <strong>new-shop.example</strong> を入れて開いてみましょう。',
     target: () => $('web-btn'),
     done: () => !state.busy && tutRow('new-shop.example', '拒否') },
-  { text: '「403 拒否」でした。作ったばかりのサイトは「新しく登録されたドメイン」に分類され、プロキシがこの分類を禁止しています。次は <strong>プロキシ</strong> を開き、<strong>「アクセスのログ」</strong> タブを見ましょう。',
+  { text: '「403 拒否」でした。作ったばかりのサイトは「新しく登録されたドメイン」に分類され、プロキシがこの分類を禁止しています。次は <strong>プロキシ</strong> を開き、<strong>「アクセスのログ」</strong> ボタンを見ましょう。',
     target: () => canvas.querySelector(`.device[data-id="${byName('プロキシ')?.id}"]`),
     done: () => state.win?.devId === byName('プロキシ')?.id && state.win.tab === 'pxlog' },
-  { text: 'いつ・どのPCが・どの名前に・どうなったか（当たったルール）が並んでいます。次は <strong>業務クラウド</strong> を開き、<strong>「サインインのログ」</strong> タブで、表示を <strong>「海外からだけ」</strong> にしましょう。',
+  { text: 'いつ・どのPCが・どの名前に・どうなったか（当たったルール）が並んでいます。次は <strong>業務クラウド</strong> を開き、<strong>「サインインのログ」</strong> ボタンで、表示を <strong>「海外からだけ」</strong> にしましょう。',
     target: () => canvas.querySelector(`.device[data-id="${byName('業務クラウド')?.id}"]`),
     done: () => state.win?.devId === byName('業務クラウド')?.id && state.win.tab === 'signlog' && state.signlogFilter === 'abroad' },
   { text: 'チュートリアルはここまでです。夜中の海外からの失敗が1行あります（パスワードが違うので入られていません）。不審なときは、<strong>サインインのログ → セッション → アカウント → ポリシー</strong> の順に見て、プロキシのアクセスのログで、その前にどのページを開いたかも確かめましょう。',

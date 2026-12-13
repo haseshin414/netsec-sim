@@ -310,7 +310,7 @@ const CASES = [
 ];
 
 const TUT_STEPS = [
-  { text: '作業エリアの <strong>スイッチ1</strong> をダブルクリックしましょう。設定ウィンドウに <strong>前面パネル</strong> が出ます。ポートごとのランプを見てみましょう。緑の点灯は1000Mbpsでつながっている印です（色の意味は、この教材での決まり）。',
+  { text: '作業エリアの <strong>スイッチ1</strong> をダブルクリックしましょう。機器の画面に <strong>前面パネル</strong> が出ます。ポートごとのランプを見てみましょう。緑の点灯は1000Mbpsでつながっている印です（色の意味は、この教材での決まり）。',
     target: () => canvas.querySelector(`.device[data-id="${byName('スイッチ1')?.id}"]`),
     done: () => state.win?.devId === byName('スイッチ1')?.id && state.win.tab === 'panel' },
   { text: 'ポート1は PC1 と <strong>1000Mbps・全二重</strong> でつながっています。両側が「自動」なので、話し合って最も速い組み合わせになりました。次に、右端の <strong>ポート8（SFP）</strong> を押しましょう。光ファイバ用の部品（SFP）が入っています。',

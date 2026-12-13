@@ -310,16 +310,16 @@ const CASES = [
    チュートリアル
    ===================================================================== */
 const TUT_STEPS = [
-  { text: '作業エリアの <strong>PC1</strong> をダブルクリックして、設定ウィンドウを開きましょう。',
+  { text: '作業エリアの <strong>PC1</strong> をダブルクリックして、機器の画面を開きましょう。',
     target: () => canvas.querySelector(`.device[data-id="${byName('PC1')?.id}"]`),
     done: () => state.win?.devId === byName('PC1')?.id },
-  { text: '設定ウィンドウの <strong>「通信を試す」</strong> タブを押しましょう。',
+  { text: '機器の画面の <strong>「通信を試す」</strong> ボタンを押しましょう。',
     target: () => $('tab-comm'), done: () => state.win?.tab === 'comm' },
   { text: '宛先がサーバ（192.168.3.10）になっていることを確かめて、<strong>「traceroute で道すじを調べる」</strong> を押しましょう。',
     target: () => $('trace-btn'), done: () => !!state.tut?.sawBusy },
   { text: '再生中です。1回目はTTL=1なので <strong>ルータ1</strong> で0になり、時間超過が返ります。2回目はTTL=2で <strong>ルータ2</strong> から、3回目はサーバからpingの返事が返ります。最後まで再生されると次へ進みます。',
     target: () => $('step-btn'), done: () => !!state.tut?.sawBusy && !state.busy, resetBusy: true },
-  { text: '「通信を試す」タブの下に、<strong>traceroute の結果</strong> の表が出ました。2番目のアドレス 10.0.12.2 はどの機器でしょうか。<strong>ルータ2</strong> をダブルクリックして「ポートの設定」を見てみましょう。',
+  { text: '「通信を試す」ボタンの下に、<strong>traceroute の結果</strong> の表が出ました。2番目のアドレス 10.0.12.2 はどの機器でしょうか。<strong>ルータ2</strong> をダブルクリックして「ポートの設定」を見てみましょう。',
     target: () => canvas.querySelector(`.device[data-id="${byName('ルータ2')?.id}"]`),
     done: () => state.win?.devId === byName('ルータ2')?.id && state.win.tab === 'ports' },
   { text: 'チュートリアルはここまでです。ルータは、返事を送り出すポート（PC1へ向かうポート）のアドレスを送信元にするので、ルータ2のポート1（10.0.12.2）が表示されました（RFC 1812 4.3.2.4節）。経路がループしているときは、同じルータが別のポートで受け取っても、PC1へ向かうポートのアドレスが表示されます。次は <strong>ケース</strong> に挑戦してみましょう。',

@@ -428,35 +428,45 @@
   #log.simple .detail-only { display: none; }
   #log:not(.simple) .simple-only { display: none; }
 
-  /* ===== 設定ウィンドウ（動かせる・大きさを変えられる） ===== */
+  /* ===== 機器の画面（作業エリアの右に並べる。地図を隠さない） ===== */
   .win {
-    position: fixed;
-    z-index: 200;
-    left: 2rem;
-    top: 6rem;
-    width: min(860px, 96vw);
-    height: min(620px, 86vh);
-    min-width: 340px;
-    min-height: 280px;
+    grid-area: dev;
+    position: sticky;
+    top: 0.5rem;
+    align-self: start;
+    z-index: 20;
+    max-height: calc(100vh - 1rem);
+    min-width: 0;
     display: flex;
     flex-direction: column;
     background: var(--surface);
     border: 3px solid var(--accent);
     border-radius: var(--radius);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
-    resize: both;
     overflow: hidden;
   }
+  .win[hidden] { display: none; }
+  .layout.dev-on {
+    grid-template-columns: 13rem minmax(0, 1fr) minmax(24rem, 30rem);
+    grid-template-rows: 1fr auto auto;
+    grid-template-areas: "tools work dev" "info info info" "log log log";
+  }
+  .layout.case-layout.dev-on, .layout.case-layout.dev-on.dev-min {
+    grid-template-columns: 17rem minmax(0, 1fr) minmax(24rem, 30rem);
+    grid-template-rows: 1fr auto auto;
+    grid-template-areas: "tools work dev" "info info info" "log log log";
+  }
+  .layout.case-layout.dev-on .canvas-wrap { min-height: 36rem; }
+  .layout.dev-on.dev-min { grid-template-columns: 13rem minmax(0, 1fr) 14rem; }
+  .layout.case-layout.dev-on.dev-min { grid-template-columns: 17rem minmax(0, 1fr) 14rem; }
+  .layout.dev-on .info { max-height: 24rem; }
   .win-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.8rem;
+    gap: 0.5rem 0.8rem;
     background: var(--accent);
     color: #ffffff;
     padding: 0.5rem 0.6rem 0.5rem 1rem;
-    cursor: move;
-    touch-action: none;
-    user-select: none;
   }
   .win-head h2 { flex: 1; margin: 0; font-size: 1.25rem; color: #ffffff; border: none; padding: 0; }
   .win-head small { font-weight: normal; font-size: 0.85rem; }
@@ -470,30 +480,57 @@
     color: #ffffff;
     cursor: pointer;
   }
-  .win-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-    padding: 0.6rem 1rem 0;
+  /* 機器の中身の図：部品ごとに1行。行の中のボタンが、その部品の設定・表を開く */
+  .win-tabs.anat {
+    display: block;
+    padding: 0.6rem 0.8rem;
     border-bottom: 3px solid var(--accent);
-    background: var(--accent-bg);
+    background: #f4f6f8;
+    max-height: 40vh;
+    overflow-y: auto;
   }
+  .anat-lead { margin: 0 0 0.4rem; font-size: 1rem; }
+  .anat-part {
+    display: grid;
+    grid-template-columns: 1.4rem 1fr;
+    gap: 0 0.6rem;
+    border: 2px solid #9aa5b0;
+    border-left: 8px solid var(--part, #5b6670);
+    border-radius: 6px;
+    background: #ffffff;
+    padding: 0.35rem 0.6rem;
+    margin: 0 0 0.35rem;
+  }
+  .anat-part.cur { border-color: var(--part, #5b6670); box-shadow: 0 0 0 2px var(--part, #5b6670); }
+  .anat-num { grid-row: span 3; font-weight: bold; font-size: 1.1rem; color: var(--part, #5b6670); }
+  .anat-name { font-weight: bold; }
+  .anat-desc { font-size: 1rem; margin: 0; }
+  .anat-val { font-size: 1rem; margin: 0.1rem 0 0; font-family: Consolas, "BIZ UDGothic", monospace; overflow-wrap: anywhere; }
+  .anat-btns { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.3rem; }
+  .anat-down { text-align: center; color: #5b6670; font-size: 1rem; margin: -0.2rem 0 0.15rem; line-height: 1.2; }
+  .anat-more summary { cursor: pointer; color: var(--accent); font-size: 1rem; }
+  .anat-more[open] summary { margin-bottom: 0.1rem; }
+  .anat-num { grid-row: span 6; }
   .win-tabs button {
     font: inherit;
+    font-size: 1rem;
     font-weight: bold;
-    padding: 0.45rem 1.1rem;
+    padding: 0.25rem 0.8rem;
     border: 2px solid var(--accent);
-    border-bottom: none;
-    border-radius: var(--radius) var(--radius) 0 0;
+    border-radius: var(--radius);
     background: var(--surface);
     color: var(--accent);
     cursor: pointer;
   }
   .win-tabs button[aria-selected="true"] { background: var(--accent); color: #ffffff; }
+  .anat-ports { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.15rem; }
+  .anat-port { min-width: 2.4rem; text-align: center; border: 2px solid #5b6670; border-radius: 3px; font-size: 1rem; line-height: 1.4; background: #ffffff; color: #111111; }
+  .anat-port.on { background: #d8f0df; border-color: #1d6b3a; }
+  .anat-port.off { background: #eceff2; color: #3d4650; border-style: dashed; }
   .win-body { flex: 1; overflow: auto; padding: 1rem 1.25rem 1.5rem; }
   .win-body h3 { font-size: 1.1rem; margin: 1.2rem 0 0.4rem; }
   .win-body h3:first-child { margin-top: 0; }
-  .win.min { height: auto !important; min-height: 0; resize: none; }
+  .win-now { margin: 0 0 0.8rem; padding: 0.4rem 0.7rem; background: var(--accent-bg); border-radius: 6px; }
   .win.min .win-tabs, .win.min .win-body, .win.min .win-head small { display: none; }
 
   .cfg-grid {
@@ -541,10 +578,12 @@
 
   /* 画面が狭いとき（スマホなど）は縦に並べる */
   @media (max-width: 1100px) {
-    .layout, .layout.no-tools, .layout.case-layout {
+    .layout, .layout.no-tools, .layout.case-layout, .layout.dev-on, .layout.case-layout.dev-on, .layout.dev-on.dev-min, .layout.case-layout.dev-on.dev-min {
       grid-template-columns: 1fr;
-      grid-template-areas: "tools" "work" "info" "log";
+      grid-template-rows: auto;
+      grid-template-areas: "tools" "work" "dev" "info" "log";
     }
+    .win { position: static; max-height: none; }
     .tools ul { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
   }
   /* 見やすさ：本文の文字は18px以上、図の中のラベル（機器の箱・凡例・時刻）は15px以上（自動テストで確かめる） */
@@ -664,9 +703,9 @@
   .win { border: 1px solid var(--text); border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); }
   .win-head { background: #2b3138; }
   .win-close { border-width: 1px; }
-  .win-tabs { background: #eceeef; border-bottom: 1px solid var(--line); gap: 0; }
-  .win-tabs button { border: 1px solid var(--line); border-bottom: none; border-radius: 0; color: var(--text); margin-left: -1px; }
-  .win-tabs button[aria-selected="true"] { background: #ffffff; color: var(--text); box-shadow: inset 0 3px 0 var(--accent); }
+  .win-tabs:not(.anat) { background: #eceeef; border-bottom: 1px solid var(--line); gap: 0; }
+  .win-tabs:not(.anat) button { border: 1px solid var(--line); border-bottom: none; border-radius: 0; color: var(--text); margin-left: -1px; }
+  .win-tabs:not(.anat) button[aria-selected="true"] { background: #ffffff; color: var(--text); box-shadow: inset 0 3px 0 var(--accent); }
   .cfg-grid input, .cfg-grid select, .form-tbl input, .form-tbl select { border-width: 1px; border-radius: 2px; }
   .rep-box { border: 1px solid #111111; border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); }
   .rep-head h2 { color: #111111; }
@@ -787,19 +826,18 @@
     </ol>
   </section>
 
-</main>
+  <!-- 機器の画面（機器をダブルクリックすると、作業エリアの右に開く。地図を隠さない） -->
+  <section class="win" id="win" aria-labelledby="win-title" hidden>
+    <div class="win-head" id="win-head">
+      <h2 id="win-title"></h2>
+      <button class="win-close" id="win-min" aria-expanded="true">たたむ</button>
+      <button class="win-close" id="win-close" aria-label="機器の画面を閉じる">閉じる</button>
+    </div>
+    <div class="win-tabs anat" id="win-tabs" role="tablist" aria-label="機器の中身と、部品ごとの設定・表"></div>
+    <div class="win-body" id="win-body"></div>
+  </section>
 
-<!-- 設定ウィンドウ（機器をダブルクリックすると開く） -->
-<div class="win" id="win" role="dialog" aria-labelledby="win-title" hidden>
-  <div class="win-head" id="win-head">
-    <h2 id="win-title"></h2>
-    <small>ここをドラッグで移動／右下の角で大きさを変更</small>
-    <button class="win-close" id="win-min" aria-expanded="true">たたむ</button>
-    <button class="win-close" id="win-close" aria-label="設定ウィンドウを閉じる">閉じる</button>
-  </div>
-  <div class="win-tabs" id="win-tabs" role="tablist" aria-label="表示の切り替え"></div>
-  <div class="win-body" id="win-body"></div>
-</div>
+</main>
 
 <script>
 'use strict';
@@ -952,7 +990,7 @@ const INFO = {
     <ul>
       <li>Tabキーで機器やケーブルを選ぶ／Enterキーで設定を開く</li>
       <li>矢印キーで機器を1マスずつ動かす／Deleteキーで取り除く</li>
-      <li>Escキーでケーブルモードや設定ウィンドウを閉じる</li>
+      <li>Escキーでケーブルモードや機器の画面を閉じる</li>
     </ul>
     <div class="note"><strong>注意：</strong>ブラウザの中だけで動く疑似シミュレーションです。本物の通信は一切行いません。</div>
     <p class="source">用語と説明の順番：${BOOK}に準拠</p>
@@ -986,7 +1024,7 @@ const INFO = {
       <li><strong>フラッディング</strong>：宛先が表にない、または全員宛て（ブロードキャスト）なら、受け取ったポート以外の全ポートに送る</li>
       <li><strong>フィルタリング</strong>：宛先が受け取ったのと同じポートの先にいるなら、送らない</li>
     </ul>
-    <p>設定ウィンドウの「ポートの一覧」で、ポートを <strong>無効</strong> にできます。無効のポートはフレームを送りも受けもしません。</p>
+    <p>機器の画面の「ポートの一覧」で、ポートを <strong>無効</strong> にできます。無効のポートはフレームを送りも受けもしません。</p>
     <div class="note"><strong>単純化：</strong>ポート数は8つです。MACアドレス表の有効期限（IEEE 802.1Dの推奨値は300秒）は再現せず、「表を消す」を押すか、そのポートのリンクが切れるまで残ります。スイッチ同士が輪（ループ）になると、ブロードキャストが回り続けます（ブロードキャストストーム）。これを防ぐSTP（スパニングツリー）は再現していないため、パケットの数が上限に届いた時点で計算を止めます。</div>
     <p class="source">根拠：IEEE 802.1D（MACブリッジ。学習・転送・フィルタリングと、STP）<br>書籍：${BOOK} 3章 データリンク（章番号は目安）</p>
   `,
@@ -1102,7 +1140,7 @@ const THEME = {
   legend: [['ARP', '#8a4b00'], ['ping', '#0a4a8a'], ['TCP', '#6a1b9a'], ['ICMPエラー', '#a61b1b']],
   features: { vlan: true, stp: true, extraWork: true },
   homeIntro: `<p>会社のスイッチは、ふつう <strong>VLAN</strong> で部署ごとに分けて使います。同じスイッチにつながっていても、VLANが違えば別のネットワークです。スイッチの間は <strong>トランク</strong> で、複数のVLANをタグ（IEEE 802.1Q）で区別して運びます。冗長化のためにスイッチを2本でつなぐと輪（ループ）ができるので、<strong>スパニングツリー（STP）</strong> で1本を止めます。情シスとして、業者が作ったVLANの表を読んで判断できるようになることが目標です。</p>`,
-  tutBlurb: 'ガイドに沿って、スイッチの「VLAN」タブでポートごとのVLANを見て、2階のPCから ping を送り、トランクでタグが付く様子とSTPの表を見ます（約5分）。',
+  tutBlurb: 'ガイドに沿って、スイッチの「VLAN」ボタンでポートごとのVLANを見て、2階のPCから ping を送り、トランクでタグが付く様子とSTPの表を見ます（約5分）。',
   freeBlurb: 'サンプルを読み込み、ポートのVLANを変えたり、トランクの許可するVLANやネイティブVLANを変えたり、スイッチを2本でつないでSTPを切り替えたりして、通信がどう変わるか試します。',
   learn: [
     'アクセスポートとトランクポート、802.1Q タグ、許可するVLAN、ネイティブVLAN（PVID）の意味',
@@ -1111,7 +1149,7 @@ const THEME = {
   ],
   caseSteps: [
     'つながらないPCから <strong>ping</strong> を送り、どこで止まるか見る。パケットの <strong>中身</strong> でタグも見られる',
-    '両側のスイッチの <strong>「VLAN」タブ</strong>（ポートのVLAN、トランク）と <strong>「STP」タブ</strong> を見比べる',
+    '両側のスイッチの <strong>「VLAN」ボタン</strong>（ポートのVLAN、トランク）と <strong>「STP」ボタン</strong> を見比べる',
     '原因の場所だけを直して、もう一度試してから <strong>「対応完了を報告」</strong>（関係ない場所をいじると評価が下がる）',
   ],
   caseCan: 'スイッチのVLANの設定（モード・VLAN・許可するVLAN・ネイティブVLAN）とSTPの設定を変える／ポートを有効・無効にする／ケーブルを抜く。機器の追加・削除と、新しいケーブルの接続はできません。',
@@ -1189,14 +1227,14 @@ Object.assign(THEME.info, {
     <h3>自由に試す</h3>
     <ul>
       <li>サンプルを読み込み、営業B（2階）から 192.168.10.5（ファイルサーバ）へ ping を送る。スイッチの間のパケットの「中身」を開くと、802.1Q タグが見える</li>
-      <li>スイッチ2の「VLAN」タブで、ポート8の許可するVLANから 20 を消すと、経理Bはどうなるか</li>
+      <li>スイッチ2の「VLAN」ボタンで、ポート8の許可するVLANから 20 を消すと、経理Bはどうなるか</li>
       <li>スイッチ1のポート8だけネイティブVLANを 10 にすると、どちらの向きで壊れるか</li>
     </ul>
     <div class="note"><strong>単純化：</strong>STP は全VLANで1つの木（VLANごとの木は作らない）。計算は一度に行い、実際にかかる時間は再現しません。PC・サーバはタグ付きのフレームを受け取りません。アクセスポートはタグ付きのフレームを捨てます（機種によっては、同じVLANのタグなら受け取るものもあります）。スイッチのMACアドレスは、この教材では機器の番号から決めています。ループの判定は、VLANを区別せず、スイッチ同士のケーブルの輪で決めます（スイッチの間は全VLANを通すトランクの前提）。新しく置いたスイッチの STP は「使わない」から始まります（多くの管理型スイッチは、出荷時に STP が有効です）。ポートのVLANを変えても、PCのIPアドレスはそのまま変わりません（実際は、新しいVLANのDHCPサーバから別のアドレスをもらうのがふつうです）。VLANやSTPの設定を変えると、MACアドレス表の関係する行を消します。</div>
     <p class="source">根拠：IEEE 802.1Q、IEEE 802.1D-2004 Clause 17</p>`,
   switch: INFO.switch + `
     <h3>VLAN と STP</h3>
-    <p>「VLAN」タブで、ポートごとのVLAN（アクセス）や、スイッチの間で運ぶVLAN（トランク）を設定します。「STP」タブで、ルートブリッジや止めているポートが分かります。作業エリアのポート番号の横の「V10」はVLAN 10のアクセスポート、「T」はトランク、「止」はSTPで止めているポートです。</p>`,
+    <p>「VLAN」ボタンで、ポートごとのVLAN（アクセス）や、スイッチの間で運ぶVLAN（トランク）を設定します。「STP」ボタンで、ルートブリッジや止めているポートが分かります。作業エリアのポート番号の横の「V10」はVLAN 10のアクセスポート、「T」はトランク、「止」はSTPで止めているポートです。</p>`,
 });
 
 /* =====================================================================
@@ -1221,7 +1259,7 @@ const CASES = [
     },
     hints: [
       '経理Cから会計サーバ（192.168.20.5）へ ping を送りましょう。ARPの要求（全員宛て）は、どのポートへ届いていますか。',
-      'ARPの要求は、営業のPCやファイルサーバの方へ配られています。スイッチ1の「VLAN」タブで、経理Cがつながっているポート3のVLANを見ましょう。',
+      'ARPの要求は、営業のPCやファイルサーバの方へ配られています。スイッチ1の「VLAN」ボタンで、経理Cがつながっているポート3のVLANを見ましょう。',
       'ポート3は VLAN 10（営業）のままでした。前にこの席を使っていたのは営業の人だったのでしょう。ポート3を VLAN 20 のアクセスポートにします。',
     ],
     scenario: office({ extraDevices: [{ type: 'pc', name: '経理C', x: 160, y: 640, ip: '192.168.20.13', prefix: 24, gw: '192.168.20.1' }], extraCables: [['経理C', 1, 'スイッチ1', 3]] }),
@@ -1249,7 +1287,7 @@ const CASES = [
     },
     hints: [
       '経理Bから会計サーバへ ping を送りましょう。パケットは、2階のスイッチ2からスイッチ1へ出ていますか。',
-      'スイッチ2で止まっています。スイッチ2の「VLAN」タブで、スイッチ1へつながるポート8（トランク）の「許可するVLAN」を見ましょう。',
+      'スイッチ2で止まっています。スイッチ2の「VLAN」ボタンで、スイッチ1へつながるポート8（トランク）の「許可するVLAN」を見ましょう。',
       '許可するVLANに 20 がありません（10, 99 だけ）。スイッチを足したときの設定漏れです。ポート8の許可するVLANを 10, 20, 99 にします。',
     ],
     scenario: office({ sw2: { 8: { mode: 'trunk', allowed: [10, 99], native: 1 } } }),
@@ -1277,7 +1315,7 @@ const CASES = [
     },
     hints: [
       '営業Bからファイルサーバへ ping を送りましょう。パケットはスイッチ1まで届いていますか。届いているなら、スイッチ1はそれをどう扱っていますか。',
-      'パケットはスイッチ2で止まっています。スイッチ2は「VLAN 10 を送れるポートがほかにない」と記録しています。スイッチ2の「VLAN」タブで、スイッチ1へつながるポート8を見ましょう。',
+      'パケットはスイッチ2で止まっています。スイッチ2は「VLAN 10 を送れるポートがほかにない」と記録しています。スイッチ2の「VLAN」ボタンで、スイッチ1へつながるポート8を見ましょう。',
       '交換したスイッチ2のポート8が、工場出荷時のまま（VLAN 1 のアクセスポート）でした。スイッチ1と同じトランク（許可 10, 20, 99、ネイティブ 1）にします。',
     ],
     scenario: office({ sw2: { 5: ACC(10), 8: ACC(1) }, extraDevices: [{ type: 'pc', name: '営業C', x: 860, y: 580, ip: '192.168.10.22', prefix: 24, gw: '192.168.10.1', listen: [445] }], extraCables: [['営業C', 1, 'スイッチ2', 5]] }),
@@ -1305,7 +1343,7 @@ const CASES = [
     },
     hints: [
       '営業Bからファイルサーバへ ping を送り、スイッチの間のパケットの「中身」を見ましょう。行き（2階→1階）と帰り（1階→2階）で、タグはどう違いますか。',
-      '行きはタグ（VLAN 10）付きで届いていますが、帰りはタグなしで送られ、スイッチ2で捨てられています。両方のスイッチの「VLAN」タブで、ポート8のネイティブVLANを見比べましょう。',
+      '行きはタグ（VLAN 10）付きで届いていますが、帰りはタグなしで送られ、スイッチ2で捨てられています。両方のスイッチの「VLAN」ボタンで、ポート8のネイティブVLANを見比べましょう。',
       'スイッチ1はネイティブVLANが 10、スイッチ2は 1 でした。食い違っています。両側を同じ値（たとえば 1）にそろえます。',
     ],
     scenario: office({ sw1: { 8: { mode: 'trunk', allowed: [10, 20, 99], native: 10 } } }),
@@ -1333,7 +1371,7 @@ const CASES = [
     },
     hints: [
       '営業Aからファイルサーバへ ping を送りましょう。同じブロードキャストが、スイッチ1とスイッチ2の間をぐるぐる回っていませんか。',
-      'スイッチ同士が2本でつながり、輪（ループ）になっています。両方のスイッチの「STP」タブを見ましょう。',
+      'スイッチ同士が2本でつながり、輪（ループ）になっています。両方のスイッチの「STP」ボタンを見ましょう。',
       'スイッチ2の STP が「使わない」になっていました。STP を使わないスイッチは BPDU を中継しないので、スイッチ1は輪に気づけません。スイッチ2の STP を「使う」にします（冗長化のため、ケーブルは2本とも残します）。',
     ],
     scenario: office({ sw1: { 7: TRUNK_ALL }, sw2: { 7: TRUNK_ALL }, stp2: { on: false, priority: 32768 }, extraCables: [['スイッチ1', 7, 'スイッチ2', 7]] }),
@@ -1343,7 +1381,7 @@ const CASES = [
       cause: 'スイッチの間を2本のケーブルでつないで輪（ループ）ができ、スイッチ2の STP が無効だったため、輪が切れませんでした。',
       why: 'スイッチは、ブロードキャストを受け取ったポート以外の全部に送ります。輪があると、同じブロードキャストが回り続けて増え、ネットワークが使えなくなります（ブロードキャストストーム）。STP は BPDU という連絡用のフレームをやり取りして輪を見つけ、1か所のポートを止めます。STP を使わないスイッチは BPDU を中継しないので（規格どおり）、スイッチ1だけでは輪に気づけませんでした。',
       fix: 'スイッチ2の STP を有効にする。ケーブルは2本とも残し、片方が切れたら、止めていたポートが使われる。',
-      prevent: ['ネットワークの全部のスイッチで STP を有効にし、ルートブリッジにするスイッチ（コア）の優先度を小さくしておく', '冗長化の配線を足すときは、STP の設定を先に確かめ、作業後に「STP」タブで止めたポートを確かめる'],
+      prevent: ['ネットワークの全部のスイッチで STP を有効にし、ルートブリッジにするスイッチ（コア）の優先度を小さくしておく', '冗長化の配線を足すときは、STP の設定を先に確かめ、作業後に「STP」ボタンで止めたポートを確かめる'],
       exam: 'STP のルートブリッジの選び方（ブリッジIDの小さいもの）と、ポートの役割は定番の問題です。',
       refs: 'IEEE 802.1D-2004 Clause 17（RSTP）、IEEE 802.1Q（BPDU の宛先は中継しない予約アドレス。節番号は未確認）',
     },
@@ -1361,7 +1399,7 @@ const CASES = [
     },
     hints: [
       '来客Aからファイルサーバへ ping を送りましょう。届いてしまうはずです。来客Aは、社内（営業）のネットワークのアドレス 192.168.10.60 を使っています。',
-      'スイッチ2の「VLAN」タブで、来客Aのポート3と、来客Bのポート4を見比べましょう。',
+      'スイッチ2の「VLAN」ボタンで、来客Aのポート3と、来客Bのポート4を見比べましょう。',
       'ポート3が社内の VLAN 10 のままでした。来客用の VLAN 99 のアクセスポートにします（ポートを止めるのではなく、来客用として使えるようにします）。',
     ],
     scenario: office({ sw2: { 3: ACC(10) }, extraDevices: [{ type: 'pc', name: '来客A', x: 860, y: 580, ip: '192.168.10.60', prefix: 24, gw: '192.168.10.1' }], extraCables: [['来客A', 1, 'スイッチ2', 3]] }),
@@ -1379,15 +1417,15 @@ const CASES = [
 ];
 
 const TUT_STEPS = [
-  { text: '作業エリアの <strong>スイッチ1</strong>（1階）をダブルクリックして、設定ウィンドウを開きましょう。',
+  { text: '作業エリアの <strong>スイッチ1</strong>（1階）をダブルクリックして、機器の画面を開きましょう。',
     target: () => canvas.querySelector(`.device[data-id="${byName('スイッチ1')?.id}"]`),
     done: () => state.win?.devId === byName('スイッチ1')?.id },
-  { text: '設定ウィンドウの <strong>「VLAN」</strong> タブを押しましょう。ポートごとに、どのVLANに入っているかが分かります。',
+  { text: '機器の画面の <strong>「VLAN」</strong> ボタンを押しましょう。ポートごとに、どのVLANに入っているかが分かります。',
     target: () => $('tab-vlan'), done: () => state.win?.devId === byName('スイッチ1')?.id && state.win.tab === 'vlan' },
   { text: 'ポート1・3・5は VLAN 10（営業）、ポート2・6は VLAN 20（経理）、ポート8はスイッチ2への <strong>トランク</strong> です。次は2階の <strong>営業B</strong> をダブルクリックし、「通信を試す」で宛先を <strong>192.168.10.5</strong>（ファイルサーバ）にして <strong>「ping を送る」</strong> を押し、最後まで再生しましょう。',
     target: () => $('ping-btn') || canvas.querySelector(`.device[data-id="${byName('営業B')?.id}"]`),
     done: () => !!state.tut?.sawBusy && !state.busy },
-  { text: '届きました。スイッチの間を通ったパケットを「記録」から開くと、<strong>802.1Q タグ（VLAN ID 10）</strong> が付いているのが分かります。最後に、<strong>スイッチ2</strong> をダブルクリックして <strong>「STP」</strong> タブを開きましょう。',
+  { text: '届きました。スイッチの間を通ったパケットを「記録」から開くと、<strong>802.1Q タグ（VLAN ID 10）</strong> が付いているのが分かります。最後に、<strong>スイッチ2</strong> をダブルクリックして <strong>「STP」</strong> ボタンを開きましょう。',
     target: () => canvas.querySelector(`.device[data-id="${byName('スイッチ2')?.id}"]`),
     done: () => state.win?.devId === byName('スイッチ2')?.id && state.win.tab === 'stp' },
   { text: 'チュートリアルはここまでです。今はスイッチの間が1本なので、止めているポートはありません。トラブルのときは、<strong>自分のポートのVLAN → トランク（両側）→ 相手のポート</strong> の順に見ていきます。次は <strong>ケース</strong> に挑戦してみましょう。',
@@ -1823,7 +1861,7 @@ const REPORTS = {
     ],
     prevent: [
       ['tech', 'ネットワークの全部のスイッチで STP を有効にし、コアのスイッチの優先度を小さくしてルートブリッジにする', '正しい。輪を確実に見つけられ、止めるポートも予想できます。'],
-      ['rule', '冗長化の配線を足すときは、STP の設定を先に確かめ、作業後に「STP」タブで止めたポートを確かめる手順にする', '正しい。作業の順番の問題も防げます。'],
+      ['rule', '冗長化の配線を足すときは、STP の設定を先に確かめ、作業後に「STP」ボタンで止めたポートを確かめる手順にする', '正しい。作業の順番の問題も防げます。'],
       ['tech', '2本目のケーブルを抜いて、1本に戻す', '違う。冗長化の目的が果たせません。'],
       ['tech', 'スイッチ1の STP も無効にする', '違う。輪を止める仕組みがなくなります。'],
       ['rule', '問題が起きたら、全部のスイッチの電源を入れ直す決まりにする', '違う。輪が残っている限り、またストームが起きます。'],
@@ -1888,7 +1926,7 @@ const state = {
   tut: null,       // チュートリアル { i, sawBusy }
   msg: null,
   lastDst: {},
-  win: null,       // 設定ウィンドウ { devId, tab }
+  win: null,       // 機器の画面 { devId, tab }
   winPos: null,
   logMode: 'simple',
   progress: loadProgress(),
@@ -4076,7 +4114,7 @@ function sidePanel(d) {
     ${inCase() ? '' : `<button class="remove-btn" id="remove-btn" ${dis}>${esc(d.name)} を取り除く</button>`}`;
 }
 
-/* ===== 設定ウィンドウの中身（タブごと） ===== */
+/* ===== 機器の画面の中身（タブごと） ===== */
 const WIN_TABS = {
   host: [['cfg', '基本設定'], ['comm', '通信を試す'], ['arp', 'ARP表'], ['about', '説明']],
   router: [['ports', 'ポートの設定'], ['routes', '経路表'], ['arp', 'ARP表'], ['about', '説明']],
@@ -4705,7 +4743,7 @@ function winBody(d, tab) {
         <select id="f-prefix" name="prefix" ${adis}>${prefixOptions(i.prefix, HOST_PREFIXES)}</select>
         <label for="f-gw">デフォルトゲートウェイ</label>
         <input id="f-gw" name="gw" value="${esc(d.gw)}" placeholder="例：192.168.1.1（空でもよい）" ${adis}>
-        ${auto ? `<span class="lbl">DHCPで受け取った情報</span><div>${d.lease ? `DHCPサーバ ${d.lease.server} から受け取り済み（貸し出し期間 ${Math.round(d.lease.lease / 3600)} 時間）` : i.ip.startsWith('169.254.') ? '受け取れなかったので、仮のアドレス（リンクローカルアドレス）を使っています' : 'まだ受け取っていません（「通信を試す」タブで受け取れます）'}</div>` : ''}
+        ${auto ? `<span class="lbl">DHCPで受け取った情報</span><div>${d.lease ? `DHCPサーバ ${d.lease.server} から受け取り済み（貸し出し期間 ${Math.round(d.lease.lease / 3600)} 時間）` : i.ip.startsWith('169.254.') ? '受け取れなかったので、仮のアドレス（リンクローカルアドレス）を使っています' : 'まだ受け取っていません（「通信を試す」ボタンで受け取れます）'}</div>` : ''}
         <label for="f-listen">待ち受けるTCPポート</label>
         <input id="f-listen" name="listen" value="${esc(d.listen.join(', '))}" placeholder="例：80, 443（空でもよい）" ${dis}>
         ${FEAT.web && d.type === 'pc' ? `<label for="f-proxy">プロキシ（アドレス:ポート）</label>
@@ -4739,7 +4777,7 @@ function winBody(d, tab) {
       </div>
       ${state.lastTrace && state.lastTrace.devId === d.id ? traceTableHtml(state.lastTrace) : ''}
       ${destList(d)}
-      <div class="note"><strong>ヒント：</strong>このウィンドウを開いたままでも、作業エリアでパケットの動きを見られます。じゃまなときは「たたむ」を押すか、上の帯をドラッグしてずらしてください。</div>`;
+      <div class="note"><strong>ヒント：</strong>この画面を開いたままでも、左の作業エリアでパケットの動きを見られます。作業エリアを広く使いたいときは「たたむ」を押してください。</div>`;
   } else if (tab === 'arp') {
     html += arpTableHtml(d) + INFO.arp;
   } else if (tab === 'ports') {
@@ -4965,7 +5003,7 @@ function renderInfo() {
   }
 }
 
-/* ===== 設定ウィンドウを開く・閉じる・描く ===== */
+/* ===== 機器の画面を開く・閉じる・描く ===== */
 const win = $('win'), winBodyEl = $('win-body');
 
 function openWindow(devId, tab) {
@@ -4978,18 +5016,95 @@ function openWindow(devId, tab) {
   state.win = { devId, tab: tab || tabsOf(d)[0][0] };
   render();
   if (first) placeWindow();
-  winBodyEl.querySelector('input:not([disabled]), select:not([disabled])')?.focus();
+  winBodyEl.querySelector('input:not([disabled]), select:not([disabled])')?.focus({ preventScroll: true });
 }
 function closeWindow() { state.win = null; renderWindow(); updateTutorial(); }
+// 機器の画面は作業エリアの右の列に並ぶ（重ならない）。作業エリアが狭くなるので、開いた機器が見える所までスクロールする
 function placeWindow() {
-  if (state.winPos) { win.style.left = state.winPos.x + 'px'; win.style.top = state.winPos.y + 'px'; return; }
-  // 作業エリアの右（説明の欄の上）に寄せる。幅は画面の45%（600〜860px）にして、左の欄（問い合わせ・道具箱）を隠さない
-  if (window.innerWidth > 900) win.style.width = Math.round(Math.min(860, Math.max(600, window.innerWidth * 0.45))) + 'px';
-  const x = Math.max(8, window.innerWidth - win.offsetWidth - 16);
-  const y = Math.max(8, Math.min(96, window.innerHeight - win.offsetHeight - 8));
-  win.style.left = x + 'px';
-  win.style.top = y + 'px';
+  const el = state.win && canvas.querySelector(`.device[data-id="${state.win.devId}"]`);
+  const wrap = $('canvas-wrap');
+  if (!el || !wrap) return;
+  const er = el.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+  if (er.right > wr.right) wrap.scrollLeft += er.right - wr.right + 24;
+  else if (er.left < wr.left) wrap.scrollLeft -= wr.left - er.left + 24;
 }
+
+/* ===== 機器の中身の図 =====
+   機器を「部品」に分けて、上（人・ソフトの側）から下（ケーブルの側）へ並べる。
+   各部品の行に、その部品の設定・表を開くボタン（タブ）を置く。今の値（IPアドレス・MACアドレス・覚えた数など）も見せる */
+const PART_COLOR = { app: '#7a1f6e', os: '#0a4a8a', nic: '#5c4400', port: '#1d6b3a', brain: '#0a4a8a', l3: '#7a1f6e', func: '#8a3a00', about: '#3d4650' };
+function portsStrip(d) {
+  const n = TYPES[d.type].ports;
+  let h = '<div class="anat-ports">';
+  for (let p = 1; p <= n; p++) {
+    const c = cableAt(d.id, p), dn = (d.down || []).includes(p);
+    const cls = dn ? 'off' : c ? 'on' : '';
+    const tip = dn ? '無効' : c ? peerText(d, p) : 'つながっていません';
+    h += `<span class="anat-port ${cls}" title="${esc(`${portName(d, p)}：${tip}`)}">${d.type === 'switch' ? 'P' : ''}${p}${dn ? '×' : ''}</span>`;
+  }
+  return h + '</div>';
+}
+function partsOf(d) {
+  const has = new Set(tabsOf(d).map(([id]) => id));
+  const pick = (...ids) => ids.filter(id => has.has(id));
+  const parts = [];
+  if (isHost(d)) {
+    const i = d.ifaces[0];
+    parts.push({ k: 'app', name: 'アプリ（ソフト）', desc: '通信を始めたり（ping・Webを開くなど）、届いた通信を受け付けたりするプログラム。サーバの仕事もここ',
+      val: `待ち受けるTCPポート：${d.listen.length ? d.listen.join(', ') : 'なし'}`,
+      tabs: pick('comm', 'dhcpd', 'pxrules', 'pxlog', 'svcacct', 'policy', 'signlog', 'sess') });
+    parts.push({ k: 'os', name: 'OS（IPの処理）', desc: '宛先が同じネットワークかを調べ、直接送るか、ゲートウェイ（ルータ）に預けるかを決める。相手のMACアドレスはARP表で調べる',
+      val: `IP ${i.ip ? `${i.ip}/${i.prefix}` : '（なし）'}　ゲートウェイ ${d.gw || '（なし）'}　ARP表 ${Object.keys(d.arp || {}).length}件`,
+      tabs: pick('cfg', 'arp') });
+    parts.push({ k: 'nic', name: 'LANカード', desc: 'データを電気（光）の信号にして送り出す部品。工場で決まった番号（MACアドレス）を持つ',
+      val: `MAC ${i.mac}`, tabs: [] });
+    parts.push({ k: 'port', name: 'ポート（差し込み口）', desc: 'LANケーブルを挿す穴。この先はスイッチなどにつながる',
+      strip: true, tabs: pick('panel') });
+  } else if (d.type === 'switch') {
+    if (isL3(d) || has.has('svi')) parts.push({ k: 'l3', name: 'ルーティングの部品（L3スイッチ）', desc: 'VLANどうしをつなぐ。VLANインタフェースのIPアドレスが、そのVLANのPCのゲートウェイになる',
+      val: `VLANインタフェース ${(d.ifaces || []).filter(x => x.vlan != null).length}個`, tabs: pick('svi', 'routes', 'sviacl', 'arp') });
+    parts.push({ k: 'brain', name: '転送の頭脳', desc: '届いたフレームの「送信元MACアドレスと受け取ったポート」を覚え（MACアドレス表）、宛先MACアドレスを見て、どのポートから出すかを決める。IPアドレスは見ない',
+      val: `覚えたMACアドレス ${Object.keys(d.macTable || {}).length}件`, tabs: pick('mac', 'vlan', 'stp', 'snoop') });
+    parts.push({ k: 'port', name: 'ポートの列', desc: 'LANケーブルを挿す穴が並ぶ。ポートごとに、有効・無効やVLANを決める',
+      strip: true, tabs: pick('panel', 'portlist') });
+  } else {
+    const f = pick('nat', 'acl', 'vpn', 'ra', 'log');
+    if (f.length) parts.push({ k: 'func', name: '追加の機能', desc: '中継するパケットを書き換える（NAT）・止める（フィルタ）・暗号化して運ぶ（VPN）など',
+      tabs: f });
+    parts.push({ k: 'brain', name: '中継の頭脳', desc: '届いたパケットの宛先IPアドレスを経路表と見比べ、どのポートから、次にどこへ送るかを決める。送る相手のMACアドレスはARP表で調べる',
+      val: `経路表 ${(d.routes || []).length}件（つながっているネットワークは自動で載る）`, tabs: pick('routes', 'arp') });
+    parts.push({ k: 'port', name: 'ポート', desc: 'ポートごとに別のネットワークにつながり、それぞれ自分のIPアドレスを持つ',
+      val: d.ifaces.filter(x => x.ip).map(x => `${portName(d, x.port)} ${x.ip}/${x.prefix}`).join('　') || 'IPアドレスはまだありません',
+      strip: true, tabs: pick('panel', 'ports') });
+  }
+  // どの部品にも入らなかったタブ（説明など）
+  const used = new Set(parts.flatMap(p => p.tabs));
+  const rest = [...has].filter(id => !used.has(id));
+  if (rest.length) parts.push({ k: 'about', name: 'この機器について', desc: '', tabs: rest });
+  return parts;
+}
+function anatomyHtml(d) {
+  const label = Object.fromEntries(tabsOf(d));
+  const cur = state.win.tab;
+  const parts = partsOf(d);
+  const body = parts.filter(p => p.k !== 'about');
+  let h = `<p class="anat-lead"><strong>${esc(labelOf(d))}の中身</strong>（上がソフトの側、下がケーブルの側）。ボタンで、その部品の設定や表を下に開きます。</p>`;
+  parts.forEach((p, n) => {
+    const num = p.k === 'about' ? 'i' : String(n + 1);
+    const isCur = p.tabs.includes(cur);
+    h += `<div class="anat-part${isCur ? ' cur' : ''}" role="none" style="--part:${PART_COLOR[p.k]}">
+      <span class="anat-num" aria-hidden="true">${num}</span>
+      <span class="anat-name">${p.name}</span>
+      ${p.desc && (isCur || !p.tabs.length) ? `<p class="anat-desc">${p.desc}</p>` : p.desc ? `<details class="anat-more"><summary>何をする部品？</summary><p class="anat-desc">${p.desc}</p></details>` : ''}
+      ${p.val ? `<p class="anat-val">${esc(p.val)}</p>` : ''}
+      ${p.strip ? `<div>${portsStrip(d)}</div>` : ''}
+      ${p.tabs.length ? `<div class="anat-btns" role="none">${p.tabs.map(id => `<button role="tab" id="tab-${id}" aria-selected="${id === cur}" data-tab="${id}">${label[id]}</button>`).join('')}</div>` : ''}
+    </div>`;
+    if (p.k !== 'about' && n < body.length - 1) h += '<div class="anat-down" aria-hidden="true">↓</div>';
+  });
+  return h;
+}
+function partOfTab(d, tab) { return partsOf(d).find(p => p.tabs.includes(tab)); }
 
 winBodyEl.addEventListener('input', (e) => { if (e.target.name) e.target.dataset.dirty = '1'; });
 winBodyEl.addEventListener('change', (e) => { if (e.target.name) e.target.dataset.dirty = '1'; });
@@ -5003,7 +5118,9 @@ function renderWindow() {
   const d = state.win && byId(state.win.devId);
   if (!d) state.win = null;
   const paneShown = state.view === 'home' || (state.view === 'case' && !state.caseId);
-  if (!d || paneShown) { win.hidden = true; win.dataset.key = ''; return; }
+  if (!d || paneShown) { win.hidden = true; win.dataset.key = ''; $('layout').classList.remove('dev-on', 'dev-min'); return; }
+  $('layout').classList.add('dev-on');
+  $('layout').classList.toggle('dev-min', win.classList.contains('min'));
 
   const tabs = tabsOf(d);
   if (!tabs.some(([id]) => id === state.win.tab)) state.win.tab = tabs[0][0];
@@ -5017,9 +5134,14 @@ function renderWindow() {
   win.hidden = false;
   win.dataset.key = key;
   $('win-title').textContent = d.name === labelOf(d) ? d.name : `${d.name}（${labelOf(d)}）`;
-  $('win-tabs').innerHTML = tabs.map(([id, label]) =>
-    `<button role="tab" id="tab-${id}" aria-selected="${id === state.win.tab}" data-tab="${id}">${label}</button>`).join('');
-  winBodyEl.innerHTML = winBody(d, state.win.tab);
+  $('win-tabs').innerHTML = anatomyHtml(d);
+  { // 開いている部品が、中身の図の見える所に来るようにする
+    const t = $('win-tabs'), c = t.querySelector('.anat-part.cur');
+    if (c) t.scrollTop = Math.max(0, c.offsetTop - t.offsetTop - t.clientHeight + c.offsetHeight + 12);
+  }
+  const part = partOfTab(d, state.win.tab);
+  const tabLabel = Object.fromEntries(tabs)[state.win.tab];
+  winBodyEl.innerHTML = (part && part.k !== 'about' ? `<p class="win-now">いま開いているもの：<strong>${part.name}</strong> の「${tabLabel}」</p>` : '') + winBody(d, state.win.tab);
   for (const [name, v] of Object.entries(keep)) {
     const el = winBodyEl.querySelector(`[name="${name}"]`);
     if (el && !el.disabled) { el.value = v; el.dataset.dirty = '1'; }
@@ -5038,29 +5160,8 @@ $('win-min').onclick = () => {
   win.classList.toggle('min', min);
   $('win-min').textContent = min ? '広げる' : 'たたむ';
   $('win-min').setAttribute('aria-expanded', String(!min));
+  $('layout').classList.toggle('dev-min', min);
 };
-$('win-head').addEventListener('pointerdown', (e) => {
-  if (e.target.closest('button')) return;
-  const head = $('win-head');
-  const r = win.getBoundingClientRect();
-  const ox = e.clientX - r.left, oy = e.clientY - r.top;
-  head.setPointerCapture(e.pointerId);
-  const move = (ev) => {
-    const x = Math.min(Math.max(0, ev.clientX - ox), window.innerWidth - 120);
-    const y = Math.min(Math.max(0, ev.clientY - oy), window.innerHeight - 48);
-    win.style.left = x + 'px';
-    win.style.top = y + 'px';
-    state.winPos = { x, y };
-  };
-  const up = () => {
-    head.removeEventListener('pointermove', move);
-    head.removeEventListener('pointerup', up);
-    head.removeEventListener('pointercancel', up);
-  };
-  head.addEventListener('pointermove', move);
-  head.addEventListener('pointerup', up);
-  head.addEventListener('pointercancel', up);
-});
 
 function setMsg(d, kind, text) { state.msg = { devId: d.id, kind, text }; }
 
@@ -5154,7 +5255,7 @@ function bindWindow(d) {
   }
 }
 
-// NAT・フィルタ・DHCP・スヌーピングの設定ウィンドウの操作
+// NAT・フィルタ・DHCP・スヌーピングの機器の画面の操作
 function bindFeatures(d) {
   if (FEAT.phys) bindPhys(d);
   if (FEAT.vlan) bindVlan(d);
@@ -5422,7 +5523,7 @@ function savePc(d, fd) {
   if (FEAT.dhcp && fd.get('mode') === 'dhcp') {
     const was = d.dhcp;
     d.dhcp = true; d.listen = listen;
-    if (!was) { i.ip = ''; d.gw = ''; d.lease = null; log(`${d.name} を、IPアドレスをDHCPで自動で受け取る設定にしました。「通信を試す」タブの「IPアドレスを受け取り直す」で受け取ります。`); }
+    if (!was) { i.ip = ''; d.gw = ''; d.lease = null; log(`${d.name} を、IPアドレスをDHCPで自動で受け取る設定にしました。「通信を試す」ボタンの「IPアドレスを受け取り直す」で受け取ります。`); }
     setMsg(d, 'ok', '保存しました。');
     return;
   }
@@ -5708,7 +5809,7 @@ function renderPane() {
       <h3>画面の見方</h3>
       <ul>
         <li><strong>作業エリア</strong>：機器とケーブル。パケットが色つきの札で動き、機器の上の <strong>吹き出し</strong> に、その機器がしたことが出ます</li>
-        <li><strong>設定ウィンドウ</strong>：機器をダブルクリックで開きます。設定・通信・各種の表をタブで切り替えます</li>
+        <li><strong>機器の画面</strong>：機器をダブルクリックで開きます。作業エリアの右に、機器の中身（部品）が出ます。部品の行のボタンで、その部品の設定や表を開きます</li>
         <li><strong>記録</strong>：ふだんは「かんたん表示」（どこからどこへ何が流れたか）。「くわしく表示」で各機器の判断を文章で読めます</li>
       </ul>`;
     pane.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => setView(b.dataset.go); });
@@ -5885,7 +5986,7 @@ function updateTutorial() {
   const el = s.target();
   if (el) {
     el.classList.add('tut-target');
-    // 光らせる場所が画面の外にあるときは、そこまでスクロールする（設定ウィンドウの中はスクロールしない）
+    // 光らせる場所が画面の外にあるときは、そこまでスクロールする（機器の画面の中はスクロールしない）
     if (!el.closest('.win')) {
       const rc = el.getBoundingClientRect();
       if (rc.bottom < 0 || rc.top > window.innerHeight) el.scrollIntoView({ block: 'center' });
@@ -6314,7 +6415,7 @@ function runSelfTest() {
     }
     openWindow(state.devices.find(d => !d.disguise).id);
     { const wr = win.getBoundingClientRect(), pr = $('case-panel').getBoundingClientRect();
-      check('案内：設定ウィンドウは右に寄せ、問い合わせの欄を隠さない', window.innerWidth < 1000 || wr.left >= pr.right, `${Math.round(wr.left)} / ${Math.round(pr.right)}`); }
+      check('案内：機器の画面は右に寄せ、問い合わせの欄を隠さない', window.innerWidth < 1000 || wr.left >= pr.right, `${Math.round(wr.left)} / ${Math.round(pr.right)}`); }
     closeWindow();
     $('report-btn').click();
     { const lis = [...$('case-panel').querySelectorAll('.checklist li')];
@@ -6348,6 +6449,24 @@ function runSelfTest() {
     $('win-min').click();
     closeWindow();
     check('ウィンドウを閉じられる', win.hidden);
+
+    // 機器の画面：作業エリアの右に並び、地図と重ならない。機器の中身の図で、どのボタンもどれか1つの部品に入る
+    {
+      const kinds = ['pc', 'switch', 'router'].map(t => state.devices.find(x => x.type === t)).filter(Boolean);
+      for (const dv of kinds) {
+        openWindow(dv.id);
+        const wr = win.getBoundingClientRect(), cr = $('canvas-wrap').getBoundingClientRect();
+        check(`機器の画面（${labelOf(dv)}）：地図と重ならない`, window.innerWidth < 1100 || wr.left >= cr.right - 1, `${Math.round(wr.left)} / ${Math.round(cr.right)}`);
+        const tabIds = tabsOf(dv).map(([id]) => id), inParts = partsOf(dv).flatMap(p => p.tabs);
+        check(`機器の画面（${labelOf(dv)}）：どのボタンも、ちょうど1つの部品に入る`, tabIds.length === inParts.length && tabIds.every(id => inParts.filter(x => x === id).length === 1));
+        check(`機器の画面（${labelOf(dv)}）：部品が上から下へ2つ以上並ぶ`, $('win-tabs').querySelectorAll('.anat-part').length >= 2);
+        const last = tabIds[tabIds.length - 2] || tabIds[0];
+        $('tab-' + last).click();
+        check(`機器の画面（${labelOf(dv)}）：押した部品が光り、本文に部品の名前が出る`, !!$('tab-' + last).closest('.anat-part.cur') && (winBodyEl.querySelector('.win-now')?.textContent || '').includes(partOfTab(dv, last).name));
+      }
+      closeWindow();
+      check('機器の画面：閉じると、作業エリアが元の広さに戻る', !$('layout').classList.contains('dev-on'));
+    }
 
     setView('case');
     check('ケース一覧が出る', $('pane').querySelectorAll('[data-case]').length === CASES.length && CASES.length === 6);
@@ -6420,7 +6539,7 @@ function runSelfTest() {
         setLogMode(mode);
         for (const n of nodesOf().slice()) {
           openWindow(n.id);
-          for (const b of [...document.querySelectorAll('#win-tabs button')]) { b.click(); audit('設定ウィンドウ「' + (n.name || n.id) + '」の「' + b.textContent.trim() + '」'); }
+          for (const b of [...document.querySelectorAll('#win-tabs button')]) { b.click(); audit('機器の画面「' + (n.name || n.id) + '」の「' + b.textContent.trim() + '」'); }
         }
       }
       closeWindow?.();
