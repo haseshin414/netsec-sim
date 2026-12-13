@@ -273,6 +273,10 @@
   .wires .cable:focus-visible .wire { stroke: var(--select); stroke-width: 6; }
   .wires .port-label, .packets text { font-size: 15px; font-weight: bold; pointer-events: none; }
   .wires .port-label { fill: var(--text); paint-order: stroke; stroke: #ffffff; stroke-width: 5px; }
+  .wires .port-label.p-in { fill: #0a4a8a; stroke: #cfe0f5; stroke-width: 9px; }
+  .wires .port-label.p-out { fill: #14532b; stroke: #c8ead2; stroke-width: 9px; }
+  .wires .port-label.p-drop { fill: #a61b1b; stroke: #f7d4d4; stroke-width: 9px; }
+  .lg-in { color: #0a4a8a; } .lg-out { color: #14532b; } .lg-drop { color: #a61b1b; }
   .wires .preview { stroke: var(--accent); stroke-width: 4; stroke-dasharray: 8 6; }
   .packets text { fill: #ffffff; }
 
@@ -428,35 +432,45 @@
   #log.simple .detail-only { display: none; }
   #log:not(.simple) .simple-only { display: none; }
 
-  /* ===== 設定ウィンドウ（動かせる・大きさを変えられる） ===== */
+  /* ===== 機器の画面（作業エリアの右に並べる。地図を隠さない） ===== */
   .win {
-    position: fixed;
-    z-index: 200;
-    left: 2rem;
-    top: 6rem;
-    width: min(860px, 96vw);
-    height: min(620px, 86vh);
-    min-width: 340px;
-    min-height: 280px;
+    grid-area: dev;
+    position: sticky;
+    top: 0.5rem;
+    align-self: start;
+    z-index: 20;
+    max-height: calc(100vh - 1rem);
+    min-width: 0;
     display: flex;
     flex-direction: column;
     background: var(--surface);
     border: 3px solid var(--accent);
     border-radius: var(--radius);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
-    resize: both;
     overflow: hidden;
   }
+  .win[hidden] { display: none; }
+  .layout.dev-on {
+    grid-template-columns: 13rem minmax(0, 1fr) minmax(24rem, 30rem);
+    grid-template-rows: 1fr auto auto;
+    grid-template-areas: "tools work dev" "info info info" "log log log";
+  }
+  .layout.case-layout.dev-on, .layout.case-layout.dev-on.dev-min {
+    grid-template-columns: 17rem minmax(0, 1fr) minmax(24rem, 30rem);
+    grid-template-rows: 1fr auto auto;
+    grid-template-areas: "tools work dev" "info info info" "log log log";
+  }
+  .layout.case-layout.dev-on .canvas-wrap { min-height: 36rem; }
+  .layout.dev-on.dev-min { grid-template-columns: 13rem minmax(0, 1fr) 14rem; }
+  .layout.case-layout.dev-on.dev-min { grid-template-columns: 17rem minmax(0, 1fr) 14rem; }
+  .layout.dev-on .info { max-height: 24rem; }
   .win-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.8rem;
+    gap: 0.5rem 0.8rem;
     background: var(--accent);
     color: #ffffff;
     padding: 0.5rem 0.6rem 0.5rem 1rem;
-    cursor: move;
-    touch-action: none;
-    user-select: none;
   }
   .win-head h2 { flex: 1; margin: 0; font-size: 1.25rem; color: #ffffff; border: none; padding: 0; }
   .win-head small { font-weight: normal; font-size: 0.85rem; }
@@ -470,30 +484,74 @@
     color: #ffffff;
     cursor: pointer;
   }
-  .win-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-    padding: 0.6rem 1rem 0;
+  /* 機器の中身の図：部品ごとに1行。行の中のボタンが、その部品の設定・表を開く */
+  .win-tabs.anat {
+    display: block;
+    padding: 0.6rem 0.8rem;
     border-bottom: 3px solid var(--accent);
-    background: var(--accent-bg);
+    background: #f4f6f8;
+    max-height: 40vh;
+    overflow-y: auto;
   }
+  .anat-lead { margin: 0 0 0.4rem; font-size: 1rem; }
+  .anat-part {
+    display: grid;
+    grid-template-columns: 1.4rem 1fr;
+    gap: 0 0.6rem;
+    border: 2px solid #9aa5b0;
+    border-left: 8px solid var(--part, #5b6670);
+    border-radius: 6px;
+    background: #ffffff;
+    padding: 0.35rem 0.6rem;
+    margin: 0 0 0.35rem;
+  }
+  .anat-part.cur { border-color: var(--part, #5b6670); box-shadow: 0 0 0 2px var(--part, #5b6670); }
+  .anat-num { grid-row: span 3; font-weight: bold; font-size: 1.1rem; color: var(--part, #5b6670); }
+  .anat-name { font-weight: bold; }
+  .anat-desc { font-size: 1rem; margin: 0; }
+  .anat-val { font-size: 1rem; margin: 0.1rem 0 0; font-family: Consolas, "BIZ UDGothic", monospace; overflow-wrap: anywhere; }
+  .anat-btns { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.3rem; }
+  .anat-down { text-align: center; color: #5b6670; font-size: 1rem; margin: -0.2rem 0 0.15rem; line-height: 1.2; }
+  .anat-more summary { cursor: pointer; color: var(--accent); font-size: 1rem; }
+  .anat-more[open] summary { margin-bottom: 0.1rem; }
+  .anat-num { grid-row: span 6; }
   .win-tabs button {
     font: inherit;
+    font-size: 1rem;
     font-weight: bold;
-    padding: 0.45rem 1.1rem;
+    padding: 0.25rem 0.8rem;
     border: 2px solid var(--accent);
-    border-bottom: none;
-    border-radius: var(--radius) var(--radius) 0 0;
+    border-radius: var(--radius);
     background: var(--surface);
     color: var(--accent);
     cursor: pointer;
   }
   .win-tabs button[aria-selected="true"] { background: var(--accent); color: #ffffff; }
+  .anat-ports { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.15rem; }
+  .anat-port { min-width: 2.4rem; text-align: center; border: 2px solid #5b6670; border-radius: 3px; font-size: 1rem; line-height: 1.4; background: #ffffff; color: #111111; }
+  .anat-port.on { background: #d8f0df; border-color: #1d6b3a; }
+  .anat-port.off { background: #eceff2; color: #3d4650; border-style: dashed; }
+  .anat-port.nolink { background: #fdeaea; border-color: #a61b1b; border-style: dashed; color: #111111; }
+  .anat-legend { font-size: 1rem; margin: 0.15rem 0 0; color: #3d4650; }
+  button.anat-port { font: inherit; font-size: 1rem; font-weight: bold; cursor: pointer; padding: 0 0.2rem; }
+  button.anat-port:hover { outline: 2px solid var(--accent); }
+  .anat-port.is-sel { outline: 3px solid var(--accent); outline-offset: 1px; }
+  /* スイッチの中の処理（5つの段階） */
+  .sw-now { border: 3px solid #a33a00; border-radius: 6px; padding: 0.3rem 0.7rem 0.5rem; margin: 0 0 0.8rem; background: #fff8f2; }
+  .sw-now h3 { margin: 0.2rem 0 0.3rem; color: #8a3a00; }
+  .sw-pipe { list-style: none; margin: 0.3rem 0; padding: 0; }
+  .sw-st { display: grid; grid-template-columns: 9.5rem 1fr; gap: 0.5rem; padding: 0.25rem 0.5rem; border-left: 6px solid #1d6b3a; margin: 0 0 0.2rem; background: #ffffff; }
+  .sw-st-name { font-weight: bold; }
+  .sw-st.drop { border-left-color: #a61b1b; background: #fdeaea; }
+  .sw-st.stop { border-left-color: #0a4a8a; background: #e3eefa; }
+  .sw-st.skip { border-left-color: #9aa5b0; color: #3d4650; }
+  .sw-rec { border: 1px solid #9aa5b0; border-radius: 6px; margin: 0.3rem 0; padding: 0.2rem 0.6rem; }
+  .sw-rec summary { cursor: pointer; }
+  .sw-port-list { margin: 0.2rem 0; padding-left: 1.3rem; }
   .win-body { flex: 1; overflow: auto; padding: 1rem 1.25rem 1.5rem; }
   .win-body h3 { font-size: 1.1rem; margin: 1.2rem 0 0.4rem; }
   .win-body h3:first-child { margin-top: 0; }
-  .win.min { height: auto !important; min-height: 0; resize: none; }
+  .win-now { margin: 0 0 0.8rem; padding: 0.4rem 0.7rem; background: var(--accent-bg); border-radius: 6px; }
   .win.min .win-tabs, .win.min .win-body, .win.min .win-head small { display: none; }
 
   .cfg-grid {
@@ -541,10 +599,12 @@
 
   /* 画面が狭いとき（スマホなど）は縦に並べる */
   @media (max-width: 1100px) {
-    .layout, .layout.no-tools, .layout.case-layout {
+    .layout, .layout.no-tools, .layout.case-layout, .layout.dev-on, .layout.case-layout.dev-on, .layout.dev-on.dev-min, .layout.case-layout.dev-on.dev-min {
       grid-template-columns: 1fr;
-      grid-template-areas: "tools" "work" "info" "log";
+      grid-template-rows: auto;
+      grid-template-areas: "tools" "work" "dev" "info" "log";
     }
+    .win { position: static; max-height: none; }
     .tools ul { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
   }
   /* 見やすさ：本文の文字は18px以上、図の中のラベル（機器の箱・凡例・時刻）は15px以上（自動テストで確かめる） */
@@ -744,6 +804,7 @@
       <span class="chip" style="background:#6a1b9a">TCP</span>
       <span class="chip" style="background:#a61b1b">ICMPエラー</span>
       <span>／機器をダブルクリックで設定を開く</span>
+      <span id="legend-ports" hidden>／スイッチのポート番号の横：<strong class="lg-in">入</strong>＝受け取った　<strong class="lg-out">出</strong>＝送り出した　<strong class="lg-drop">捨</strong>＝受け取って捨てた</span>
     </div>
     <div class="guide floating" id="guide" role="status" hidden></div>
     <div class="canvas-wrap" id="canvas-wrap">
@@ -776,19 +837,19 @@
     </ol>
   </section>
 
+  <!-- 機器の画面（機器をダブルクリックすると、作業エリアの右に開く。地図を隠さない） -->
+  <section class="win" id="win" aria-labelledby="win-title" hidden>
+    <div class="win-head" id="win-head">
+      <h2 id="win-title"></h2>
+      <button class="win-close" id="win-min" aria-expanded="true">たたむ</button>
+      <button class="win-close" id="win-close" aria-label="機器の画面を閉じる">閉じる</button>
+    </div>
+    <div class="win-tabs anat" id="win-tabs" role="tablist" aria-label="機器の中身と、部品ごとの設定・表"></div>
+    <div class="win-body" id="win-body"></div>
+  </section>
+
 </main>
 
-<!-- 設定ウィンドウ（機器をダブルクリックすると開く） -->
-<div class="win" id="win" role="dialog" aria-labelledby="win-title" hidden>
-  <div class="win-head" id="win-head">
-    <h2 id="win-title"></h2>
-    <small>ここをドラッグで移動／右下の角で大きさを変更</small>
-    <button class="win-close" id="win-min" aria-expanded="true">たたむ</button>
-    <button class="win-close" id="win-close" aria-label="設定ウィンドウを閉じる">閉じる</button>
-  </div>
-  <div class="win-tabs" id="win-tabs" role="tablist" aria-label="表示の切り替え"></div>
-  <div class="win-body" id="win-body"></div>
-</div>
 
 <script>
 'use strict';
@@ -904,7 +965,7 @@ const INFO = {
     <ul>
       <li>Tabキーで機器やケーブルを選ぶ／Enterキーで設定を開く</li>
       <li>矢印キーで機器を1マスずつ動かす／Deleteキーで取り除く</li>
-      <li>Escキーでケーブルモードや設定ウィンドウを閉じる</li>
+      <li>Escキーでケーブルモードや機器の画面を閉じる</li>
     </ul>
     <div class="note"><strong>注意：</strong>ブラウザの中だけで動く疑似シミュレーションです。本物の通信は一切行いません。</div>
     <p class="source">用語と説明の順番：${BOOK}に準拠</p>
@@ -938,7 +999,7 @@ const INFO = {
       <li><strong>フラッディング</strong>：宛先が表にない、または全員宛て（ブロードキャスト）なら、受け取ったポート以外の全ポートに送る</li>
       <li><strong>フィルタリング</strong>：宛先が受け取ったのと同じポートの先にいるなら、送らない</li>
     </ul>
-    <p>設定ウィンドウの「ポートの一覧」で、ポートを <strong>無効</strong> にできます。無効のポートはフレームを送りも受けもしません。</p>
+    <p>機器の画面の「ポートの一覧」で、ポートを <strong>無効</strong> にできます。無効のポートはフレームを送りも受けもしません。</p>
     <div class="note"><strong>単純化：</strong>ポート数は8つです。MACアドレス表の有効期限（IEEE 802.1Dの推奨値は300秒）は再現せず、「表を消す」を押すか、そのポートのリンクが切れるまで残ります。スイッチ同士が輪（ループ）になると、ブロードキャストが回り続けます（ブロードキャストストーム）。これを防ぐSTP（スパニングツリー）は再現していないため、パケットの数が上限に届いた時点で計算を止めます。</div>
     <p class="source">根拠：IEEE 802.1D（MACブリッジ。学習・転送・フィルタリングと、STP）<br>書籍：${BOOK} 3章 データリンク（章番号は目安）</p>
   `,
@@ -1365,7 +1426,7 @@ const state = {
   tut: null,       // チュートリアル { i, sawBusy }
   msg: null,
   lastDst: {},
-  win: null,       // 設定ウィンドウ { devId, tab }
+  win: null,       // 機器の画面 { devId, tab }
   winPos: null,
   logMode: 'simple',
   progress: loadProgress(),
@@ -1699,6 +1760,7 @@ function togglePort(d, p) {
 
 /* ===== サンプル・ケースを読み込む ===== */
 function loadScenario(scn, quiet = false) {
+  state.swHist = [];
   state.devices = [];
   state.cables = [];
   state.selected = null;
@@ -1783,7 +1845,7 @@ function hasSwitchLoop(W) {
 }
 
 function simulate(W, action) {
-  const out = { logs: [], hops: [], effects: [], maxT: 0, result: { ok: false, text: '' }, notes: [], storm: false };
+  const out = { logs: [], hops: [], effects: [], maxT: 0, result: { ok: false, text: '' }, notes: [], storm: false, sw: [] };
   const dev = (id) => W.devices.find(d => d.id === id);
   const q = [];
   let seqNo = 0, now = 0, count = 0;
@@ -1831,31 +1893,44 @@ function simulate(W, action) {
   }
 
   // --- スイッチ ---
+  // スイッチの中の処理を、段階ごとに記録する（機器の画面の「中の処理」で見せる。動きには影響しない）
+  function swRec(t, d, port, f) {
+    const rec = { t, devId: d.id, inPort: port, tagIn: null, f: { type: f.type, src: f.src, dst: f.dst, label: pktLabel(f).text }, stp: null, vlan: null, learn: null, snoop: null, svi: null, look: null, out: [], end: null };
+    out.sw.push(rec);
+    return rec;
+  }
   function switchRx(t, d, port, f) {
+    const rec = swRec(t, d, port, f);
     if (d.macTable[f.src] !== port) {
       const moved = d.macTable[f.src] !== undefined;
+      rec.learn = moved ? 'moved' : 'new';
       d.macTable[f.src] = port;
       effect(t, 'mac', d.id, f.src, port);
       L(t, `${d.name}：ポート${port}で${describe(f)}を受け取りました。送信元 ${f.src} は「ポート${port}の先にいる」とMACアドレス表に${moved ? '覚え直します（前は別のポートでした）' : '覚えます（学習）'}。`, f, 'learn', d.id, moved ? '表を覚え直す' : '送信元を表に覚える');
     } else {
+      rec.learn = 'known';
       L(t, `${d.name}：ポート${port}で${describe(f)}を受け取りました（送信元 ${f.src} はすでに表にあります）。`, f, '', d.id);
     }
     const others = cablesOf(d.id, W.cables).map(c => (c.a.dev === d.id ? c.a.port : c.b.port))
       .filter(p => p !== port && linkUpIn(W, d.id, p)).sort((a, b) => a - b);
+    const send = (p) => { rec.out.push({ port: p, tag: null }); transmit(t, d, p, f); };
+    const look = (kind, p = null) => { rec.look = { kind, port: p }; };
     const flood = (why) => {
       if (!others.length) { L(t, `${d.name}：${why}が、ほかにつながっているポートがないので、ここで止まります。`, null, 'muted', d.id, '送り先がない'); return; }
       L(t, `${d.name}：${why}ので、受け取ったポート以外の全ポート（${others.map(p => 'ポート' + p).join('、')}）へ送ります（フラッディング）。`, null, '', d.id, '全ポートへ送る');
-      others.forEach(p => transmit(t, d, p, f));
+      others.forEach(send);
     };
-    if (f.dst === BCAST) return flood('宛先が全員宛て（ブロードキャスト）です');
+    if (f.dst === BCAST) { look('bcast'); return flood('宛先が全員宛て（ブロードキャスト）です'); }
     const outPort = d.macTable[f.dst];
-    if (outPort === undefined || !cableAt(d.id, outPort, W.cables)) return flood(`宛先 ${f.dst} がMACアドレス表にありません`);
+    if (outPort === undefined || !cableAt(d.id, outPort, W.cables)) { look('miss'); return flood(`宛先 ${f.dst} がMACアドレス表にありません`); }
     if (outPort === port) {
+      look('same', outPort); rec.end = 'look';
       L(t, `${d.name}：宛先 ${f.dst} は受け取ったのと同じポート${port}の先にいるので、送り出しません（フィルタリング）。`, null, 'muted', d.id, '送らない');
       return;
     }
     L(t, `${d.name}：宛先 ${f.dst} は表で「ポート${outPort}の先」と分かるので、ポート${outPort}だけへ送ります（転送）。`, null, '', d.id, `ポート${outPort}だけへ`);
-    transmit(t, d, outPort, f);
+    look('hit', outPort);
+    send(outPort);
   }
 
   // --- ゲートウェイになりすます機器（ARPスプーフィング） ---
@@ -2155,6 +2230,7 @@ function startSim(action, title) {
   if (state.busy) return;
   if (state.mode === 'cable') setMode('normal');
   const sim = simulate(cloneWorld(false), action);
+  state.swHist = sim.sw;   // スイッチの中の処理の記録（機器の画面の「中の処理の記録」「ポート1つの詳細」で見せる）
   logSim({ t: 0, text: title, frame: null, cls: 'head' });
   state.busy = true;
   if (state.tut) state.tut.sawBusy = true;
@@ -2176,6 +2252,7 @@ function showTick(t) {
     if (e.kind === 'mac') d.macTable[e.key] = e.value;
   }
   renderBubbles(sim.logs.filter(l => l.t === t && l.tag && l.devId !== null));
+  markPorts();
   renderInfo();
   renderWindow();
   updatePlayerUI();
@@ -2241,6 +2318,7 @@ function updatePlayerUI() {
   // 通信を送る前は、再生の操作は使えない。何をすればよいかを文字で出す
   const idle = !player.sim;
   for (const id of ['play-btn', 'step-btn', 'end-btn']) $(id).hidden = idle;
+  $('legend-ports').hidden = idle || !state.devices.some(x => x.type === 'switch');
   $('speed-label').hidden = idle;
   if (idle) {
     $('tick-count').innerHTML = '<span class="idle"><strong>まず機器から通信を送ってください</strong>（機器をダブルクリック →「通信を試す」）。送ると、ここで再生・1コマずつ進められます</span>';
@@ -2345,6 +2423,35 @@ function renderDevices() {
   emptyMsg.hidden = state.devices.length > 0;
 }
 
+// 再生中：そのコマでスイッチが受け取ったポートに「入」、送り出したポートに「出」、受け取って捨てたポートに「捨」を付ける
+function markPorts() {
+  wires.querySelectorAll('.port-label.p-in, .port-label.p-out, .port-label.p-drop').forEach(el => {
+    el.classList.remove('p-in', 'p-out', 'p-drop');
+    el.querySelectorAll('.p-mark').forEach(m => m.remove());
+    el.setAttribute('text-anchor', 'middle');
+    el.setAttribute('x', el.getAttribute('data-x0'));
+  });
+  if (!player.sim) return;
+  const mark = (dev, port, cls, word) => {
+    const el = wires.querySelector(`.port-label[data-dev="${dev}"][data-port="${port}"]`);
+    if (!el || el.classList.contains('p-drop')) return;
+    el.classList.remove('p-in', 'p-out');
+    el.classList.add(cls);
+    el.querySelectorAll('.p-mark').forEach(m => m.remove());
+    const x0 = Number(el.getAttribute('data-x0')), dir = el.getAttribute('data-dir'), w = el.getComputedTextLength ? el.getComputedTextLength() : 0;
+    const ts = document.createElementNS(SVG_NS, 'tspan');
+    ts.setAttribute('class', 'p-mark');
+    // 機器が右にあるとき（ケーブルが左へ向かう）は、印を前に付けて左へ伸ばす。そうでなければ後ろに付けて右へ伸ばす
+    if (dir === 'l') { ts.textContent = word + ' '; el.insertBefore(ts, el.firstChild); el.setAttribute('text-anchor', 'end'); el.setAttribute('x', x0 + w / 2); }
+    else { ts.textContent = ' ' + word; el.appendChild(ts); if (dir === 'r') { el.setAttribute('text-anchor', 'start'); el.setAttribute('x', x0 - w / 2); } }
+  };
+  for (const r of (state.swHist || []).filter(x => x.t === player.tick)) {
+    const dropped = r.end === 'check' || r.snoop === 'drop';
+    if (r.inPort !== null) mark(r.devId, r.inPort, dropped ? 'p-drop' : 'p-in', dropped ? '捨' : '入');
+    for (const o of r.out) mark(r.devId, o.port, 'p-out', '出');
+  }
+}
+
 function renderCables() {
   wires.innerHTML = '';
   for (const c of state.cables) {
@@ -2371,6 +2478,11 @@ function renderCables() {
       const dist = Math.min(len / 2, SIZE / 2 + 22);
       const t = document.createElementNS(SVG_NS, 'text');
       t.setAttribute('class', 'port-label');
+      t.setAttribute('data-dev', dv.id);
+      t.setAttribute('data-port', end.port);
+      // 印（入・出・捨）を機器から離れる向きに付けるため、ケーブルの向きを覚えておく
+      t.setAttribute('data-x0', fx + (tx - fx) * dist / len);
+      t.setAttribute('data-dir', Math.abs(tx - fx) < Math.abs(ty - fy) * 0.5 ? 'v' : tx > fx ? 'r' : 'l');
       t.setAttribute('x', fx + (tx - fx) * dist / len);
       t.setAttribute('y', fy + (ty - fy) * dist / len + 5);
       t.setAttribute('text-anchor', 'middle');
@@ -2401,6 +2513,7 @@ function renderCables() {
     p.setAttribute('x2', lastPointer.x ?? cx); p.setAttribute('y2', lastPointer.y ?? cy);
     wires.appendChild(p);
   }
+  markPorts();
 }
 
 function renderBanner() {
@@ -2494,11 +2607,11 @@ function sidePanel(d) {
     ${inCase() ? '' : `<button class="remove-btn" id="remove-btn" ${dis}>${esc(d.name)} を取り除く</button>`}`;
 }
 
-/* ===== 設定ウィンドウの中身（タブごと） ===== */
+/* ===== 機器の画面の中身（タブごと） ===== */
 const WIN_TABS = {
   host: [['cfg', '基本設定'], ['comm', '通信を試す'], ['arp', 'ARP表'], ['about', '説明']],
   router: [['ports', 'ポートの設定'], ['routes', '経路表'], ['arp', 'ARP表'], ['about', '説明']],
-  switch: [['mac', 'MACアドレス表'], ['portlist', 'ポートの一覧'], ['about', '説明']],
+  switch: [['mac', 'MACアドレス表'], ['swlog', '中の処理の記録'], ['portlist', 'ポートの一覧'], ['port', 'ポート1つの詳細'], ['about', '説明']],
 };
 const tabsOf = (d) => WIN_TABS[isHost(d) ? 'host' : d.type];
 
@@ -2557,7 +2670,7 @@ function winBody(d, tab) {
         <div><button class="btn" id="tcp-btn" ${busyDis}>TCPで接続する</button></div>
       </div>
       ${destList(d)}
-      <div class="note"><strong>ヒント：</strong>このウィンドウを開いたままでも、作業エリアでパケットの動きを見られます。じゃまなときは「たたむ」を押すか、上の帯をドラッグしてずらしてください。</div>`;
+      <div class="note"><strong>ヒント：</strong>この画面を開いたままでも、左の作業エリアでパケットの動きを見られます。作業エリアを広く使いたいときは「たたむ」を押してください。</div>`;
   } else if (tab === 'arp') {
     html += arpTableHtml(d) + INFO.arp;
   } else if (tab === 'ports') {
@@ -2589,6 +2702,10 @@ function winBody(d, tab) {
         <div><button class="btn" ${dis}>経路を追加</button></div>
       </form>
       <div class="note"><strong>読み方：</strong>経路表の1行は「宛先ネットワーク宛てのパケットは、次の行き先へ渡す」という意味です。宛先が複数の行に当てはまるときは、マスクの数字（/の後ろ）が大きい行が選ばれます。宛先 0.0.0.0/0 はすべての宛先に当てはまる経路（デフォルトルート）です。経路を直すときは、古い行を削除してから追加します。</div>`;
+  } else if (tab === 'port') {
+    html += portDetailHtml(d, dis);
+  } else if (tab === 'swlog') {
+    html += swLogHtml(d);
   } else if (tab === 'mac') {
     const rows = Object.entries(d.macTable).sort((a, b) => a[1] - b[1]);
     html += `<h3>MACアドレス表</h3>` + (rows.length
@@ -2711,7 +2828,7 @@ function renderInfo() {
   }
 }
 
-/* ===== 設定ウィンドウを開く・閉じる・描く ===== */
+/* ===== 機器の画面を開く・閉じる・描く ===== */
 const win = $('win'), winBodyEl = $('win-body');
 
 function openWindow(devId, tab) {
@@ -2724,16 +2841,245 @@ function openWindow(devId, tab) {
   state.win = { devId, tab: tab || tabsOf(d)[0][0] };
   render();
   if (first) placeWindow();
-  winBodyEl.querySelector('input:not([disabled]), select:not([disabled])')?.focus();
+  winBodyEl.querySelector('input:not([disabled]), select:not([disabled])')?.focus({ preventScroll: true });
 }
 function closeWindow() { state.win = null; renderWindow(); updateTutorial(); }
+// 共通の土台（src/l3）と同じ部品を使うための小道具。テーマ1には VLAN・STP・物理層・L3スイッチはない
+var FEAT = {};
+function isL3() { return false; }
+const labelOf = (d) => TYPES[d.type].label;
+function macSplit(key) { return { vlan: null, mac: key }; }
+// 機器の画面は作業エリアの右の列に並ぶ（重ならない）。作業エリアが狭くなるので、開いた機器が見える所までスクロールする
 function placeWindow() {
-  if (state.winPos) { win.style.left = state.winPos.x + 'px'; win.style.top = state.winPos.y + 'px'; return; }
-  windowWidth();
-  const x = Math.max(8, window.innerWidth - win.offsetWidth - 16);
-  const y = Math.max(8, Math.min(96, window.innerHeight - win.offsetHeight - 8));
-  win.style.left = x + 'px';
-  win.style.top = y + 'px';
+  const el = state.win && canvas.querySelector(`.device[data-id="${state.win.devId}"]`);
+  const wrap = $('canvas-wrap');
+  if (!el || !wrap) return;
+  const er = el.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+  if (er.right > wr.right) wrap.scrollLeft += er.right - wr.right + 24;
+  else if (er.left < wr.left) wrap.scrollLeft -= wr.left - er.left + 24;
+}
+
+/* ===== 機器の中身の図 =====
+   機器を「部品」に分けて、上（人・ソフトの側）から下（ケーブルの側）へ並べる。
+   各部品の行に、その部品の設定・表を開くボタン（タブ）を置く。今の値（IPアドレス・MACアドレス・覚えた数など）も見せる */
+const PART_COLOR = { app: '#7a1f6e', os: '#0a4a8a', nic: '#5c4400', port: '#1d6b3a', brain: '#0a4a8a', l3: '#7a1f6e', func: '#8a3a00', about: '#3d4650' };
+function portsStrip(d) {
+  const n = TYPES[d.type].ports;
+  let h = '<div class="anat-ports">';
+  for (let p = 1; p <= n; p++) {
+    const c = cableAt(d.id, p), dn = (d.down || []).includes(p);
+    const cls = dn ? 'off' : !c ? '' : linkUp(d.id, p) ? 'on' : 'nolink';
+    const tip = dn ? '無効' : c ? peerText(d, p) : 'つながっていません';
+    h += d.type === 'switch'
+      ? `<button type="button" class="anat-port pick ${cls}${state.win?.tab === 'port' && state.panelPort?.[d.id] === p ? ' is-sel' : ''}" data-pick-port="${p}" title="${esc(`${portName(d, p)}：${tip}`)}" aria-label="${esc(`ポート${p}の詳細を見る（${tip}）`)}">P${p}${dn ? '×' : ''}</button>`
+      : `<span class="anat-port ${cls}" title="${esc(`${portName(d, p)}：${tip}`)}">${p}${dn ? '×' : ''}</span>`;
+  }
+  h += '</div><p class="anat-legend">緑＝つながっている　赤の点線＝ケーブルはあるがリンクなし　灰色の点線＝無効　白＝空き</p>';
+  return h;
+}
+function partsOf(d) {
+  const has = new Set(tabsOf(d).map(([id]) => id));
+  const pick = (...ids) => ids.filter(id => has.has(id));
+  const parts = [];
+  if (isHost(d)) {
+    const i = d.ifaces[0];
+    parts.push({ k: 'app', name: 'アプリ（ソフト）', desc: '通信を始めたり（ping・Webを開くなど）、届いた通信を受け付けたりするプログラム。サーバの仕事もここ',
+      val: `待ち受けるTCPポート：${d.listen.length ? d.listen.join(', ') : 'なし'}`,
+      tabs: pick('comm', 'dhcpd', 'pxrules', 'pxlog', 'svcacct', 'policy', 'signlog', 'sess') });
+    parts.push({ k: 'os', name: 'OS（IPの処理）', desc: '宛先が同じネットワークかを調べ、直接送るか、ゲートウェイ（ルータ）に預けるかを決める。相手のMACアドレスはARP表で調べる',
+      val: `IP ${i.ip ? `${i.ip}/${i.prefix}` : '（なし）'}　ゲートウェイ ${d.gw || '（なし）'}　ARP表 ${Object.keys(d.arp || {}).length}件`,
+      tabs: pick('cfg', 'arp') });
+    parts.push({ k: 'nic', name: 'LANカード', desc: 'データを電気（光）の信号にして送り出す部品。工場で決まった番号（MACアドレス）を持つ',
+      val: `MAC ${i.mac}`, tabs: [] });
+    parts.push({ k: 'port', name: 'ポート（差し込み口）', desc: 'LANケーブルを挿す穴。この先はスイッチなどにつながる',
+      strip: true, tabs: pick('panel') });
+  } else if (d.type === 'switch') {
+    if (isL3(d) || has.has('svi')) parts.push({ k: 'l3', name: 'ルーティングの部品（L3スイッチ）', desc: 'VLANどうしをつなぐ。VLANインタフェースのIPアドレスが、そのVLANのPCのゲートウェイになる',
+      val: `VLANインタフェース ${(d.ifaces || []).filter(x => x.vlan != null).length}個`, tabs: pick('svi', 'routes', 'sviacl', 'arp') });
+    parts.push({ k: 'brain', name: '転送の頭脳', desc: '届いたフレームの「送信元MACアドレスと受け取ったポート」を覚え（MACアドレス表）、宛先MACアドレスを見て、どのポートから出すかを決める。IPアドレスは見ない',
+      val: `覚えたMACアドレス ${Object.keys(d.macTable || {}).length}件`, tabs: pick('mac', 'swlog', 'vlan', 'stp', 'snoop') });
+    parts.push({ k: 'port', name: 'ポートの列', desc: 'LANケーブルを挿す穴が並ぶ。ポートごとに、有効・無効やVLANを決める',
+      strip: true, tabs: pick('port', 'panel', 'portlist') });
+  } else {
+    const f = pick('nat', 'acl', 'vpn', 'ra', 'log');
+    if (f.length) parts.push({ k: 'func', name: '追加の機能', desc: '中継するパケットを書き換える（NAT）・止める（フィルタ）・暗号化して運ぶ（VPN）など',
+      tabs: f });
+    parts.push({ k: 'brain', name: '中継の頭脳', desc: '届いたパケットの宛先IPアドレスを経路表と見比べ、どのポートから、次にどこへ送るかを決める。送る相手のMACアドレスはARP表で調べる',
+      val: `経路表 ${(d.routes || []).length}件（つながっているネットワークは自動で載る）`, tabs: pick('routes', 'arp') });
+    parts.push({ k: 'port', name: 'ポート', desc: 'ポートごとに別のネットワークにつながり、それぞれ自分のIPアドレスを持つ',
+      val: d.ifaces.filter(x => x.ip).map(x => `${portName(d, x.port)} ${x.ip}/${x.prefix}`).join('　') || 'IPアドレスはまだありません',
+      strip: true, tabs: pick('panel', 'ports') });
+  }
+  // どの部品にも入らなかったタブ（説明など）
+  const used = new Set(parts.flatMap(p => p.tabs));
+  const rest = [...has].filter(id => !used.has(id));
+  if (rest.length) parts.push({ k: 'about', name: 'この機器について', desc: '', tabs: rest });
+  return parts;
+}
+function anatomyHtml(d) {
+  const label = Object.fromEntries(tabsOf(d));
+  const cur = state.win.tab;
+  const parts = partsOf(d);
+  const body = parts.filter(p => p.k !== 'about');
+  let h = `<p class="anat-lead"><strong>${esc(labelOf(d))}の中身</strong>（上がソフトの側、下がケーブルの側）。ボタンで、その部品の設定や表を下に開きます。</p>`;
+  parts.forEach((p, n) => {
+    const num = p.k === 'about' ? 'i' : String(n + 1);
+    const isCur = p.tabs.includes(cur);
+    h += `<div class="anat-part${isCur ? ' cur' : ''}" role="none" style="--part:${PART_COLOR[p.k]}">
+      <span class="anat-num" aria-hidden="true">${num}</span>
+      <span class="anat-name">${p.name}</span>
+      ${p.desc && (isCur || !p.tabs.length) ? `<p class="anat-desc">${p.desc}</p>` : p.desc ? `<details class="anat-more"><summary>何をする部品？</summary><p class="anat-desc">${p.desc}</p></details>` : ''}
+      ${p.val ? `<p class="anat-val">${esc(p.val)}</p>` : ''}
+      ${p.strip ? `<div>${portsStrip(d)}</div>` : ''}
+      ${p.tabs.length ? `<div class="anat-btns" role="none">${p.tabs.map(id => `<button role="tab" id="tab-${id}" aria-selected="${id === cur}" data-tab="${id}">${label[id]}</button>`).join('')}</div>` : ''}
+    </div>`;
+    if (p.k !== 'about' && n < body.length - 1) h += '<div class="anat-down" aria-hidden="true">↓</div>';
+  });
+  return h;
+}
+function partOfTab(d, tab) { return partsOf(d).find(p => p.tabs.includes(tab)); }
+
+/* ===== スイッチの中の処理（1つのフレームを、5つの段階に分けて見せる） =====
+   記録は simulate() の out.sw（switchRx で作る）。直前の通信の分を state.swHist に持つ。
+   再生中は、今のコマまでの分だけを見せる */
+const SW_STAGES = [['in', '受け取る'], ['check', '入口の確認'], ['learn', '送信元を覚える'], ['look', '宛先を探す'], ['out', '送り出す']];
+function swRecs(devId) {
+  return (state.swHist || []).filter(r => r.devId === devId && (!player.sim || r.t <= player.tick));
+}
+function tagText(tag) { return tag === null || tag === undefined ? 'タグなし' : `タグ VLAN ${tag}`; }
+function swPipeline(r) {
+  const endAt = r.end ? SW_STAGES.findIndex(([k]) => k === r.end) : -1;
+  const stop = (k) => r.end === k;
+  const txt = {};
+  txt.in = r.inPort === null
+    ? `このスイッチ自身（VLAN ${r.vlan?.vl} のインタフェース）から ${r.f.label} を送り出す`
+    : `ポート${r.inPort}に ${r.f.label} が届く（送信元 ${r.f.src} → 宛先 ${r.f.dst}${FEAT.vlan ? `、${tagText(r.tagIn)}` : ''}）`;
+  const chk = [];
+  if (r.inPort === null) chk.push('自分で送るので、確かめることはない');
+  else {
+    if (r.stp === 'drop') chk.push('STP：このポートは止めている（代替ポート）ので、捨てる');
+    else if (r.stp === 'pass') chk.push('STP：このポートは転送してよい');
+    if (r.vlan?.res === 'drop') chk.push(`VLAN：${r.vlan.why || '許可していないVLANなので'}、捨てる`);
+    else if (r.vlan?.res === 'pass') chk.push(`VLAN：${r.tagIn === null ? 'タグなしなので、このポートのVLAN' : 'タグのVLAN'}＝<strong>VLAN ${r.vlan.vl}</strong> のフレームとして扱う`);
+    if (!chk.length) chk.push('ポートは有効で、受け取ってよい');
+  }
+  txt.check = chk.join('<br>');
+  const vlanOf = FEAT.vlan && r.vlan?.vl != null ? `（VLAN ${r.vlan.vl}）` : '';
+  txt.learn = r.inPort === null ? '自分で送るので、覚えない'
+    : r.learn === 'new' ? `「${r.f.src} はポート${r.inPort}の先にいる」${vlanOf}とMACアドレス表に<strong>書き込む</strong>`
+    : r.learn === 'moved' ? `${r.f.src} は前は別のポートだったので、ポート${r.inPort}に<strong>書き直す</strong>${vlanOf}`
+    : r.learn === 'known' ? `${r.f.src} はもう表にある（ポート${r.inPort}）ので、そのまま` : '';
+  if (r.snoop === 'drop') txt.learn += '<br>DHCPスヌーピング：信頼しないポートから来た「DHCPサーバの返事」なので、<strong>捨てる</strong>';
+  const L = r.look || {};
+  txt.look = r.svi === 'self' ? '宛先はこのスイッチ自身（VLANインタフェース）なので、ルータとして受け取る（ここで終わり）'
+    : L.kind === 'bcast' ? `宛先が全員宛て（${BCAST}）なので、表は見ずに全ポートへ`
+    : L.kind === 'miss' ? `表に ${r.f.dst} がない → どこにいるか分からないので、全ポートへ（フラッディング）`
+    : L.kind === 'stale' ? `表ではポート${L.port}だが、そこへは送れない → 分からないものとして全ポートへ`
+    : L.kind === 'same' ? `表では、受け取ったのと同じポート${L.port}の先 → 送らない（フィルタリング）`
+    : L.kind === 'hit' ? `表に「${r.f.dst} はポート${L.port}の先」とある → <strong>ポート${L.port}だけ</strong>へ` : '';
+  if (r.svi === 'copy') txt.look = 'このスイッチ自身（VLANインタフェース）も受け取る。そのうえで、' + txt.look;
+  txt.out = r.out.length
+    ? r.out.map(o => `ポート${o.port}${FEAT.vlan ? `（${o.tag === null ? 'タグなしで' : `<strong>タグ VLAN ${o.tag}</strong> を付けて`}）` : ''}`).join('、') + ' から送り出す'
+    : (endAt < 0 ? '送り出せるポートがない（ここで止まる）' : '');
+  return `<ol class="sw-pipe">${SW_STAGES.map(([k, name], i) => {
+    const st = endAt >= 0 && i > endAt ? 'skip' : stop(k) ? (k === 'look' ? 'stop' : 'drop') : 'ok';
+    return `<li class="sw-st ${st}"><span class="sw-st-name">${i + 1}. ${name}</span><span class="sw-st-txt">${st === 'skip' ? '（ここまで来ない）' : txt[k] || '―'}</span></li>`;
+  }).join('')}</ol>`;
+}
+function swSummary(r) {
+  const L = r.look || {};
+  const res = r.end === 'check' || r.snoop === 'drop' ? '捨てた'
+    : r.svi === 'self' ? '自分宛て'
+    : L.kind === 'same' ? '送らない'
+    : r.out.length === 1 && L.kind === 'hit' ? `ポート${r.out[0].port}だけへ`
+    : r.out.length ? `全ポートへ（${r.out.map(o => o.port).join('・')}）` : '送り先がない';
+  return `コマ${r.t}：${r.inPort === null ? '自分から' : `ポート${r.inPort}に`} ${r.f.label}（${r.f.src} → ${r.f.dst}）→ <strong>${res}</strong>`;
+}
+// 再生中、このコマでスイッチが処理したフレーム（機器の画面の本文の上に出す）
+function swNowHtml(d) {
+  if (!player.sim || d.type !== 'switch') return '';
+  const now = swRecs(d.id).filter(r => r.t === player.tick);
+  if (!now.length) return '';
+  return `<div class="sw-now"><h3>いま、このスイッチの中で（コマ${player.tick}）</h3>${now.slice(0, 2).map(r => swPipeline(r)).join('')}${now.length > 2 ? `<p>ほかに ${now.length - 2} 個のフレームも、このコマで処理しています（「中の処理の記録」で見られます）。</p>` : ''}</div>`;
+}
+function swLogHtml(d) {
+  const recs = swRecs(d.id);
+  let h = `<h3>中の処理の記録（直前の通信）</h3>
+    <p>このスイッチがフレームを1つ受け取るたびに、中で <strong>1. 受け取る → 2. 入口の確認 → 3. 送信元を覚える → 4. 宛先を探す → 5. 送り出す</strong> の順に処理します。行を押すと、段階ごとの中身が開きます。</p>`;
+  if (!recs.length) return h + '<p>（まだありません。どこかの機器から通信を送ると、このスイッチを通ったフレームがここに載ります）</p>';
+  const shown = recs.slice(-30);
+  if (recs.length > shown.length) h += `<p>多いので、最後の ${shown.length} 個だけ出しています（全部で ${recs.length} 個）。</p>`;
+  h += shown.map((r, k) => `<details class="sw-rec"${k === shown.length - 1 ? ' open' : ''}><summary>${swSummary(r)}</summary>${swPipeline(r)}</details>`).join('');
+  return h + `<p class="source">根拠：IEEE 802.1Q（学習と転送、入口での選別、タグ）、IEEE 802.1D-2004（ブリッジの転送の手順）</p>`;
+}
+
+/* ===== ポート1つの詳細（L1 物理層とL2 データリンク層の様子を、1か所にまとめる） ===== */
+function pickPort(d) {
+  const n = TYPES[d.type].ports;
+  state.panelPort = state.panelPort || {};
+  let sel = state.panelPort[d.id];
+  if (!sel || sel > n) sel = state.panelPort[d.id] = (usedPorts(d.id).sort((a, b) => a - b)[0] || 1);
+  return sel;
+}
+function portDetailHtml(d, dis) {
+  const n = TYPES[d.type].ports, sel = pickPort(d), has = new Set(tabsOf(d).map(([id]) => id));
+  const go = (ids) => ids.filter(id => has.has(id)).map(id => `<button type="button" class="btn sub btn-small" data-go-tab="${id}">${Object.fromEntries(tabsOf(d))[id]}で見る・変える</button>`).join(' ');
+  const picker = `<div class="anat-ports" role="group" aria-label="ポートを選ぶ">${Array.from({ length: n }, (_, k) => {
+    const p = k + 1, c = cableAt(d.id, p), dn = (d.down || []).includes(p);
+    return `<button type="button" class="anat-port pick ${dn ? 'off' : !c ? '' : linkUp(d.id, p) ? 'on' : 'nolink'}${p === sel ? ' is-sel' : ''}" data-pick-port="${p}" aria-pressed="${p === sel}" aria-label="ポート${p}">P${p}</button>`;
+  }).join('')}</div>`;
+  const c = cableAt(d.id, sel), down = (d.down || []).includes(sel);
+  // L1：物理層
+  const l1 = [];
+  if (FEAT.phys) {
+    const pp = portPhy(d, sel), l = physLinkIn(state, d.id, sel);
+    l1.push(['差し込み口', pp.media === 'sfp' ? `SFPスロット（光ファイバ用の部品を差し込む穴）：${pp.sfp ? esc(SFP_LABEL[pp.sfp]) : '部品が入っていない'}` : 'RJ45（LANケーブルの差し込み口）']);
+    l1.push(['ケーブル', c ? `被覆の印字「${esc(cablePhy(c).print)}」（中身は作業エリアでケーブルを押すと調べられる）` : '挿さっていない']);
+    l1.push(['ランプ', `<span class="lamp ${lampClass(d, sel)}" aria-hidden="true"></span> ${l.up ? (l.speed >= 1000 ? '緑の点灯' : '橙の点灯') : '消灯'}`]);
+    l1.push(['リンク', l.up ? `つながっている：<strong>${l.speed}Mbps・${DUPLEX_LABEL[l.duplex]}</strong>` : '<strong>つながっていない</strong>']);
+    l1.push(['エラー', `CRCエラー ${l.errors.crc}、遅れた衝突 ${l.errors.late}`]);
+  } else {
+    l1.push(['差し込み口', 'RJ45（LANケーブルの差し込み口）']);
+    l1.push(['ケーブル', c ? 'LANケーブルが挿さっている' : '挿さっていない']);
+    l1.push(['リンク', c && linkUp(d.id, sel) ? 'つながっている' : '<strong>つながっていない</strong>']);
+  }
+  l1.push(['相手', esc(peerText(d, sel))]);
+  // L2：データリンク層
+  const l2 = [['ポートの状態', down ? '<strong>無効</strong>（管理者の設定で止めてある。フレームを送りも受けもしない）' : '有効']];
+  if (FEAT.vlan) {
+    const v = portVlan(d, sel);
+    l2.push(['VLAN', v.mode === 'access'
+      ? `<strong>アクセスポート</strong>：VLAN ${v.vlan} だけ。タグは付けない（届いたタグなしのフレームを VLAN ${v.vlan} として扱う）`
+      : `<strong>トランクポート</strong>：許可する VLAN ${v.allowed.length ? v.allowed.join('・') : '（なし）'}。VLAN ${v.native}（ネイティブ）はタグなし、ほかはタグを付けて運ぶ`]);
+  }
+  if (FEAT.stp) {
+    const st = stpState(state)[d.id];
+    const ROLE = { root: 'ルートポート（転送する）', designated: '指定ポート（転送する）', alternate: '<strong>代替ポート（止めている）</strong>' };
+    l2.push(['STP', !st ? 'このスイッチは STP を使っていない' : c ? ROLE[st.roles[sel] || 'designated'] : '（ケーブルがないので役割はない）']);
+  }
+  const macs = Object.entries(d.macTable || {}).filter(([, p]) => p === sel).map(([key]) => macSplit(key));
+  l2.push(['この先にいると覚えた機器', macs.length ? macs.map(m => `<span class="mono">${m.mac}</span>（${esc(macOwner(m.mac))}${FEAT.vlan && m.vlan != null ? `、VLAN ${m.vlan}` : ''}）`).join('<br>') : 'まだない（このポートからフレームが届くと覚える）']);
+  const row = ([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`;
+  // 直前の通信
+  const recs = swRecs(d.id);
+  const inR = recs.filter(r => r.inPort === sel), outR = recs.filter(r => r.out.some(o => o.port === sel));
+  const dropped = inR.filter(r => r.end === 'check' || r.snoop === 'drop').length;
+  const traffic = recs.length
+    ? `<p>受け取った ${inR.length} 個（うち捨てた ${dropped} 個）、送り出した ${outR.length} 個。</p>` +
+      (inR.length || outR.length ? `<ul class="sw-port-list">${[...inR.map(r => ({ r, dir: '受信' })), ...outR.map(r => ({ r, dir: '送信' }))].sort((a, b) => a.r.t - b.r.t).slice(-6).map(({ r, dir }) => `<li>${dir}：コマ${r.t} ${r.f.label}（${r.f.src} → ${r.f.dst}）${dir === '送信' && FEAT.vlan ? `、${tagText(r.out.find(o => o.port === sel).tag)}` : ''}</li>`).join('')}</ul>` : '')
+    : '<p>（まだ通信していません）</p>';
+  return `<h3>ポート1つの詳細</h3>
+    <p>ポートを選ぶと、そのポートの様子を、下の層（電気・光の信号）から上の層（フレーム）の順に1か所にまとめて見られます。</p>
+    ${picker}
+    <h3>ポート${sel}：L1 物理層（信号が届くか）</h3>
+    <div class="tbl-wrap"><table class="tbl"><tbody>${l1.map(row).join('')}</tbody></table></div>
+    <p>${go(['panel'])}</p>
+    <h3>ポート${sel}：L2 データリンク層（フレームをどう扱うか）</h3>
+    <div class="tbl-wrap"><table class="tbl"><tbody>${l2.map(row).join('')}</tbody></table></div>
+    <p>${go(['portlist', 'vlan', 'stp', 'mac'])}</p>
+    <h3>ポート${sel}を通ったフレーム（直前の通信）</h3>
+    ${traffic}
+    <div class="note"><strong>しくみ：</strong>スイッチのポートは、まず L1（ケーブル・ランプ・速度）で相手と信号をやり取りできる状態（リンク）になり、そのうえで L2 の決まり（有効・無効、VLAN、STP）に従ってフレームを受け取ったり送り出したりします。L1 でつながっていなければ、L2 の設定が正しくても通信できません。</div>`;
 }
 
 winBodyEl.addEventListener('input', (e) => { if (e.target.name) e.target.dataset.dirty = '1'; });
@@ -2748,7 +3094,9 @@ function renderWindow() {
   const d = state.win && byId(state.win.devId);
   if (!d) state.win = null;
   const paneShown = state.view === 'home' || (state.view === 'case' && !state.caseId);
-  if (!d || paneShown) { win.hidden = true; win.dataset.key = ''; return; }
+  if (!d || paneShown) { win.hidden = true; win.dataset.key = ''; $('layout').classList.remove('dev-on', 'dev-min'); return; }
+  $('layout').classList.add('dev-on');
+  $('layout').classList.toggle('dev-min', win.classList.contains('min'));
 
   const tabs = tabsOf(d);
   if (!tabs.some(([id]) => id === state.win.tab)) state.win.tab = tabs[0][0];
@@ -2762,9 +3110,14 @@ function renderWindow() {
   win.hidden = false;
   win.dataset.key = key;
   $('win-title').textContent = `${d.name}（${TYPES[d.type].label}）`;
-  $('win-tabs').innerHTML = tabs.map(([id, label]) =>
-    `<button role="tab" id="tab-${id}" aria-selected="${id === state.win.tab}" data-tab="${id}">${label}</button>`).join('');
-  winBodyEl.innerHTML = winBody(d, state.win.tab);
+  $('win-tabs').innerHTML = anatomyHtml(d);
+  { // 開いている部品が、中身の図の見える所に来るようにする
+    const t = $('win-tabs'), c = t.querySelector('.anat-part.cur');
+    if (c) t.scrollTop = Math.max(0, c.offsetTop - t.offsetTop - 8);
+  }
+  const part = partOfTab(d, state.win.tab);
+  const tabLabel = Object.fromEntries(tabs)[state.win.tab];
+  winBodyEl.innerHTML = (part && part.k !== 'about' ? `<p class="win-now">いま開いているもの：<strong>${part.name}</strong> の「${tabLabel}」</p>` : '') + swNowHtml(d) + winBody(d, state.win.tab);
   for (const [name, v] of Object.entries(keep)) {
     const el = winBodyEl.querySelector(`[name="${name}"]`);
     if (el && !el.disabled) { el.value = v; el.dataset.dirty = '1'; }
@@ -2773,6 +3126,12 @@ function renderWindow() {
   if (focusedName) winBodyEl.querySelector(`[name="${focusedName}"]`)?.focus();
   $('win-tabs').querySelectorAll('[data-tab]').forEach(b => {
     b.onclick = () => { state.win.tab = b.dataset.tab; renderWindow(); updateTutorial(); $('tab-' + b.dataset.tab)?.focus(); };
+  });
+  win.querySelectorAll('[data-pick-port]').forEach(b => {
+    b.onclick = () => { state.panelPort = state.panelPort || {}; state.panelPort[d.id] = Number(b.dataset.pickPort); state.win.tab = 'port'; renderWindow(); updateTutorial(); };
+  });
+  winBodyEl.querySelectorAll('[data-go-tab]').forEach(b => {
+    b.onclick = () => { state.win.tab = b.dataset.goTab; renderWindow(); updateTutorial(); $('tab-' + b.dataset.goTab)?.focus(); };
   });
   bindWindow(d);
 }
@@ -2783,29 +3142,8 @@ $('win-min').onclick = () => {
   win.classList.toggle('min', min);
   $('win-min').textContent = min ? '広げる' : 'たたむ';
   $('win-min').setAttribute('aria-expanded', String(!min));
+  $('layout').classList.toggle('dev-min', min);
 };
-$('win-head').addEventListener('pointerdown', (e) => {
-  if (e.target.closest('button')) return;
-  const head = $('win-head');
-  const r = win.getBoundingClientRect();
-  const ox = e.clientX - r.left, oy = e.clientY - r.top;
-  head.setPointerCapture(e.pointerId);
-  const move = (ev) => {
-    const x = Math.min(Math.max(0, ev.clientX - ox), window.innerWidth - 120);
-    const y = Math.min(Math.max(0, ev.clientY - oy), window.innerHeight - 48);
-    win.style.left = x + 'px';
-    win.style.top = y + 'px';
-    state.winPos = { x, y };
-  };
-  const up = () => {
-    head.removeEventListener('pointermove', move);
-    head.removeEventListener('pointerup', up);
-    head.removeEventListener('pointercancel', up);
-  };
-  head.addEventListener('pointermove', move);
-  head.addEventListener('pointerup', up);
-  head.addEventListener('pointercancel', up);
-});
 
 function setMsg(d, kind, text) { state.msg = { devId: d.id, kind, text }; }
 
@@ -3251,10 +3589,10 @@ function renderCasePanel() {
    チュートリアル
    ===================================================================== */
 const TUT_STEPS = [
-  { text: '作業エリアの <strong>PC1</strong> をダブルクリックして、設定ウィンドウを開きましょう。',
+  { text: '作業エリアの <strong>PC1</strong> をダブルクリックして、機器の画面を開きましょう。',
     target: () => canvas.querySelector(`.device[data-id="${byName('PC1')?.id}"]`),
     done: () => state.win?.devId === byName('PC1')?.id },
-  { text: '設定ウィンドウの <strong>「通信を試す」</strong> タブを押しましょう。',
+  { text: '機器の画面の <strong>「通信を試す」</strong> ボタンを押しましょう。',
     target: () => $('tab-comm'),
     done: () => state.win?.tab === 'comm' },
   { text: '宛先が PC2（192.168.1.20）になっていることを確かめて、<strong>「ping を送る」</strong> を押しましょう。',
@@ -3326,7 +3664,7 @@ const GUIDE = {
   ],
   view: [
     '<strong>作業エリア</strong>：機器とケーブル。パケットが色つきの札で動き、機器の上の <strong>吹き出し</strong> に、その機器がしたことが出ます',
-    '<strong>設定ウィンドウ</strong>：機器をダブルクリックで開きます。設定・通信・各種の表をタブで切り替えます',
+    '<strong>機器の画面</strong>：機器をダブルクリックで開きます。作業エリアの右に、機器の中身（部品）が出ます。部品の行のボタンで、その部品の設定や表を開きます',
     '<strong>記録</strong>：ふだんは「かんたん表示」（どこからどこへ何が流れたか）。「くわしく表示」で各機器の判断を文章で読めます',
   ],
 };
@@ -3435,7 +3773,7 @@ function tutGuide(g, s) {
   g.classList.remove('right');
   if (el) {
     el.classList.add('tut-target');
-    // 光らせる場所が画面の外にあるときは、そこまでスクロールする（設定ウィンドウの中はスクロールしない）
+    // 光らせる場所が画面の外にあるときは、そこまでスクロールする（機器の画面の中はスクロールしない）
     if (!el.closest('.win')) {
       const rc = el.getBoundingClientRect();
       if (rc.bottom < 0 || rc.top > window.innerHeight) el.scrollIntoView({ block: 'center' });
@@ -3458,8 +3796,8 @@ function applyTutDim() {
   t.inert = dim;
   if (!state.tut) lastTutStep = -1;
 }
-// 設定ウィンドウの幅：画面の45%（600〜860px）。作業エリアの右（説明の欄の上）に寄せ、左の欄を隠さない
-function windowWidth() { if (window.innerWidth > 900) win.style.width = Math.round(Math.min(860, Math.max(600, window.innerWidth * 0.45))) + 'px'; }
+// 機器の画面の幅：画面の45%（600〜860px）。作業エリアの右（説明の欄の上）に寄せ、左の欄を隠さない
+function windowWidth() { /* 機器の画面は作業エリアの右の列に並ぶので、幅は列で決まる */ }
 
 // ---- 自動テスト：使い方の案内 ----
 function guideTests(check, rerenderCase) {
@@ -3492,7 +3830,7 @@ function guideTests(check, rerenderCase) {
   check('案内：報告とヒントのボタンは、スクロールしても上に残る', getComputedStyle(document.querySelector('.case-top')).position === 'sticky');
   { const list = state.nodes || state.devices; openWindow((list.find(n => !n.locked && !n.disguise) || list[0]).id); }
   { const wr = win.getBoundingClientRect(), pr = panel.getBoundingClientRect();
-    check('案内：設定ウィンドウは右に寄せ、問い合わせの欄を隠さない', window.innerWidth < 1000 || wr.left >= pr.right, `${Math.round(wr.left)} / ${Math.round(pr.right)}`); }
+    check('案内：機器の画面は右に寄せ、問い合わせの欄を隠さない', window.innerWidth < 1000 || wr.left >= pr.right, `${Math.round(wr.left)} / ${Math.round(pr.right)}`); }
   closeWindow();
   $('report-btn').click();
   { const lis = [...panel.querySelectorAll('.checklist li')];
@@ -4151,6 +4489,62 @@ function runSelfTest() {
     closeWindow();
     check('ウィンドウを閉じられる', win.hidden);
 
+    // 機器の画面：作業エリアの右に並び、地図と重ならない。機器の中身の図で、どのボタンもどれか1つの部品に入る
+    {
+      const kinds = ['pc', 'switch', 'router'].map(t => state.devices.find(x => x.type === t)).filter(Boolean);
+      for (const dv of kinds) {
+        openWindow(dv.id);
+        const wr = win.getBoundingClientRect(), cr = $('canvas-wrap').getBoundingClientRect();
+        check(`機器の画面（${labelOf(dv)}）：地図と重ならない`, window.innerWidth < 1100 || wr.left >= cr.right - 1, `${Math.round(wr.left)} / ${Math.round(cr.right)}`);
+        const tabIds = tabsOf(dv).map(([id]) => id), inParts = partsOf(dv).flatMap(p => p.tabs);
+        check(`機器の画面（${labelOf(dv)}）：どのボタンも、ちょうど1つの部品に入る`, tabIds.length === inParts.length && tabIds.every(id => inParts.filter(x => x === id).length === 1));
+        check(`機器の画面（${labelOf(dv)}）：部品が上から下へ2つ以上並ぶ`, $('win-tabs').querySelectorAll('.anat-part').length >= 2);
+        const last = tabIds[tabIds.length - 2] || tabIds[0];
+        $('tab-' + last).click();
+        check(`機器の画面（${labelOf(dv)}）：押した部品が光り、本文に部品の名前が出る`, !!$('tab-' + last).closest('.anat-part.cur') && (winBodyEl.querySelector('.win-now')?.textContent || '').includes(partOfTab(dv, last).name));
+      }
+      closeWindow();
+      check('機器の画面：閉じると、作業エリアが元の広さに戻る', !$('layout').classList.contains('dev-on'));
+
+      // スイッチの中の処理と、ポート1つの詳細（今の地図にスイッチがなければ、スイッチのあるケースの地図を読み込む）
+      if (!state.devices.some(x => x.type === 'switch')) {
+        const cs = CASES.find(c => (c.scenario?.devices || []).some(x => x.type === 'switch'));
+        if (cs) loadScenario(cs.scenario, true);
+      }
+      const sw = state.devices.find(x => x.type === 'switch'), pc = state.devices.find(x => x.type === 'pc' && x.ifaces[0].ip);
+      check('中の処理のテスト：スイッチとPCがある地図で試している', !!sw && !!pc);
+      const other = state.devices.find(x => isHost(x) && x !== pc && x.ifaces[0].ip);
+      if (sw && pc && other && !state.busy) {
+        startSim({ kind: 'ping', from: pc.id, dst: other.ifaces[0].ip }, 'テスト');
+        const t1 = (state.swHist || []).find(r => r.devId === sw.id)?.t;
+        player.playing = false;
+        if (t1 !== undefined) { for (let k = 1; k <= t1; k++) { player.tick = k; showTick(k); } }
+        openWindow(sw.id, 'mac');
+        check('中の処理：再生中、スイッチが処理したコマで5つの段階が出る', t1 === undefined || winBodyEl.querySelectorAll('.sw-now .sw-st').length >= 5);
+        const r1 = (state.swHist || []).find(r => r.devId === sw.id);
+        check('地図のポート番号：再生中、受け取ったポートに「入」、送り出したポートに「出」が付く', !r1 || r1.inPort === null ||
+          (wires.querySelector(`.port-label[data-dev="${sw.id}"][data-port="${r1.inPort}"]`)?.textContent.includes('入') || r1.end === 'check') &&
+          r1.out.every(o => wires.querySelector(`.port-label[data-dev="${sw.id}"][data-port="${o.port}"]`)?.classList.contains('p-out')));
+        check('地図のポート番号：再生中は「入・出・捨」の見方が出る', !$('legend-ports').hidden);
+        finish();
+        check('地図のポート番号：再生が終わると「入・出・捨」は消える', !wires.querySelector('.p-in, .p-out, .p-drop') && $('legend-ports').hidden);
+        const recs = swRecs(sw.id);
+        check('中の処理：通信のあと、スイッチの処理が記録されている', recs.length > 0 && recs.every(r => r.f && r.f.label));
+        $('tab-swlog').click();
+        check('中の処理の記録：フレームごとの行と5つの段階が出る', winBodyEl.querySelectorAll('.sw-rec').length === Math.min(30, recs.length) && winBodyEl.querySelectorAll('.sw-rec[open] .sw-st').length === 5);
+        check('中の処理：受け取ったポートは記録と表が合う', recs.filter(r => r.learn === 'new').every(r => r.inPort === null || Object.values(sw.macTable).includes(r.inPort)));
+        const used = usedPorts(sw.id).sort((a, b) => a - b), p2 = used[used.length - 1];
+        $('win-tabs').querySelector(`[data-pick-port="${p2}"]`).click();
+        check('ポート1つの詳細：ポートの列の四角を押すと、そのポートの詳細が開く', state.win.tab === 'port' && winBodyEl.textContent.includes(`ポート${p2}：L1 物理層`) && winBodyEl.textContent.includes(`ポート${p2}：L2 データリンク層`));
+        check('ポート1つの詳細：相手の機器が出る', winBodyEl.textContent.includes(byId(otherEnd(cableAt(sw.id, p2), sw.id, p2).dev).name));
+        const go = winBodyEl.querySelector('[data-go-tab]');
+        const goTab = go?.dataset.goTab;
+        go?.click();
+        check('ポート1つの詳細：「〇〇で見る・変える」で、その設定の画面に移る', !!goTab && state.win.tab === goTab);
+        closeWindow();
+      }
+    }
+
     setView('case');
     check('ケース一覧が出る', $('pane').querySelectorAll('[data-case]').length === CASES.length);
     $('pane').querySelector('[data-case="minato"]').click();
@@ -4224,7 +4618,7 @@ function runSelfTest() {
         setLogMode(mode);
         for (const n of nodesOf().slice()) {
           openWindow(n.id);
-          for (const b of [...document.querySelectorAll('#win-tabs button')]) { b.click(); audit('設定ウィンドウ「' + (n.name || n.id) + '」の「' + b.textContent.trim() + '」'); }
+          for (const b of [...document.querySelectorAll('#win-tabs button')]) { b.click(); audit('機器の画面「' + (n.name || n.id) + '」の「' + b.textContent.trim() + '」'); }
         }
       }
       closeWindow?.();
