@@ -273,6 +273,10 @@
   .wires .cable:focus-visible .wire { stroke: var(--select); stroke-width: 6; }
   .wires .port-label, .packets text { font-size: 15px; font-weight: bold; pointer-events: none; }
   .wires .port-label { fill: var(--text); paint-order: stroke; stroke: #ffffff; stroke-width: 5px; }
+  .wires .port-label.p-in { fill: #0a4a8a; stroke: #cfe0f5; stroke-width: 9px; }
+  .wires .port-label.p-out { fill: #14532b; stroke: #c8ead2; stroke-width: 9px; }
+  .wires .port-label.p-drop { fill: #a61b1b; stroke: #f7d4d4; stroke-width: 9px; }
+  .lg-in { color: #0a4a8a; } .lg-out { color: #14532b; } .lg-drop { color: #a61b1b; }
   .wires .preview { stroke: var(--accent); stroke-width: 4; stroke-dasharray: 8 6; }
   .packets text { fill: #ffffff; }
 
@@ -811,6 +815,7 @@
       <span>色の見方：</span>
       <span id="legend-chips"></span>
       <span>／機器をダブルクリックで設定を開く</span>
+      <span id="legend-ports" hidden>／スイッチのポート番号の横：<strong class="lg-in">入</strong>＝受け取った　<strong class="lg-out">出</strong>＝送り出した　<strong class="lg-drop">捨</strong>＝受け取って捨てた</span>
     </div>
     <div class="guide floating" id="guide" role="status" hidden></div>
     <div class="canvas-wrap" id="canvas-wrap">
@@ -3975,6 +3980,7 @@ function showTick(t) {
   logHops(t, sim.hops.filter(h => h.t === t));
   for (const e of sim.effects) if (e.t === t) applyEffect(state, e);
   renderBubbles(sim.logs.filter(l => l.t === t && l.tag && l.devId !== null));
+  markPorts();
   renderInfo();
   renderWindow();
   updatePlayerUI();
@@ -4041,6 +4047,7 @@ function updatePlayerUI() {
   // 通信を送る前は、再生の操作は使えない。何をすればよいかを文字で出す
   const idle = !player.sim;
   for (const id of ['play-btn', 'step-btn', 'end-btn']) $(id).hidden = idle;
+  $('legend-ports').hidden = idle || !state.devices.some(x => x.type === 'switch');
   $('speed-label').hidden = idle;
   if (idle) {
     $('tick-count').innerHTML = '<span class="idle"><strong>まず機器から通信を送ってください</strong>（機器をダブルクリック →「通信を試す」）。送ると、ここで再生・1コマずつ進められます</span>';
@@ -4169,6 +4176,35 @@ function renderDevices() {
   emptyMsg.hidden = state.devices.length > 0;
 }
 
+// 再生中：そのコマでスイッチが受け取ったポートに「入」、送り出したポートに「出」、受け取って捨てたポートに「捨」を付ける
+function markPorts() {
+  wires.querySelectorAll('.port-label.p-in, .port-label.p-out, .port-label.p-drop').forEach(el => {
+    el.classList.remove('p-in', 'p-out', 'p-drop');
+    el.querySelectorAll('.p-mark').forEach(m => m.remove());
+    el.setAttribute('text-anchor', 'middle');
+    el.setAttribute('x', el.getAttribute('data-x0'));
+  });
+  if (!player.sim) return;
+  const mark = (dev, port, cls, word) => {
+    const el = wires.querySelector(`.port-label[data-dev="${dev}"][data-port="${port}"]`);
+    if (!el || el.classList.contains('p-drop')) return;
+    el.classList.remove('p-in', 'p-out');
+    el.classList.add(cls);
+    el.querySelectorAll('.p-mark').forEach(m => m.remove());
+    const x0 = Number(el.getAttribute('data-x0')), dir = el.getAttribute('data-dir'), w = el.getComputedTextLength ? el.getComputedTextLength() : 0;
+    const ts = document.createElementNS(SVG_NS, 'tspan');
+    ts.setAttribute('class', 'p-mark');
+    // 機器が右にあるとき（ケーブルが左へ向かう）は、印を前に付けて左へ伸ばす。そうでなければ後ろに付けて右へ伸ばす
+    if (dir === 'l') { ts.textContent = word + ' '; el.insertBefore(ts, el.firstChild); el.setAttribute('text-anchor', 'end'); el.setAttribute('x', x0 + w / 2); }
+    else { ts.textContent = ' ' + word; el.appendChild(ts); if (dir === 'r') { el.setAttribute('text-anchor', 'start'); el.setAttribute('x', x0 - w / 2); } }
+  };
+  for (const r of (state.swHist || []).filter(x => x.t === player.tick)) {
+    const dropped = r.end === 'check' || r.snoop === 'drop';
+    if (r.inPort !== null) mark(r.devId, r.inPort, dropped ? 'p-drop' : 'p-in', dropped ? '捨' : '入');
+    for (const o of r.out) mark(r.devId, o.port, 'p-out', '出');
+  }
+}
+
 function renderCables() {
   wires.innerHTML = '';
   for (const c of state.cables) {
@@ -4195,6 +4231,11 @@ function renderCables() {
       const dist = Math.min(len / 2, SIZE / 2 + 22);
       const t = document.createElementNS(SVG_NS, 'text');
       t.setAttribute('class', 'port-label');
+      t.setAttribute('data-dev', dv.id);
+      t.setAttribute('data-port', end.port);
+      // 印（入・出・捨）を機器から離れる向きに付けるため、ケーブルの向きを覚えておく
+      t.setAttribute('data-x0', fx + (tx - fx) * dist / len);
+      t.setAttribute('data-dir', Math.abs(tx - fx) < Math.abs(ty - fy) * 0.5 ? 'v' : tx > fx ? 'r' : 'l');
       t.setAttribute('x', fx + (tx - fx) * dist / len);
       t.setAttribute('y', fy + (ty - fy) * dist / len + 5);
       t.setAttribute('text-anchor', 'middle');
@@ -4227,6 +4268,7 @@ function renderCables() {
     p.setAttribute('x2', lastPointer.x ?? cx); p.setAttribute('y2', lastPointer.y ?? cy);
     wires.appendChild(p);
   }
+  markPorts();
 }
 
 function renderBanner() {
@@ -6830,8 +6872,13 @@ function runSelfTest() {
       closeWindow();
       check('機器の画面：閉じると、作業エリアが元の広さに戻る', !$('layout').classList.contains('dev-on'));
 
-      // スイッチの中の処理と、ポート1つの詳細
+      // スイッチの中の処理と、ポート1つの詳細（今の地図にスイッチがなければ、スイッチのあるケースの地図を読み込む）
+      if (!state.devices.some(x => x.type === 'switch')) {
+        const cs = CASES.find(c => (c.scenario?.devices || []).some(x => x.type === 'switch'));
+        if (cs) loadScenario(cs.scenario, true);
+      }
       const sw = state.devices.find(x => x.type === 'switch'), pc = state.devices.find(x => x.type === 'pc' && x.ifaces[0].ip);
+      check('中の処理のテスト：スイッチとPCがある地図で試している', !!sw && !!pc);
       const other = state.devices.find(x => isHost(x) && x !== pc && x.ifaces[0].ip);
       if (sw && pc && other && !state.busy) {
         startSim({ kind: 'ping', from: pc.id, dst: other.ifaces[0].ip }, 'テスト');
@@ -6840,7 +6887,13 @@ function runSelfTest() {
         if (t1 !== undefined) { for (let k = 1; k <= t1; k++) { player.tick = k; showTick(k); } }
         openWindow(sw.id, 'mac');
         check('中の処理：再生中、スイッチが処理したコマで5つの段階が出る', t1 === undefined || winBodyEl.querySelectorAll('.sw-now .sw-st').length >= 5);
+        const r1 = (state.swHist || []).find(r => r.devId === sw.id);
+        check('地図のポート番号：再生中、受け取ったポートに「入」、送り出したポートに「出」が付く', !r1 || r1.inPort === null ||
+          (wires.querySelector(`.port-label[data-dev="${sw.id}"][data-port="${r1.inPort}"]`)?.textContent.includes('入') || r1.end === 'check') &&
+          r1.out.every(o => wires.querySelector(`.port-label[data-dev="${sw.id}"][data-port="${o.port}"]`)?.classList.contains('p-out')));
+        check('地図のポート番号：再生中は「入・出・捨」の見方が出る', !$('legend-ports').hidden);
         finish();
+        check('地図のポート番号：再生が終わると「入・出・捨」は消える', !wires.querySelector('.p-in, .p-out, .p-drop') && $('legend-ports').hidden);
         const recs = swRecs(sw.id);
         check('中の処理：通信のあと、スイッチの処理が記録されている', recs.length > 0 && recs.every(r => r.f && r.f.label));
         $('tab-swlog').click();
