@@ -1,0 +1,1832 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>当直チケットモード（実務演習）</title>
+<style>
+  :root {
+    --bg: #f1f1ee; --surface: #ffffff; --text: #111111; --muted: #3d4650; --line: #5b6670; --soft: #d4d6d9;
+    --accent: #0a4a8a; --good: #1d6b35; --bad: #9e1a2a; --warnbg: #fff4d6;
+    --termbg: #101418; --termfg: #e8eaed; --termpr: #8fd0ff;
+    font-size: 18px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: "Yu Gothic UI", "Hiragino Sans", "Meiryo", system-ui, sans-serif; line-height: 1.7; font-size: 1rem; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 3px solid #d35400; outline-offset: 2px; }
+  code, pre, kbd, input.mono { font-family: Consolas, "BIZ UDGothic", "Courier New", monospace; font-size: 1rem; }
+  header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1.2rem; padding: 0.5rem 1rem; background: var(--surface); border-bottom: 1px solid var(--line); }
+  header.top h1 { font-size: 1.2rem; margin: 0; }
+  header.top .clock { margin-left: auto; font-variant-numeric: tabular-nums; }
+  header.top .clock b { font-size: 1.15rem; }
+  nav#tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0.5rem 1rem 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+  nav#tabs button { font: inherit; padding: 0.35rem 0.9rem; border: 1px solid var(--line); border-bottom: none; background: var(--surface); color: var(--text); border-radius: 4px 4px 0 0; cursor: pointer; }
+  nav#tabs button[aria-selected="true"] { background: var(--accent); color: #ffffff; font-weight: bold; }
+  nav#tabs button:disabled { background: #e6e6e2; color: var(--muted); cursor: not-allowed; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 23rem; gap: 1rem; padding: 1rem; align-items: start; }
+  main#panel { min-width: 0; }
+  aside#side { background: var(--surface); border: 1px solid var(--soft); padding: 0.6rem 0.8rem; position: sticky; top: 0.5rem; max-height: calc(100vh - 1rem); display: flex; flex-direction: column; }
+  aside#side h2 { font-size: 1.05rem; margin: 0 0 0.3rem; }
+  ol#worklog { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+  ol#worklog li { border-top: 1px solid var(--soft); padding: 0.25rem 0; overflow-wrap: anywhere; }
+  ol#worklog .wt { font-variant-numeric: tabular-nums; color: var(--muted); }
+  ol#worklog .wk { font-weight: bold; }
+  ol#worklog li.k-change .wk { color: var(--bad); }
+  ol#worklog li.k-done .wk { color: var(--good); }
+  section.card { background: var(--surface); border: 1px solid var(--soft); padding: 0.8rem 1rem; margin: 0 0 1rem; }
+  section.card h2 { font-size: 1.15rem; margin: 0 0 0.5rem; }
+  section.card h3 { font-size: 1.05rem; margin: 1rem 0 0.3rem; }
+  .muted { color: var(--muted); }
+  .good { color: var(--good); font-weight: bold; }
+  .bad { color: var(--bad); font-weight: bold; }
+  dl.meta { display: grid; grid-template-columns: 7rem 1fr; gap: 0.1rem 0.8rem; margin: 0 0 0.6rem; }
+  dl.meta dt { color: var(--muted); }
+  dl.meta dd { margin: 0; }
+  blockquote.claim { margin: 0.4rem 0 0.8rem; padding: 0.6rem 0.9rem; border-left: 4px solid var(--accent); background: #eef3f8; }
+  button.btn, .btn { font: inherit; padding: 0.35rem 0.9rem; border: 1px solid var(--accent); background: var(--accent); color: #ffffff; border-radius: 4px; cursor: pointer; }
+  button.btn.sub { background: var(--surface); color: var(--accent); }
+  button.btn:disabled { background: #e6e6e2; color: var(--muted); border-color: var(--soft); cursor: not-allowed; }
+  .checks label { display: block; padding: 0.1rem 0; }
+  .checks input { width: 1.1rem; height: 1.1rem; vertical-align: -0.15rem; margin-right: 0.4rem; }
+  textarea { font: inherit; width: 100%; min-height: 4.2rem; padding: 0.4rem; border: 1px solid var(--line); border-radius: 4px; color: var(--text); background: #ffffff; }
+  input[type="text"], select { max-width: 100%; font: inherit; padding: 0.25rem 0.4rem; border: 1px solid var(--line); border-radius: 4px; color: var(--text); background: #ffffff; }
+  .result { margin: 0.3rem 0; padding: 0.3rem 0.6rem; border: 1px solid var(--soft); background: #fafaf8; }
+  .banner { padding: 0.5rem 0.9rem; margin: 0 0 1rem; border: 2px solid var(--good); background: #eaf5ec; }
+  .notice { padding: 0.5rem 0.9rem; margin: 0.5rem 0; border: 1px solid #b58900; background: var(--warnbg); }
+  .steps-howto { margin: 0.3rem 0 0; padding-left: 1.4rem; }
+  .term-wrap .hostbar { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.4rem; }
+  .hostbtn { font: inherit; padding: 0.25rem 0.7rem; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 4px; cursor: pointer; }
+  .hostbtn.on { background: var(--accent); color: #ffffff; border-color: var(--accent); font-weight: bold; }
+  pre.term { background: var(--termbg); color: var(--termfg); padding: 0.6rem 0.8rem; margin: 0; height: 26rem; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+  pre.term .pr, form.term-in .pr { color: var(--termpr); }
+  pre.term .cm { color: #ffffff; font-weight: bold; }
+  form.term-in { display: flex; gap: 0.5rem; align-items: center; background: var(--termbg); color: var(--termfg); padding: 0.4rem 0.8rem; border-top: 1px solid #3a4148; }
+  form.term-in input { flex: 1; min-width: 0; background: var(--termbg); color: #ffffff; border: 1px solid #5d6873; padding: 0.2rem 0.4rem; font-family: Consolas, "BIZ UDGothic", "Courier New", monospace; font-size: 1rem; }
+  form.term-in button { font: inherit; background: #2b5d8f; color: #ffffff; border: 1px solid #8fd0ff; border-radius: 4px; padding: 0.15rem 0.8rem; cursor: pointer; }
+  pre.logview { background: #fafaf8; border: 1px solid var(--soft); padding: 0.6rem 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30rem; overflow-y: auto; margin: 0.5rem 0 0; line-height: 1.45; }
+  table.tbl { border-collapse: collapse; width: 100%; margin: 0.3rem 0 0.6rem; }
+  table.tbl th, table.tbl td { border: 1px solid var(--soft); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  table.tbl th { background: #eceeef; }
+  .runbook { border: 1px solid var(--soft); padding: 0.5rem 0.8rem; margin: 0.5rem 0; }
+  .runbook h4 { margin: 0 0 0.2rem; font-size: 1rem; }
+  .runbook code, .cmdline { display: block; background: #f3f4f5; padding: 0.15rem 0.5rem; margin: 0.15rem 0; overflow-wrap: anywhere; }
+  .field { margin: 0 0 0.8rem; }
+  .field label { font-weight: bold; display: block; }
+  .field .hint { margin: 0 0 0.2rem; color: var(--muted); }
+  .chain { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: stretch; margin: 0.4rem 0; }
+  .chain .st { flex: 1 1 9rem; border: 2px solid var(--good); padding: 0.4rem 0.5rem; background: #f4faf5; }
+  .chain .st.ng { border-color: var(--bad); background: #fbefef; }
+  .chain .st.na { border: 2px dashed var(--line); background: #f3f4f5; }
+  .chain .st b { display: block; }
+  .chain .arrow { align-self: center; font-weight: bold; }
+  pre#selftest-out { background: #ffffff; color: #111111; border: 2px solid var(--line); margin: 1rem; padding: 0.6rem; white-space: pre-wrap; font-size: 1rem; }
+  footer.foot { padding: 0 1rem 1.5rem; color: var(--muted); }
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } aside#side { position: static; max-height: 22rem; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a href="../../index.html">← 入口のページへ</a>
+  <h1>当直チケットモード <span class="muted">（実務演習・みなと精機 情報システム課）</span></h1>
+  <span id="status" class="muted"></span>
+  <span class="clock">いまの時刻 <b id="clock"></b></span>
+  <button type="button" class="btn sub" data-act="restart">新しいチケットで始め直す</button>
+</header>
+<nav id="tabs" role="tablist" aria-label="画面の切り替え"></nav>
+<div class="layout" id="app">
+  <main id="panel"></main>
+  <aside id="side" aria-label="作業ログ">
+    <h2>作業ログ（時刻・操作）</h2>
+    <ol id="worklog"></ol>
+  </aside>
+</div>
+<footer class="foot">
+  <p>会社・人物・アドレスはすべて架空です。本物の通信は行いません（ターミナルは教材の中だけで動く疑似ターミナルです）。単純化した点は「振り返り」と docs/13-oncall/spec.md に書いています。</p>
+</footer>
+
+<script id="core">
+'use strict';
+/* =====================================================================
+   当直チケットモード：世界の状態・疑似コマンド・画面の文字列（DOMを使わない部分）
+   この部分は Node でもそのまま動く（tools/selftest-oncall-node.js）。
+   ===================================================================== */
+const ZONE = 'minato.example';
+const PORTAL = 'portal.minato.example';
+const IP = { rt: '192.168.10.1', old: '192.168.10.19', portal: '192.168.10.20', fs: '192.168.10.30', kintai: '192.168.10.40', ns: '192.168.10.53', pc: '192.168.10.101' };
+const CAUSES = ['cert', 'service', 'dns', 'disk'];
+const TRECV = 9 * 60 + 5;   // 受付 12/16 09:05
+const T0 = 9 * 60 + 12;     // 対応開始 12/16 09:12
+const NGINX_DESC = 'nginx.service - A high performance web server and a reverse proxy server';
+const CERTS = {
+  old: { nb: 'Dec 16 00:00:00 2025 GMT', na: 'Dec 15 14:59:59 2026 GMT', naMin: -1 /* 12/15 23:59:59 JST */ },
+  new: { nb: 'Dec  1 00:00:00 2026 GMT', na: 'Dec 15 14:59:59 2027 GMT', naMin: 525600 },
+  kintai: { nb: 'Dec 15 00:00:00 2026 GMT', na: 'Dec 15 14:59:59 2027 GMT', naMin: 525600 },
+};
+const CERT_OF = { portal: { cn: PORTAL }, kintai: { cn: 'kintai.minato.example' } };
+
+/* ---------- 時刻（2026-12-16 00:00 JST からの分） ---------- */
+const BASE_MS = Date.UTC(2026, 11, 15, 15, 0, 0);
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const pad2 = (n) => String(n).padStart(2, '0');
+function jst(min, sec = 0) {
+  const d = new Date(BASE_MS + min * 60000 + sec * 1000 + 9 * 3600000);
+  return { Y: d.getUTCFullYear(), M: d.getUTCMonth() + 1, D: d.getUTCDate(), h: d.getUTCHours(), m: d.getUTCMinutes(), s: d.getUTCSeconds(), wd: d.getUTCDay() };
+}
+const fmtHM = (min) => { const p = jst(min); return `${pad2(p.h)}:${pad2(p.m)}`; };
+const fmtDT = (min) => { const p = jst(min); return `${p.M}/${p.D} ${pad2(p.h)}:${pad2(p.m)}`; };
+const jts = (min, sec = 0) => { const p = jst(min, sec); return `${MON[p.M - 1]} ${pad2(p.D)} ${pad2(p.h)}:${pad2(p.m)}:${pad2(p.s)}`; };
+const dateLong = (min, sec = 0) => { const p = jst(min, sec); return `${WD[p.wd]} ${MON[p.M - 1]} ${String(p.D).padStart(2, ' ')} ${pad2(p.h)}:${pad2(p.m)}:${pad2(p.s)} JST ${p.Y}`; };
+const sysdTime = (min, sec = 0) => { const p = jst(min, sec); return `${WD[p.wd]} ${p.Y}-${pad2(p.M)}-${pad2(p.D)} ${pad2(p.h)}:${pad2(p.m)}:${pad2(p.s)} JST`; };
+function ago(diff) { if (diff < 1) return 'just now'; if (diff < 60) return `${diff}min ago`; const h = Math.floor(diff / 60), m = diff % 60; return m ? `${h}h ${m}min ago` : `${h}h ago`; }
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- 世界の初期状態（原因ごとの差分） ---------- */
+function baseJournal(c) {
+  const L = [];
+  const add = (ts, who, msg) => L.push(`${ts} portal01 ${who}: ${msg}`);
+  add('Dec 01 22:00:04', 'systemd[1]', `Stopping ${NGINX_DESC}...`);
+  add('Dec 01 22:00:04', 'systemd[1]', 'nginx.service: Deactivated successfully.');
+  add('Dec 01 22:00:04', 'systemd[1]', `Stopped ${NGINX_DESC}.`);
+  L.push('-- Boot 1d6f0c2a9b8e4f37a2c51e0b7d93a4f6 --');
+  add('Dec 01 22:01:29', 'systemd[1]', `Starting ${NGINX_DESC}...`);
+  add('Dec 01 22:01:29', 'systemd[1]', `Started ${NGINX_DESC}.`);
+  const stopAt = c === 'service' ? 'Dec 15 21:52:10' : 'Dec 15 22:00:07';
+  add(stopAt, 'systemd[1]', `Stopping ${NGINX_DESC}...`);
+  add(stopAt, 'systemd[1]', 'nginx.service: Deactivated successfully.');
+  add(stopAt, 'systemd[1]', `Stopped ${NGINX_DESC}.`);
+  L.push('-- Boot 8a3e57c41f0b4d2e9c6a7b18e5d20f93 --');
+  if (c === 'cert' || c === 'dns') {
+    add('Dec 15 22:01:44', 'systemd[1]', `Starting ${NGINX_DESC}...`);
+    add('Dec 15 22:01:44', 'systemd[1]', `Started ${NGINX_DESC}.`);
+  }
+  if (c === 'disk') {
+    add('Dec 15 22:01:46', 'systemd[1]', `Starting ${NGINX_DESC}...`);
+    add('Dec 15 22:01:46', 'nginx[812]', 'nginx: [emerg] open() "/var/log/nginx/access.log" failed (28: No space left on device)');
+    add('Dec 15 22:01:46', 'nginx[812]', 'nginx: configuration file /etc/nginx/nginx.conf test failed');
+    add('Dec 15 22:01:46', 'systemd[1]', 'nginx.service: Control process exited, code=exited, status=1/FAILURE');
+    add('Dec 15 22:01:46', 'systemd[1]', "nginx.service: Failed with result 'exit-code'.");
+    add('Dec 15 22:01:46', 'systemd[1]', `Failed to start ${NGINX_DESC}.`);
+  }
+  return L;
+}
+
+function newWorld(cause) {
+  if (!CAUSES.includes(cause)) throw new Error('unknown cause');
+  return {
+    cause, t: T0, host: 'pc', tab: 'ticket',
+    nginx: {
+      active: cause === 'service' ? 'inactive' : cause === 'disk' ? 'failed' : 'active',
+      enabled: cause !== 'service',
+      since: cause === 'disk' ? { m: -119, s: 46 } : { m: -119, s: 44 },
+      pid: cause === 'disk' ? 812 : 905,
+    },
+    certOnDisk: cause === 'cert' ? 'old' : 'new',
+    certLoaded: cause === 'cert' ? 'old' : 'new',
+    bigLog: true,
+    varFull: cause === 'disk',
+    accessLogExists: cause !== 'disk',
+    dns: { portal: cause === 'dns' ? IP.old : IP.portal, portal01: IP.portal, fs01: IP.fs, ns1: IP.ns, kintai: IP.kintai, rt01: IP.rt, 'pc-it01': IP.pc },
+    dnsSerial: 2026121501,
+    journal: baseJournal(cause),
+    term: [], hist: [], seq: 0,
+    worklog: [], changes: [], evidence: [],
+    hyp: { sel: [], text: '', records: [] },
+    checks: { portal: null, reporter: null, fs: null, kintai: null },
+    relSel: { reporter: true, fs: true, kintai: false },
+    lastChangeT: -1, firstChangeT: null, firstInvT: null, firstInvIdx: null,
+    resolved: false, resolvedT: null, scopeAtResolve: null,
+    report: { cause: '', evidence: '', mechanism: '', action: '', prevTech: '', prevOps: '' }, reportT: null, reportMsg: '',
+    logs: { src: 'portal-error', filter: '', loaded: null },
+  };
+}
+function pickCause(rand) { return CAUSES[Math.min(CAUSES.length - 1, Math.floor(rand() * CAUSES.length))]; }
+
+/* ---------- ネットワークの見え方 ---------- */
+const HOSTS = {
+  [IP.rt]: { id: 'rt01', ports: [] },
+  [IP.portal]: { id: 'portal', ports: [22] },
+  [IP.fs]: { id: 'fs01', ports: [22, 445] },
+  [IP.kintai]: { id: 'kintai', ports: [22, 80, 443] },
+  [IP.ns]: { id: 'ns1', ports: [53] },
+  [IP.pc]: { id: 'pc', ports: [] },
+};
+const myIP = (s) => (s.host === 'portal' ? IP.portal : IP.pc);
+const isIP = (x) => /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(x) && x.split('.').every((o) => Number(o) <= 255);
+// DNSの名前→ゾーンの中の名前（portal.minato.example → portal）。ゾーンの外なら null
+function zoneKey(name) {
+  const n = name.toLowerCase().replace(/\.$/, '');
+  if (n.endsWith('.' + ZONE)) { const k = n.slice(0, -(ZONE.length + 1)); return k.includes('.') ? null : k; }
+  return null;
+}
+// 名前解決。search=true のときは、点のない名前に minato.example を付ける（/etc/resolv.conf の search）
+function resolve(s, name, search) {
+  const n = name.toLowerCase().replace(/\.$/, '');
+  if (isIP(n)) return n;
+  if (n === 'localhost') return '127.0.0.1';
+  let k = zoneKey(n);
+  if (k === null && search && !n.includes('.')) k = n;
+  if (k === null) return null;
+  return s.dns[k] || null;
+}
+function reach(s, ip) {
+  if (ip === '127.0.0.1' || ip === myIP(s)) return { kind: 'up', id: s.host === 'portal' ? 'portal' : 'pc' };
+  if (HOSTS[ip]) return { kind: 'up', id: HOSTS[ip].id };
+  if (/^192\.168\.10\.\d+$/.test(ip)) return { kind: 'none' };   // 同じネットワークだが誰もいない（ARPに答えがない）
+  return { kind: 'outside' };
+}
+function portOpen(s, id, port) {
+  if (id === 'portal') return port === 22 || ((port === 80 || port === 443) && s.nginx.active === 'active');
+  const h = Object.values(HOSTS).find((x) => x.id === id);
+  return !!h && h.ports.includes(port);
+}
+function servedCert(s, id) {
+  if (id === 'portal') return { cn: PORTAL, ...CERTS[s.certLoaded] };
+  if (id === 'kintai') return { cn: CERT_OF.kintai.cn, ...CERTS.kintai };
+  return null;
+}
+// 名前→接続→TLS の順にたどる（curl・openssl・ブラウザの共通部分）
+function probe(s, host, port, tls) {
+  const ip = resolve(s, host, true);
+  if (!ip) return { stage: 'resolve' };
+  const r = reach(s, ip);
+  if (r.kind === 'outside') return { stage: 'outside', ip };
+  if (r.kind === 'none') return { stage: 'unreach', ip };
+  if (!portOpen(s, r.id, port)) return { stage: 'refused', ip, id: r.id };
+  if (!tls) return { stage: 'ok', ip, id: r.id };
+  const cert = servedCert(s, r.id);
+  if (!cert) return { stage: 'tls-none', ip, id: r.id };
+  const expired = s.t > cert.naMin;
+  const h = host.toLowerCase().replace(/\.$/, '');
+  const full = h.includes('.') || isIP(h) ? h : h + '.' + ZONE;
+  const mismatch = full !== cert.cn;
+  return { stage: expired ? 'tls-expired' : mismatch ? 'tls-name' : 'ok', ip, id: r.id, cert, expired, mismatch };
+}
+function health(s) {
+  const p = probe(s, PORTAL, 443, true);
+  return { portal: p.stage === 'ok', fs: s.dns.fs01 === IP.fs, kintai: s.dns.kintai === IP.kintai };
+}
+
+/* ---------- 疑似コマンド ---------- */
+const HELP = `使えるコマンド（教材の疑似ターミナルです。本物のシェルではありません）
+接続先は上のボタン、または「ssh portal01」「exit」で切り替えます。
+sudo は付けても付けなくても同じに動きます。
+
+【調べる】1回ごとに数分たちます
+  help                          この一覧（時間はたちません）
+  date                          いまの時刻
+  ping <名前かIPアドレス>       相手に届くか（4回送って止まる）
+  traceroute <名前かIPアドレス> 相手までの道のり（途中の機器）
+  dig <名前>  /  nslookup <名前> DNSで名前を引く（dig +short <名前> で答えだけ）
+  curl -v https://<名前>/       Webページを取りに行く（-v で途中経過、-k で証明書の検証をしない、-I で見出しだけ）
+  openssl s_client -connect <名前>:443         サーバの証明書を確かめる（要約）
+  openssl x509 -in <ファイル> -noout -dates     証明書ファイルの期限を見る
+  ip a  /  ip route             このコンピュータのIPアドレス / 経路
+  ss -tlnp                      待ち受けているポートとプログラム
+  ps aux                        動いているプログラム（プロセス）の一覧
+  uptime  /  free -m            起動してからの時間 / メモリの使用量
+  systemctl status nginx        Webサービス（nginx）の状態
+  journalctl -u nginx           Webサービスの記録（ログ）
+  df -h                         ディスクの空き
+  du -sh <フォルダ>             フォルダの大きさ（例 du -sh /var/log/*）
+  ls [-lh] <フォルダ>           ファイルの一覧
+  cat <ファイル>                ファイルの中身（例 /etc/nginx/conf.d/portal.conf、/etc/resolv.conf）
+  tail [-n 行数] <ログ>         ログの最後の部分（例 tail /var/log/nginx/error.log、/var/log/syslog、/var/log/auth.log）
+  dnsctl show                   DNSの登録内容を一覧で見る（教材独自のコマンド）
+
+【変更する】作業ログに「変更」と残り、時間が長めにたちます
+  systemctl start|restart|reload|stop|enable|disable nginx
+  cp <コピー元> <コピー先>      ファイルを上書きコピーする
+  rm <ファイル>                 ファイルを消す
+  dnsctl set <名前> A <IPアドレス>   DNSの登録を書き換える（教材独自のコマンド）
+
+【その他】
+  ssh portal01  /  exit         接続先を切り替える
+  hostname / whoami / id        このコンピュータの名前 / 自分のユーザー名 / 所属グループ
+  clear                         画面を消す
+  （パイプ「|」など、コマンドをつなぐ書き方には対応していません）
+  （↑キーで前に打ったコマンドを呼び出せます）`;
+
+const promptOf = (s) => (s.host === 'portal' ? 'admin@portal01:~$' : 'admin@pc-it01:~$');
+const notFound = (p) => `ls: cannot access '${p}': No such file or directory`;
+
+function tag(r, t) { (r.tags = r.tags || []).push(t); return r; }
+const chk = (out, cost, tags) => ({ out, cost, kind: 'check', tags: tags || [] });
+const none = (out) => ({ out, cost: 0, kind: 'none', tags: [] });
+
+function cmdPing(s, a) {
+  const args = a.slice(1); let count = 4;
+  const ci = args.indexOf('-c');
+  if (ci >= 0) { count = Math.max(1, Math.min(10, Number(args[ci + 1]) || 4)); args.splice(ci, 2); }
+  const target = args.find((x) => !x.startsWith('-'));
+  if (!target) return none('ping: usage error: Destination address required');
+  const ip = resolve(s, target, true);
+  if (!ip) return chk(`ping: ${target}: Name or service not known`, 1);
+  const r = reach(s, ip), L = [`PING ${target} (${ip}) 56(84) bytes of data.`];
+  const tags = [];
+  if (zoneKey(target) === 'portal' || target === 'portal') { if (ip !== IP.portal) tags.push('dns-wrong-ip'); }
+  if (r.kind === 'up') {
+    for (let i = 1; i <= count; i++) L.push(`64 bytes from ${ip}: icmp_seq=${i} ttl=64 time=0.${380 + ((i * 37) % 90)} ms`);
+    L.push('', `--- ${target} ping statistics ---`, `${count} packets transmitted, ${count} received, 0% packet loss, time ${(count - 1) * 1001}ms`, 'rtt min/avg/max/mdev = 0.381/0.425/0.466/0.031 ms');
+  } else if (r.kind === 'none') {
+    for (let i = 1; i <= Math.min(3, count); i++) L.push(`From ${myIP(s)} icmp_seq=${i} Destination Host Unreachable`);
+    L.push('', `--- ${target} ping statistics ---`, `${count} packets transmitted, 0 received, +${Math.min(3, count)} errors, 100% packet loss, time ${(count - 1) * 1020}ms`);
+    tags.push('host-unreach');
+  } else {
+    L.push('', `--- ${target} ping statistics ---`, `${count} packets transmitted, 0 received, 100% packet loss, time ${(count - 1) * 1001}ms`, '（教材の注意）この教材で調べられるのは 192.168.10.0/24 の中だけです');
+  }
+  return chk(L.join('\n'), 2, tags);
+}
+
+function cmdDig(s, a) {
+  const args = a.slice(1);
+  const short = args.includes('+short');
+  const names = args.filter((x) => !x.startsWith('+') && !x.startsWith('-') && !x.startsWith('@'));
+  let type = 'A';
+  if (names.length >= 2 && /^(a|aaaa|mx|ns|txt|soa|cname)$/i.test(names[names.length - 1])) type = names.pop().toUpperCase();
+  const name = names[0];
+  if (!name) return none('（教材の注意）dig <名前> のように、調べる名前を付けてください。例：dig portal.minato.example');
+  const q = name.toLowerCase().replace(/\.$/, '') + '.';
+  const k = zoneKey(name);
+  const tags = [];
+  if (k === null && !name.toLowerCase().replace(/\.$/, '').endsWith(ZONE) && name.includes('.')) {
+    return chk(`; <<>> DiG 9.18.28 <<>> ${name}\n（教材の注意）この教材で引けるのは社内の名前（〜.minato.example）だけです`, 2);
+  }
+  const val = k !== null && type === 'A' ? s.dns[k] : null;
+  const exists = k !== null && s.dns[k];
+  if (k === 'portal' && val && val !== IP.portal) tags.push('dns-wrong-ip');
+  if (short) return chk(val || '', 2, tags);
+  const status = exists ? 'NOERROR' : 'NXDOMAIN';
+  const L = [`; <<>> DiG 9.18.28 <<>> ${args.join(' ')}`, ';; global options: +cmd', ';; Got answer:',
+    `;; ->>HEADER<<- opcode: QUERY, status: ${status}, id: ${40000 + ((s.seq * 7919 + s.hist.length * 131) % 20000)}`,
+    `;; flags: qr aa rd ra; QUERY: 1, ANSWER: ${val ? 1 : 0}, AUTHORITY: ${val ? 0 : 1}, ADDITIONAL: 1`, '',
+    ';; QUESTION SECTION:', `;${q}\t\tIN\t${type}`, ''];
+  if (val) L.push(';; ANSWER SECTION:', `${q}\t300\tIN\tA\t${val}`, '');
+  else L.push(';; AUTHORITY SECTION:', `${ZONE}.\t300\tIN\tSOA\tns1.${ZONE}. hostmaster.${ZONE}. ${s.dnsSerial} 3600 900 604800 300`, '');
+  L.push(';; Query time: 1 msec', `;; SERVER: ${IP.ns}#53(${IP.ns}) (UDP)`, `;; WHEN: ${dateLong(s.t)}`, `;; MSG SIZE  rcvd: ${val ? 66 : 101}`);
+  if (!name.includes('.')) L.push('', '（教材の注意）dig は、点のない名前に minato.example を自動では付けません。portal.minato.example のように最後まで書いてください');
+  return chk(L.join('\n'), 2, tags);
+}
+
+function cmdNslookup(s, a) {
+  const name = a[1];
+  if (!name) return none('（教材の注意）nslookup <名前> のように使います');
+  const ip = resolve(s, name, true);
+  const full = name.includes('.') ? name : name + '.' + ZONE;
+  const tags = [];
+  if (zoneKey(full) === 'portal' && ip && ip !== IP.portal) tags.push('dns-wrong-ip');
+  const L = [`Server:\t\t${IP.ns}`, `Address:\t${IP.ns}#53`, ''];
+  if (ip) L.push(`Name:\t${full}`, `Address: ${ip}`); else L.push(`** server can't find ${full}: NXDOMAIN`);
+  return chk(L.join('\n'), 2, tags);
+}
+
+function parseUrl(u) {
+  const m = /^(?:(https?):\/\/)?([^/:]+)(?::(\d+))?(\/.*)?$/i.exec(u);
+  if (!m) return null;
+  const scheme = (m[1] || 'http').toLowerCase();
+  return { scheme, host: m[2], port: m[3] ? Number(m[3]) : scheme === 'https' ? 443 : 80, path: m[4] || '/' };
+}
+function cmdCurl(s, a) {
+  let v = false, k = false, head = false; let url = null;
+  for (const x of a.slice(1)) {
+    if (/^-[a-zA-Z]+$/.test(x)) {
+      for (const f of x.slice(1)) {
+        if (f === 'v') v = true; else if (f === 'k') k = true; else if (f === 'I') head = true; else if ('sLi'.includes(f)) { /* 教材では無視 */ }
+        else return none(`（教材の注意）curl の -${f} には対応していません。-v（途中経過）、-k（証明書の検証をしない）、-I（見出しだけ）が使えます`);
+      }
+    } else if (x === '--insecure') k = true; else if (x === '--verbose') v = true; else url = x;
+  }
+  if (!url) return none('（教材の注意）curl -v https://portal.minato.example/ のように、URLを付けてください');
+  const u = parseUrl(url);
+  if (!u) return none(`curl: (3) URL using bad/illegal format or missing URL`);
+  const L = [], tags = [];
+  const ip = resolve(s, u.host, true);
+  if (!ip) return chk(`curl: (6) Could not resolve host: ${u.host}`, 2);
+  // 決め手の証拠は「画面に出た内容」で数える。IP アドレスが出るのは -v のときだけ
+  if (v && zoneKey(u.host.includes('.') ? u.host : u.host + '.' + ZONE) === 'portal' && ip !== IP.portal) tags.push('dns-wrong-ip');
+  if (v) L.push(`* Host ${u.host}:${u.port} was resolved.`, `* IPv4: ${ip}`, `*   Trying ${ip}:${u.port}...`);
+  const p = probe(s, u.host, u.port, u.scheme === 'https');
+  const srcPort = 40000 + ((s.seq * 977 + s.hist.length * 53) % 20000);
+  if (p.stage === 'outside') { L.push('（教材の注意）この教材で調べられるのは 192.168.10.0/24 の中だけです'); return chk(L.join('\n'), 2, tags); }
+  if (p.stage === 'unreach') {
+    if (v) L.push(`* connect to ${ip} port ${u.port} from ${myIP(s)} port ${srcPort} failed: No route to host`, `* Failed to connect to ${u.host} port ${u.port} after 3071 ms: Couldn't connect to server`, '* Closing connection');
+    L.push(`curl: (7) Failed to connect to ${u.host} port ${u.port} after 3071 ms: Couldn't connect to server`);
+    tags.push('host-unreach');
+    return chk(L.join('\n'), 2, tags);
+  }
+  if (p.stage === 'refused') {
+    if (v) L.push(`* connect to ${ip} port ${u.port} from ${myIP(s)} port ${srcPort} failed: Connection refused`, `* Failed to connect to ${u.host} port ${u.port} after 2 ms: Couldn't connect to server`, '* Closing connection');
+    L.push(`curl: (7) Failed to connect to ${u.host} port ${u.port} after 2 ms: Couldn't connect to server`);
+    tags.push('conn-refused');
+    return chk(L.join('\n'), 2, tags);
+  }
+  if (v) L.push(`* Connected to ${u.host} (${ip}) port ${u.port}`);
+  if (u.scheme === 'https') {
+    const c = { ...p.cert, expired: p.expired, mismatch: p.mismatch };
+    if (v) L.push('* ALPN: curl offers h2,http/1.1', '* TLSv1.3 (OUT), TLS handshake, Client hello (1):', '* TLSv1.3 (IN), TLS handshake, Server hello (2):', '* （TLSのやり取りの途中の行は、教材では省略しています）');
+    // 期限切れが画面に出るのは、検証で止まったとき（-k なし）か、-kv の verify result の行だけ
+    if (c.expired && (!k || v)) tags.push('cert-expired');
+    if (c.expired && !k) {
+      if (v) L.push('* TLSv1.3 (OUT), TLS alert, certificate expired (557):', '* SSL certificate problem: certificate has expired', '* Closing connection');
+      L.push('curl: (60) SSL certificate problem: certificate has expired', '（以下、curl の案内文は省略）');
+      return chk(L.join('\n'), 2, tags);
+    }
+    if (c.mismatch && !k) {
+      if (v) L.push(`* SSL: no alternative certificate subject name matches target host name '${u.host}'`, '* Closing connection');
+      L.push(`curl: (60) SSL: no alternative certificate subject name matches target host name '${u.host}'`, '（以下、curl の案内文は省略）');
+      return chk(L.join('\n'), 2, tags);
+    }
+    if (v) {
+      L.push('* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519 / RSASSA-PSS', '* ALPN: server accepted http/1.1', '* Server certificate:',
+        `*  subject: CN=${c.cn}`, `*  start date: ${c.nb}`, `*  expire date: ${c.na}`, c.mismatch ? `*  subjectAltName does not match ${u.host}` : `*  subjectAltName: host "${u.host}" matched cert's "${c.cn}"`,
+        '*  issuer: CN=Minato Internal CA');
+      if (c.expired) L.push('*  SSL certificate verify result: certificate has expired (10), continuing anyway.');
+      else if (c.mismatch) L.push('*  SSL certificate verify ok.（名前の不一致は -k のため無視）');
+      else L.push('*  SSL certificate verify ok.');
+    }
+  }
+  const req = [`> ${head ? 'HEAD' : 'GET'} ${u.path} HTTP/1.1`, `> Host: ${u.host}`, '> User-Agent: curl/8.5.0', '> Accept: */*', '>'];
+  let resp, body;
+  if (p.id === 'portal' && u.scheme === 'http') {
+    resp = ['HTTP/1.1 301 Moved Permanently', 'Server: nginx', 'Content-Type: text/html', `Location: https://${PORTAL}${u.path}`];
+    body = '<html><head><title>301 Moved Permanently</title></head>（以下省略）';
+  } else if (p.id === 'portal' || p.id === 'kintai') {
+    resp = ['HTTP/1.1 200 OK', 'Server: nginx', 'Content-Type: text/html; charset=utf-8'];
+    body = p.id === 'portal' ? '<!DOCTYPE html><html lang="ja"><head><title>みなと精機 社内ポータル</title>（以下省略）' : '<!DOCTYPE html><html lang="ja"><head><title>勤怠システム</title>（以下省略）';
+  } else {
+    resp = ['HTTP/1.1 404 Not Found']; body = '（教材ではこの相手のWebページは用意していません）';
+  }
+  if (v) { L.push(...req, ...resp.map((x) => '< ' + x), '<'); if (!head) L.push(body); }
+  else if (head) L.push(...resp);
+  else L.push(body);
+  return chk(L.join('\n'), 2, tags);
+}
+
+function cmdOpenssl(s, a) {
+  if (a[1] === 's_client') {
+    const ci = a.indexOf('-connect');
+    const hp = ci >= 0 ? a[ci + 1] : null;
+    if (!hp) return none('（教材の注意）openssl s_client -connect portal.minato.example:443 のように使います');
+    const m = /^([^:]+):(\d+)$/.exec(hp);
+    if (!m) return none('（教材の注意）ポート番号を付けてください。例：-connect portal.minato.example:443');
+    const host = m[1], port = Number(m[2]);
+    const p = probe(s, host, port, true);
+    const tags = [];
+    if (zoneKey(host.includes('.') ? host : host + '.' + ZONE) === 'portal' && p.ip && p.ip !== IP.portal) tags.push('dns-wrong-ip');
+    if (p.stage === 'resolve') return chk(`（要約）接続先の名前が見つかりません（Name or service not known）\nconnect:errno=0`, 2, tags);
+    if (p.stage === 'outside') return chk('（教材の注意）この教材で調べられるのは 192.168.10.0/24 の中だけです', 2, tags);
+    if (p.stage === 'unreach') return chk(`（要約）${p.ip}:${port} に接続できません（No route to host）\nconnect:errno=113`, 2, tags.concat('host-unreach'));
+    if (p.stage === 'refused') return chk(`（要約）${p.ip}:${port} に接続できません（Connection refused）\nconnect:errno=111`, 2, tags.concat('conn-refused'));
+    if (p.stage === 'tls-none') return chk('（要約）TLSで応答がありません（このポートはTLSではありません）', 2, tags);
+    const c = { ...p.cert, expired: p.expired, mismatch: p.mismatch };
+    const L = ['CONNECTED(00000003)', 'depth=1 CN = Minato Internal CA', 'verify return:1', `depth=0 CN = ${c.cn}`];
+    if (c.expired) { L.push('verify error:num=10:certificate has expired', `notAfter=${c.na}`); tags.push('cert-expired'); }
+    L.push('verify return:1', '---', '（要約）サーバ証明書', ` subject  : CN = ${c.cn}`, ' issuer   : CN = Minato Internal CA', ` notBefore: ${c.nb}`, ` notAfter : ${c.na}`, '---', '（途中の行は、教材では省略しています）',
+      c.expired ? 'Verify return code: 10 (certificate has expired)' : 'Verify return code: 0 (ok)');
+    return chk(L.join('\n'), 2, tags);
+  }
+  if (a[1] === 'x509') {
+    const ii = a.indexOf('-in'); const f = ii >= 0 ? a[ii + 1] : null;
+    if (!f) return none('（教材の注意）openssl x509 -in <ファイル> -noout -dates のように使います');
+    if (s.host !== 'portal') return chk(`Could not open file or uri for loading certificate from ${f}`, 1);
+    let which = null;
+    if (f === '/etc/nginx/certs/portal.crt') which = s.certOnDisk;
+    else if (f === '/etc/nginx/certs/new/portal.crt') which = 'new';
+    if (!which) return chk(`Could not open file or uri for loading certificate from ${f}`, 1);
+    const c = CERTS[which], tags = [];
+    if (s.t > c.naMin) tags.push('cert-expired');
+    const L = [];
+    if (a.includes('-subject') || !(a.includes('-dates') || a.includes('-enddate'))) L.push(`subject=CN = ${PORTAL}`);
+    if (!a.includes('-enddate')) L.push(`notBefore=${c.nb}`);
+    L.push(`notAfter=${c.na}`);
+    return chk(L.join('\n'), 2, tags);
+  }
+  return none('（教材の注意）openssl は s_client と x509 だけ使えます');
+}
+
+function cmdIp(s, a) {
+  const sub = a[1] || '';
+  const mine = myIP(s), mac = s.host === 'portal' ? '02:1a:0c:00:01:14' : '02:1a:0c:00:01:65';
+  if (/^(a|addr|address)$/.test(sub)) {
+    return chk(['1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000', '    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00', '    inet 127.0.0.1/8 scope host lo', '       valid_lft forever preferred_lft forever',
+      '2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq state UP group default qlen 1000', `    link/ether ${mac} brd ff:ff:ff:ff:ff:ff`, `    inet ${mine}/24 brd 192.168.10.255 scope global eth0`, '       valid_lft forever preferred_lft forever'].join('\n'), 1);
+  }
+  if (/^(r|route)$/.test(sub)) return chk(`default via ${IP.rt} dev eth0 proto static\n192.168.10.0/24 dev eth0 proto kernel scope link src ${mine}`, 1);
+  return none('（教材の注意）ip a と ip route だけ使えます');
+}
+
+function cmdSs(s, a) {
+  const head = 'State  Recv-Q Send-Q  Local Address:Port   Peer Address:Port Process';
+  if (s.host !== 'portal') return chk([head, 'LISTEN 0      128         127.0.0.1:631         0.0.0.0:*     users:(("cupsd",pid=812,fd=7))'].join('\n'), 1);
+  const L = [head];
+  const pm = s.nginx.pid;
+  if (s.nginx.active === 'active') {
+    L.push(`LISTEN 0      511           0.0.0.0:80          0.0.0.0:*     users:(("nginx",pid=${pm + 1},fd=6),("nginx",pid=${pm},fd=6))`);
+    L.push(`LISTEN 0      511           0.0.0.0:443         0.0.0.0:*     users:(("nginx",pid=${pm + 1},fd=7),("nginx",pid=${pm},fd=7))`);
+  }
+  L.push('LISTEN 0      4096          0.0.0.0:22          0.0.0.0:*     users:(("sshd",pid=701,fd=3))');
+  L.push('LISTEN 0      4096        127.0.0.1:9100        0.0.0.0:*     users:(("node_exporter",pid=655,fd=3))');
+  return chk(L.join('\n'), 1, s.nginx.active === 'active' ? [] : ['port-closed']);
+}
+
+function journalTail(s, n) { return s.journal.filter((l) => !l.startsWith('-- Boot')).slice(-n); }
+function cmdSystemctl(s, a) {
+  const verb = a[1], unitArg = a.filter((x) => !x.startsWith('-'))[2];
+  const now = a.includes('--now');
+  if (!verb) return none('（教材の注意）systemctl status nginx のように使います');
+  if (!unitArg) return none(`（教材の注意）systemctl ${verb} nginx のように、サービスの名前を付けてください`);
+  const unit = unitArg.replace(/\.service$/, '');
+  if (unit !== 'nginx') return none(`（教材の注意）この教材では nginx（Webサービス）だけ操作できます`);
+  if (s.host !== 'portal') {
+    if (verb === 'status') return chk('Unit nginx.service could not be found.', 1);
+    return none(`Failed to ${verb} nginx.service: Unit nginx.service not found.\n（ヒントではなく事実：このPCには nginx は入っていません。接続先を確かめてください）`);
+  }
+  if (verb === 'status') return chk(statusText(s), 2, statusTags(s));
+  const C = { start: 5, restart: 5, reload: 5, stop: 5, enable: now ? 6 : 5, disable: 5 };
+  if (!(verb in C)) return none(`（教材の注意）systemctl は status / start / restart / reload / stop / enable / disable が使えます`);
+  const ckind = verb === 'enable' ? 'enable' : verb === 'disable' ? 'disable' : 'svc-' + verb;
+  return { kind: 'change', cost: C[verb], ckind, tags: [], apply: () => svcOp(s, verb, now) };
+}
+function statusTags(s) {
+  const t = [];
+  if (s.nginx.active === 'inactive') t.push('svc-inactive');
+  if (s.nginx.active === 'failed' && journalTail(s, 5).some((l) => l.includes('No space left'))) t.push('enospc');   // statusText が出す5行と同じ範囲で判定する
+  return t;
+}
+function statusText(s) {
+  const n = s.nginx, sym = n.active === 'active' ? '●' : n.active === 'failed' ? '×' : '○';
+  const L = [`${sym} ${NGINX_DESC}`, `     Loaded: loaded (/usr/lib/systemd/system/nginx.service; ${n.enabled ? 'enabled' : 'disabled'}; preset: enabled)`];
+  const since = `${sysdTime(n.since.m, n.since.s)}; ${ago(s.t - n.since.m)}`;
+  if (n.active === 'active') {
+    L.push(`     Active: active (running) since ${since}`, '       Docs: man:nginx(8)', `   Main PID: ${n.pid} (nginx)`, '      Tasks: 3 (limit: 4558)', '     Memory: 6.1M', '     CGroup: /system.slice/nginx.service',
+      `             ├─${n.pid} "nginx: master process /usr/sbin/nginx -g daemon on; master_process on;"`, `             └─${n.pid + 1} "nginx: worker process"`);
+  } else if (n.active === 'failed') {
+    L.push(`     Active: failed (Result: exit-code) since ${since}`, '       Docs: man:nginx(8)', `    Process: ${n.pid} ExecStartPre=/usr/sbin/nginx -t -q -g daemon on; master_process on; (code=exited, status=1/FAILURE)`, '        CPU: 21ms');
+  } else {
+    L.push('     Active: inactive (dead)', '       Docs: man:nginx(8)');
+  }
+  L.push('', ...journalTail(s, 5));
+  return L.join('\n');
+}
+function jlog(s, who, msg) { const sec = (s.seq * 13 + s.journal.length * 7) % 60; s.journal.push(`${jts(s.t, sec)} portal01 ${who}: ${msg}`); return sec; }
+function nginxStop(s) {
+  jlog(s, 'systemd[1]', `Stopping ${NGINX_DESC}...`);
+  jlog(s, 'systemd[1]', 'nginx.service: Deactivated successfully.');
+  const sec = jlog(s, 'systemd[1]', `Stopped ${NGINX_DESC}.`);
+  s.nginx.active = 'inactive'; s.nginx.since = { m: s.t, s: sec };
+}
+function nginxStart(s) {
+  s.seq++;
+  const pid = 1400 + s.seq * 6;
+  jlog(s, 'systemd[1]', `Starting ${NGINX_DESC}...`);
+  if (s.varFull) {
+    jlog(s, `nginx[${pid}]`, 'nginx: [emerg] open() "/var/log/nginx/access.log" failed (28: No space left on device)');
+    jlog(s, `nginx[${pid}]`, 'nginx: configuration file /etc/nginx/nginx.conf test failed');
+    jlog(s, 'systemd[1]', 'nginx.service: Control process exited, code=exited, status=1/FAILURE');
+    jlog(s, 'systemd[1]', "nginx.service: Failed with result 'exit-code'.");
+    const sec = jlog(s, 'systemd[1]', `Failed to start ${NGINX_DESC}.`);
+    s.nginx.active = 'failed'; s.nginx.pid = pid; s.nginx.since = { m: s.t, s: sec };
+    return 'Job for nginx.service failed because the control process exited with error code.\nSee "systemctl status nginx.service" and "journalctl -xeu nginx.service" for details.';
+  }
+  const sec = jlog(s, 'systemd[1]', `Started ${NGINX_DESC}.`);
+  s.nginx.active = 'active'; s.nginx.pid = pid; s.nginx.since = { m: s.t, s: sec };
+  s.certLoaded = s.certOnDisk; s.accessLogExists = true;
+  return '';
+}
+function svcOp(s, verb, now) {
+  const n = s.nginx;
+  if (verb === 'start') return n.active === 'active' ? '' : nginxStart(s);
+  if (verb === 'restart') { if (n.active === 'active') nginxStop(s); return nginxStart(s); }
+  if (verb === 'stop') { if (n.active === 'active') nginxStop(s); return ''; }
+  if (verb === 'reload') {
+    if (n.active !== 'active') return 'nginx.service is not active, cannot reload.';
+    jlog(s, 'systemd[1]', `Reloading ${NGINX_DESC}...`);
+    jlog(s, 'systemd[1]', `Reloaded ${NGINX_DESC}.`);
+    s.certLoaded = s.certOnDisk;
+    return '';
+  }
+  const sync = `Synchronizing state of nginx.service with SysV service script with /usr/lib/systemd/systemd-sysv-install.\nExecuting: /usr/lib/systemd/systemd-sysv-install ${verb} nginx`;
+  if (verb === 'enable') {
+    let out = sync;
+    if (!n.enabled) { n.enabled = true; out += '\nCreated symlink /etc/systemd/system/multi-user.target.wants/nginx.service → /usr/lib/systemd/system/nginx.service.'; }
+    if (now && n.active !== 'active') { const r = nginxStart(s); if (r) out += '\n' + r; }
+    return out;
+  }
+  if (verb === 'disable') {
+    let out = sync;
+    if (n.enabled) { n.enabled = false; out += '\nRemoved "/etc/systemd/system/multi-user.target.wants/nginx.service".'; }
+    if (now && n.active === 'active') nginxStop(s);
+    return out;
+  }
+  return '';
+}
+
+function cmdJournalctl(s, a) {
+  const joined = a.join(' ');
+  if (!/nginx/.test(joined)) return none('（教材の注意）この教材では journalctl -u nginx（Webサービスの記録）だけ見られます。ほかの記録は「ログ」タブで見られます');
+  if (s.host !== 'portal') return chk('-- No entries --', 1);
+  let lines = s.journal.slice();
+  const ni = a.indexOf('-n');
+  if (ni >= 0 && Number(a[ni + 1]) > 0) lines = lines.slice(-Number(a[ni + 1]));
+  const tags = [];
+  if (lines.some((l) => l.includes('No space left'))) tags.push('enospc');
+  if (s.nginx.active === 'inactive') tags.push('svc-stopped-log');
+  return chk(lines.join('\n'), 2, tags);
+}
+
+/* /var の中身の大きさ（MB）。df と du は、どちらもここから計算する（数字のつじつまを合わせるため） */
+const VAR_SIZE_MB = 20480, VAR_RESERVED_MB = 1024;   // 20G。管理者用の予約領域（約5%）は Avail に入らない
+function nginxDirMB(s) { return s.bigLog ? (s.cause === 'disk' ? 9932 : 700) : (s.cause === 'disk' ? 39 : 91); }
+function varLogDirs(s) { return [[4, '/var/log/apt'], [1.2, '/var/log/auth.log'], [812, '/var/log/journal'], [nginxDirMB(s), '/var/log/nginx'], [24, '/var/log/syslog'], [31, '/var/log/syslog.1']]; }
+function varDirs(s) {
+  const lg = varLogDirs(s).reduce((a, r) => a + r[0], 0);
+  return [[s.cause === 'disk' ? 3000 : 1126, '/var/backups'], [310, '/var/cache'], [5324, '/var/lib'], [4 / 1024, '/var/local'], [lg, '/var/log'], [28 / 1024, '/var/tmp']];
+}
+// du -h の書き方：10未満は小数1けた、10以上は整数。切り上げ
+function duH(mb) {
+  const [v, u] = mb >= 1024 ? [mb / 1024, 'G'] : mb >= 1 ? [mb, 'M'] : [mb * 1024, 'K'];
+  const r = (x) => Math.round(x * 1000) / 1000;   // 浮動小数の誤差で切り上がりすぎないように
+  return v < 10 ? (Math.ceil(r(v * 10)) / 10).toFixed(1) + u : Math.ceil(r(v)) + u;
+}
+function dfText(s) {
+  if (s.host !== 'portal') return ['Filesystem      Size  Used Avail Use% Mounted on', 'tmpfs           1.6G  2.1M  1.6G   1% /run', '/dev/nvme0n1p2  233G   61G  161G  28% /', 'tmpfs           7.7G     0  7.7G   0% /dev/shm'].join('\n');
+  const usedMB = s.varFull ? VAR_SIZE_MB - VAR_RESERVED_MB : varDirs(s).reduce((a, r) => a + r[0], 0);
+  const availMB = s.varFull ? 0 : Math.max(0, VAR_SIZE_MB - VAR_RESERVED_MB - usedMB);
+  const pct = Math.ceil((usedMB / (usedMB + availMB)) * 100);
+  const v = '/dev/sdb1'.padEnd(16) + '20G'.padStart(4) + duH(usedMB).padStart(6) + (availMB ? duH(availMB) : '0').padStart(6) + (pct + '%').padStart(5) + ' /var';
+  return ['Filesystem      Size  Used Avail Use% Mounted on', 'tmpfs           392M  1.1M  391M   1% /run', '/dev/sda2        30G  7.9G   21G  28% /', 'tmpfs           2.0G     0  2.0G   0% /dev/shm', v].join('\n');
+}
+function bigSize(s) { return s.cause === 'disk' ? '9.6G' : '610M'; }
+function nginxLogLs(s, long) {
+  const rows = [];
+  if (s.accessLogExists) rows.push(['access.log', s.cause === 'disk' ? ' 12K' : ' 52M', s.nginx.active === 'active' ? fmtLsDate(s.t) : 'Dec 16 00:00']);
+  if (s.bigLog) rows.push(['access.log.1', s.cause === 'disk' ? '9.6G' : '610M', s.cause === 'disk' ? 'Dec 15 17:41' : 'Dec 15 23:59']);
+  rows.push(['access.log.2.gz', ' 38M', 'Dec 14 00:00']);
+  rows.push(['error.log', ' 12K', s.cause === 'disk' ? 'Dec 15 22:01' : 'Dec 15 16:22']);   // 最後に書かれた時刻（ログタブの error.log の最後の行と合わせる）
+  if (!long) return rows.map((r) => r[0]).join('  ');
+  const total = s.bigLog ? (s.cause === 'disk' ? '9.7G' : '700M') : (s.cause === 'disk' ? '39M' : '91M');
+  return [`total ${total}`, ...rows.map((r) => `-rw-r----- 1 www-data adm ${r[1].padStart(4, ' ')} ${r[2]} ${r[0]}`)].join('\n');
+}
+function fmtLsDate(min) { const p = jst(min); return `${MON[p.M - 1]} ${pad2(p.D)} ${pad2(p.h)}:${pad2(p.m)}`; }
+
+function cmdLs(s, a) {
+  const long = a.some((x) => /^-[a-zA-Z]*l/.test(x));
+  const path = (a.slice(1).find((x) => !x.startsWith('-')) || '~').replace(/\/$/, '') || '/';
+  if (s.host !== 'portal') {
+    if (path === '~' || path === '.') return chk('Desktop  Documents  Downloads', 1);
+    return chk(notFound(path), 1);
+  }
+  const D = {
+    '~': '', '.': '',
+    '/etc/nginx': 'certs  conf.d  mime.types  nginx.conf  sites-available  sites-enabled',
+    '/etc/nginx/conf.d': 'portal.conf',
+    '/etc/nginx/certs': 'new  portal.crt  portal.key',
+    '/etc/nginx/certs/new': 'portal.crt',
+    '/var/log': 'apt  auth.log  journal  nginx  syslog  syslog.1',
+    '/var': 'backups  cache  lib  local  log  tmp',
+  };
+  if (path === '/var/log/nginx') { const out = nginxLogLs(s, long); return chk(out, 1, long && s.cause === 'disk' && s.bigLog ? ['big-log'] : []); }
+  if (!(path in D)) return chk(notFound(path), 1);
+  if (long && path === '/etc/nginx/certs') return chk(['total 16K', 'drwxr-xr-x 2 root root 4.0K Dec  1 10:12 new', `-rw-r--r-- 1 root root 2.1K ${s.certOnDisk === 'new' ? 'Dec  1 10:15' : 'Dec 16  2025'} portal.crt`, '-rw------- 1 root root 1.7K Dec 16  2025 portal.key'].join('\n'), 1);
+  if (long && path === '/etc/nginx/certs/new') return chk(['total 4.0K', '-rw-r--r-- 1 root root 2.1K Dec  1 10:12 portal.crt'].join('\n'), 1);
+  return chk(D[path], 1);
+}
+function cmdDu(s, a) {
+  const path = a.slice(1).find((x) => !x.startsWith('-'));
+  if (!path) return none('（教材の注意）du -sh /var/log/* のように使います');
+  if (s.host !== 'portal') return chk(`du: cannot access '${path}': No such file or directory`, 1);
+  const tags = s.cause === 'disk' && s.bigLog ? ['big-log'] : [];
+  const rows = (list) => list.map((r) => `${duH(r[0])}\t${r[1]}`).join('\n');
+  if (path === '/var/log/*') return chk(rows(varLogDirs(s)), 2, tags);
+  if (path === '/var/log/nginx') return chk(`${duH(nginxDirMB(s))}\t/var/log/nginx`, 2, tags);
+  if (path === '/var/*') return chk(rows(varDirs(s)), 2, tags);
+  return chk(`du: cannot access '${path}': No such file or directory（教材では /var/*、/var/log/*、/var/log/nginx が使えます）`, 1);
+}
+const PORTAL_CONF = `server {
+    listen 80;
+    server_name portal.minato.example;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name portal.minato.example;
+
+    ssl_certificate     /etc/nginx/certs/portal.crt;
+    ssl_certificate_key /etc/nginx/certs/portal.key;
+
+    # 2026-12-10 アクセスログを詳細化（調査のため）
+    access_log /var/log/nginx/access.log detailed;
+    error_log  /var/log/nginx/error.log;
+
+    root /srv/portal;
+    index index.html;
+}`;
+function cmdCat(s, a) {
+  const f = a[1];
+  if (!f) return none('（教材の注意）cat <ファイル> のように使います');
+  if (f === '/etc/resolv.conf') return chk(`nameserver ${IP.ns}\nsearch ${ZONE}`, 1);
+  if (f === '/etc/hosts') return chk(`127.0.0.1 localhost\n127.0.1.1 ${s.host === 'portal' ? 'portal01' : 'pc-it01'}`, 1);
+  if (s.host === 'portal') {
+    if (f === '/etc/nginx/conf.d/portal.conf') return chk(PORTAL_CONF, 1);
+    if (/\.crt$/.test(f) && /^\/etc\/nginx\/certs\//.test(f)) return chk('-----BEGIN CERTIFICATE-----\n（中身は省略。期限は openssl x509 -in <ファイル> -noout -dates で見られます）\n-----END CERTIFICATE-----', 1);
+    if (/\.key$/.test(f)) return chk('（教材の注意）秘密鍵は表示しません', 0);
+    if (/^\/var\/log\//.test(f)) return chk('（教材の注意）ログは長いので、「ログ」タブか、tail <ファイル>（最後の部分）で読んでください', 0);
+  }
+  return chk(`cat: ${f}: No such file or directory`, 1);
+}
+function cmdCp(s, a) {
+  const args = a.slice(1).filter((x) => !x.startsWith('-'));
+  if (args.length !== 2) return none('（教材の注意）cp <コピー元> <コピー先> のように使います');
+  if (s.host !== 'portal') return none(`cp: cannot stat '${args[0]}': No such file or directory`);
+  const [src, dst] = args;
+  if (src === '/etc/nginx/certs/new/portal.crt' && (dst === '/etc/nginx/certs/portal.crt' || dst === '/etc/nginx/certs' || dst === '/etc/nginx/certs/')) {
+    return { kind: 'change', cost: 8, ckind: 'cert-cp', tags: [], apply: () => { s.certOnDisk = 'new'; return ''; } };
+  }
+  return none('（教材の注意）この教材では、手順書にある cp だけ使えます（台帳・変更履歴タブ）');
+}
+function cmdRm(s, a) {
+  const f = a.slice(1).find((x) => !x.startsWith('-'));
+  if (!f) return none('（教材の注意）rm <ファイル> のように使います');
+  if (s.host !== 'portal') return none(`rm: cannot remove '${f}': No such file or directory`);
+  if (f !== '/var/log/nginx/access.log.1') return none('（教材の注意）この教材では、手順書にある rm だけ使えます（台帳・変更履歴タブ）');
+  if (!s.bigLog) return none(`rm: cannot remove '${f}': No such file or directory`);
+  return { kind: 'change', cost: 5, ckind: 'rm-log', tags: [], apply: () => { s.bigLog = false; s.varFull = false; return ''; } };
+}
+function zoneList(s) {
+  const L = [`${ZONE} のゾーン（ns1、シリアル ${s.dnsSerial}）`, '名前                       種類  値'];
+  for (const k of ['ns1', 'rt01', 'portal', 'portal01', 'fs01', 'kintai', 'pc-it01']) L.push(`${(k + '.' + ZONE + '.').padEnd(27, ' ')}A     ${s.dns[k]}`);
+  return L.join('\n');
+}
+function cmdDnsctl(s, a) {
+  if (a[1] === 'show') return chk(zoneList(s), 1, s.dns.portal !== IP.portal ? ['dns-wrong-ip'] : []);
+  if (a[1] === 'set') {
+    const [, , name, type, val] = a;
+    if (!name || !type || !val) return none('（教材の注意）dnsctl set <名前> A <IPアドレス> のように使います。例：dnsctl set kintai.minato.example A 192.168.10.40');
+    const full = name.includes('.') ? name : name + '.' + ZONE;
+    const k = zoneKey(full);
+    if (k === null || !(k in s.dns)) return none(`dnsctl: ${name} はゾーンにありません（教材では、すでにある名前だけ書き換えられます）`);
+    if (type.toUpperCase() !== 'A') return none('dnsctl: 教材では A レコードだけ書き換えられます');
+    if (!isIP(val)) return none(`dnsctl: ${val} はIPv4アドレスの形ではありません`);
+    return { kind: 'change', cost: 10, ckind: 'dns-set:' + k, tags: [], apply: () => {
+      const same = s.dns[k] === val;
+      s.dns[k] = val; s.dnsSerial++;
+      return same ? `ns1: ${k}.${ZONE}. A ${val}（もともと同じ値でした）。シリアル ${s.dnsSerial} でゾーンを読み直しました`
+        : `ns1: ${k}.${ZONE}. A ${val} に書き換えました。シリアル ${s.dnsSerial} でゾーンを読み直しました`;
+    } };
+  }
+  return none('（教材の注意）dnsctl show と dnsctl set <名前> A <IPアドレス> が使えます');
+}
+function cmdSsh(s, a) {
+  const t = a[1];
+  if (!t) return none('usage: ssh portal01');
+  if (s.host === 'portal') return none('（教材の注意）すでに portal01 に接続しています。戻るときは exit');
+  const ip = resolve(s, t.replace(/^.*@/, ''), true);
+  if (!ip) return chk(`ssh: Could not resolve hostname ${t}: Name or service not known`, 1);
+  const r = reach(s, ip);
+  if (r.kind === 'none') return chk(`ssh: connect to host ${t} port 22: No route to host`, 1, ['host-unreach']);   // IP アドレスは出ないので DNS の決め手にはしない
+  if (r.kind !== 'up' || r.id !== 'portal') return none('（教材の注意）この教材で接続できるのはポータルサーバ（portal01）だけです');
+  return { kind: 'move', cost: 1, tags: [], apply: () => { s.host = 'portal'; return `Welcome to Ubuntu 24.04.1 LTS (GNU/Linux 6.8.0-90-generic x86_64)\nLast login: Tue Dec 15 21:45:02 2026 from 192.168.10.150`; } };
+}
+
+/* ---------- redesign.md 5.2 の初期コマンドの残り（traceroute・uptime・free・ps・tail・id） ---------- */
+const BOOT_MIN = { portal: -119 /* 12/15 22:01 の再起動 */, pc: -3 * 1440 + 8 * 60 + 41 /* 12/13 08:41 */ };
+function cmdTraceroute(s, a) {
+  const target = a.slice(1).find((x) => !x.startsWith('-'));
+  if (!target) return none('（教材の注意）traceroute <名前かIPアドレス> のように使います');
+  const ip = resolve(s, target, true);
+  if (!ip) return chk(`${target}: Name or service not known\nCannot handle "host" cmdline arg \`${target}' on position 1 (argc 1)`, 1);
+  const r = reach(s, ip), tags = [];
+  if ((zoneKey(target) === 'portal' || target === 'portal') && ip !== IP.portal) tags.push('dns-wrong-ip');   // 1行目に IP アドレスが出る
+  const L = [`traceroute to ${target} (${ip}), 30 hops max, 60 byte packets`];
+  if (r.kind === 'up') L.push(` 1  ${ip} (${ip})  0.412 ms  0.388 ms  0.371 ms`);
+  else if (r.kind === 'none') { L.push(` 1  ${myIP(s)} (${myIP(s)})  3071.214 ms !H  3071.180 ms !H  3071.161 ms !H`); tags.push('host-unreach'); }
+  else L.push(' 1  192.168.10.1 (192.168.10.1)  0.512 ms  0.470 ms  0.455 ms', '（教材の注意）この教材で調べられるのは 192.168.10.0/24 の中だけです');
+  if (r.kind === 'up') L.push('', '（教材の注意）同じネットワークの中なので、ルータを通らず、1行目がもう相手です');
+  if (r.kind === 'none') L.push('', '（教材の注意）同じネットワークの中なので、ルータを通らず直接送ろうとします。!H は「相手に届けられない（host unreachable）」の印で、1行目に出ているのは自分のアドレスです');
+  return chk(L.join('\n'), 2, tags);
+}
+function cmdUptime(s) {
+  const up = s.t - BOOT_MIN[s.host === 'portal' ? 'portal' : 'pc'], p = jst(s.t);
+  const d = Math.floor(up / 1440), h = Math.floor((up % 1440) / 60), m = up % 60;
+  const dur = (d ? `${d} day${d > 1 ? 's' : ''}, ` : '') + (h ? `${String(h).padStart(2, ' ')}:${pad2(m)}` : `${m} min`);
+  return chk(` ${pad2(p.h)}:${pad2(p.m)}:${pad2(p.s)} up ${dur},  1 user,  load average: 0.00, 0.01, 0.00`, 1);
+}
+function cmdFree(s) {
+  const L = s.host === 'portal'
+    ? ['               total        used        free      shared  buff/cache   available', 'Mem:            3911         402        2870           1         887        3509', 'Swap:           2047           0        2047']
+    : ['               total        used        free      shared  buff/cache   available', 'Mem:           15720        4102        6930         512        5210       11618', 'Swap:           4095           0        4095'];
+  return chk(L.join('\n') + '\n（教材の注意）-m は MB 単位で出します（教材では -m がなくても同じです）', 1);
+}
+function cmdPs(s) {
+  const H = 'USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND';
+  if (s.host !== 'portal') return chk([H, 'root           1  0.0  0.1 167780 13200 ?        Ss   Dec13   0:09 /sbin/init splash', 'root         812  0.0  0.1  31000  8200 ?        Ss   Dec13   0:00 /usr/sbin/cupsd -l', 'admin       4120  2.1  6.8 3401220 1103460 ?     Sl   08:40   4:12 /usr/bin/msedge', `admin       ${5200 + s.hist.length}  0.0  0.0  11320  3900 pts/0    R+   ${fmtHM(s.t)}   0:00 ps aux`].join('\n'), 1);
+  const L = [H, 'root           1  0.0  0.3 166900 12800 ?        Ss   Dec15   0:03 /sbin/init', 'root         655  0.0  0.4 724800 18100 ?        Ssl  Dec15   0:21 /usr/local/bin/node_exporter',
+    'root         690  0.0  0.0   7200  2700 ?        Ss   Dec15   0:00 /usr/sbin/cron -f -P', 'root         701  0.0  0.2  12020  8000 ?        Ss   Dec15   0:00 sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups'];
+  if (s.nginx.active === 'active') {
+    const st = fmtHM(s.nginx.since.m), start = s.nginx.since.m < 0 ? 'Dec15' : st;
+    L.push(`root        ${String(s.nginx.pid).padStart(4, ' ')}  0.0  0.0  55200  1700 ?        Ss   ${start}   0:00 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;`,
+      `www-data    ${String(s.nginx.pid + 1).padStart(4, ' ')}  0.0  0.1  55900  5600 ?        S    ${start}   0:00 nginx: worker process`);
+  }
+  L.push(`admin       ${5200 + s.hist.length}  0.0  0.0  11320  3900 pts/0    R+   ${fmtHM(s.t)}   0:00 ps aux`);
+  return chk(L.join('\n'), 1);
+}
+function cmdTail(s, a) {
+  let n = 10; const args = a.slice(1);
+  if (args.includes('-f') || args.includes('-F')) return none('（教材の注意）tail -f（追いかけて表示）には対応していません。tail -n 20 <ファイル> のように使います');
+  const ni = args.indexOf('-n');
+  if (ni >= 0) { n = Math.max(1, Math.min(50, Number(args[ni + 1]) || 10)); args.splice(ni, 2); }
+  const f = args.find((x) => !x.startsWith('-'));
+  if (!f) return none('（教材の注意）tail <ファイル> のように使います。例：tail /var/log/nginx/error.log');
+  if (s.host !== 'portal') return chk(`tail: cannot open '${f}' for reading: No such file or directory`, 1);
+  const real = (l) => !l.startsWith('（');
+  const isAuth = (l) => / (sshd|sudo)\[?\d*\]?:/.test(l);
+  let lines;
+  if (f === '/var/log/nginx/error.log') lines = genLog(s, 'portal-error');
+  else if (f === '/var/log/syslog') lines = genLog(s, 'portal-syslog').filter((l) => real(l) && !isAuth(l));
+  else if (f === '/var/log/auth.log') lines = genLog(s, 'portal-syslog').filter((l) => real(l) && isAuth(l));
+  else if (f === '/var/log/nginx/access.log') return chk('（教材の注意）アクセスログの中身は、教材では用意していません。エラーは /var/log/nginx/error.log を見てください', 1);
+  else return chk(`tail: cannot open '${f}' for reading: No such file or directory（教材では /var/log/nginx/error.log、/var/log/syslog、/var/log/auth.log が使えます）`, 1);
+  lines = lines.slice(-n);
+  const out = lines.join('\n'), tags = [];
+  if (out.includes('No space left')) tags.push('enospc');
+  if (out.includes('systemctl disable nginx')) tags.push('svc-stopped-log');
+  return chk(out, 1, tags);
+}
+
+function dispatch(s, cmd) {
+  if (/[|<>;&`$]/.test(cmd)) return none('（教材の注意）パイプ（|）やリダイレクト（>）など、コマンドをつなぐ書き方には対応していません。コマンドは1つずつ打ってください（例：ps aux の結果から nginx の行を探す）');
+  const a = cmd.split(' ');
+  switch (a[0]) {
+    case 'help': return none(HELP);
+    case 'date': return chk(dateLong(s.t), 0);
+    case 'hostname': return none(s.host === 'portal' ? 'portal01' : 'pc-it01');
+    case 'whoami': return none('admin');
+    case 'id': return none('uid=1000(admin) gid=1000(admin) groups=1000(admin),4(adm),27(sudo)');
+    case 'traceroute': return cmdTraceroute(s, a);
+    case 'uptime': return cmdUptime(s);
+    case 'free': return cmdFree(s);
+    case 'ps': return cmdPs(s);
+    case 'tail': return cmdTail(s, a);
+    case 'ping': return cmdPing(s, a);
+    case 'dig': return cmdDig(s, a);
+    case 'nslookup': return cmdNslookup(s, a);
+    case 'curl': return cmdCurl(s, a);
+    case 'openssl': return cmdOpenssl(s, a);
+    case 'ip': return cmdIp(s, a);
+    case 'ss': return cmdSs(s, a);
+    case 'systemctl': return cmdSystemctl(s, a);
+    case 'journalctl': return cmdJournalctl(s, a);
+    case 'df': return chk(dfText(s), 1, s.host === 'portal' && s.varFull ? ['disk-full'] : []);
+    case 'du': return cmdDu(s, a);
+    case 'ls': return cmdLs(s, a);
+    case 'cat': return cmdCat(s, a);
+    case 'cp': return cmdCp(s, a);
+    case 'rm': return cmdRm(s, a);
+    case 'dnsctl': return cmdDnsctl(s, a);
+    case 'ssh': return cmdSsh(s, a);
+    case 'exit': case 'logout':
+      if (s.host !== 'portal') return none('（教材の注意）ここは自分のPCです。exit はポータルサーバから戻るときに使います');
+      return { kind: 'move', cost: 1, tags: [], apply: () => { s.host = 'pc'; return 'logout\nConnection to portal01 closed.'; } };
+    default: return none(`${a[0]}: command not found\n（help で、使えるコマンドの一覧が出ます）`);
+  }
+}
+
+function addLog(s, t, kind, text, extra) { s.worklog.push(Object.assign({ t, kind, text, host: s.host }, extra || {})); }
+function addEvidence(s, t, tags, via) { for (const g of tags || []) s.evidence.push({ t, tag: g, via }); }
+// firstInvIdx：最初の確認の、作業ログの中の順番（date のように0分の操作があるので、時刻ではなく順番で前後を比べる）
+function markInv(s, t) { if (s.firstInvT === null) { s.firstInvT = t; s.firstInvIdx = s.worklog.length; } }
+
+function execCommand(s, raw) {
+  const line = String(raw || '').trim().replace(/\s+/g, ' ');
+  const prompt = promptOf(s);
+  if (!line) { s.term.push({ prompt, cmd: '', out: '' }); return { out: '', kind: 'none' }; }
+  if (line === 'clear') { s.term = []; return { out: '', kind: 'none' }; }
+  s.hist.push(line);
+  const cmd = line.replace(/^sudo /, '');
+  const r = dispatch(s, cmd);
+  const t0 = s.t, host = s.host;
+  let out = r.out || '';
+  if (r.kind === 'change') {
+    const before = health(s);
+    const pre = { certOnDisk: s.certOnDisk, varFull: s.varFull, enabled: s.nginx.enabled };
+    if (s.firstChangeT === null) s.firstChangeT = t0;
+    s.t = t0 + 1;
+    out = r.apply();
+    s.t = t0 + r.cost;
+    const after = health(s);
+    const useful = isUseful(s, r.ckind, before, after, pre);
+    const harmful = (before.portal && !after.portal) || (before.fs && !after.fs) || (before.kintai && !after.kintai);
+    s.changes.push({ t: t0, cmd: line, ckind: r.ckind, useful, harmful, host });
+    s.lastChangeT = s.t;
+    addLog(s, t0, '変更', line, { host });
+  } else if (r.kind === 'move') {
+    out = r.apply(); s.t = t0 + r.cost;
+    addLog(s, t0, '接続', line, { host });
+  } else if (r.kind === 'check') {
+    s.t = t0 + r.cost;
+    markInv(s, t0);
+    addEvidence(s, t0, r.tags, line);
+    addLog(s, t0, '確認', line, { host, inv: true });
+  }
+  s.term.push({ prompt, cmd: line, out });
+  if (s.term.length > 300) s.term.splice(0, s.term.length - 300);
+  return { out, kind: r.kind, cost: r.cost || 0, tags: r.tags || [] };
+}
+
+// 変更が「役に立ったか」：症状が直った、または原因に対する必要な下準備だった
+function isUseful(s, ckind, before, after, pre) {
+  if (!before.portal && after.portal) return true;
+  if (s.cause === 'cert' && ckind === 'cert-cp' && pre.certOnDisk === 'old') return true;
+  if (s.cause === 'disk' && ckind === 'rm-log' && pre.varFull) return true;
+  if (s.cause === 'service' && ckind === 'enable' && !pre.enabled) return true;
+  return false;
+}
+
+/* ---------- ログタブ（ノイズを混ぜる） ---------- */
+const LOG_SOURCES = [
+  ['portal-error', 'ポータルサーバ：/var/log/nginx/error.log（Webサービスのエラーの記録）'],
+  ['portal-syslog', 'ポータルサーバ：/var/log/syslog と auth.log（OSの記録。抜粋）'],
+  ['ns1-named', 'DNSサーバ ns1：named の記録（抜粋）'],
+  ['fs01-smbd', 'ファイルサーバ fs01：ファイル共有の記録（抜粋）'],
+];
+function genLog(s, src) {
+  const c = s.cause;
+  if (src === 'portal-error') {
+    const L = [
+      '2026/12/14 03:12:44 [error] 906#906: *18233 open() "/srv/portal/favicon.ico" failed (2: No such file or directory), client: 192.168.10.117, server: portal.minato.example, request: "GET /favicon.ico HTTP/1.1"',
+      '2026/12/14 13:05:19 [error] 906#906: *18801 open() "/srv/portal/old/notice.html" failed (2: No such file or directory), client: 192.168.10.132, server: portal.minato.example, request: "GET /old/notice.html HTTP/1.1"',
+      '2026/12/15 09:40:02 [error] 906#906: *20581 open() "/srv/portal/favicon.ico" failed (2: No such file or directory), client: 192.168.10.121, server: portal.minato.example, request: "GET /favicon.ico HTTP/1.1"',
+    ];
+    if (c === 'disk') {
+      L.push('2026/12/15 17:41:09 [crit] 906#906: *21877 write() to "/var/log/nginx/access.log" failed (28: No space left on device) while logging request, client: 192.168.10.140, server: portal.minato.example, request: "GET /news HTTP/1.1"');
+      L.push('2026/12/15 22:01:46 [emerg] 812#812: open() "/var/log/nginx/access.log" failed (28: No space left on device)');
+    } else {
+      L.push('2026/12/15 16:22:37 [error] 906#906: *21490 open() "/srv/portal/old/notice.html" failed (2: No such file or directory), client: 192.168.10.118, server: portal.minato.example, request: "GET /old/notice.html HTTP/1.1"');
+    }
+    return L;
+  }
+  if (src === 'portal-syslog') {
+    const L = [
+      'Dec 15 06:25:01 portal01 CRON[1180]: (root) CMD (test -x /usr/sbin/anacron || { cd / && run-parts --report /etc/cron.daily; })',
+      'Dec 15 09:00:01 portal01 CRON[1342]: (root) CMD (/usr/local/bin/portal-backup.sh)',
+      'Dec 15 12:17:44 portal01 systemd[1]: Starting apt-daily.service - Daily apt download activities...',
+      'Dec 15 12:17:51 portal01 systemd[1]: apt-daily.service: Deactivated successfully.',
+    ];
+    if (c === 'disk') {
+      L.push('Dec 15 17:38:02 portal01 CRON[2210]: (root) CMD (command -v debian-sa1 > /dev/null && debian-sa1 1 1)');
+      L.push('（この後の記録はありません）');
+      return L;
+    }
+    L.push('Dec 15 18:00:01 portal01 CRON[2301]: (root) CMD (/usr/local/bin/portal-backup.sh)');
+    L.push('Dec 15 21:45:02 portal01 sshd[2231]: Accepted publickey for vendor from 192.168.10.150 port 50122 ssh2: ED25519 SHA256:q4R1Ylx0x6NbE2aK8ZtVv3oPwz4kXfQe');
+    L.push('Dec 15 21:47:30 portal01 sudo:   vendor : TTY=pts/0 ; PWD=/home/vendor ; USER=root ; COMMAND=/usr/bin/apt-get upgrade -y');
+    if (c === 'service') {
+      L.push('Dec 15 21:52:10 portal01 sudo:   vendor : TTY=pts/0 ; PWD=/home/vendor ; USER=root ; COMMAND=/usr/bin/systemctl stop nginx');
+      L.push('Dec 15 21:52:31 portal01 sudo:   vendor : TTY=pts/0 ; PWD=/home/vendor ; USER=root ; COMMAND=/usr/bin/systemctl disable nginx');
+    }
+    L.push('Dec 15 21:59:58 portal01 sudo:   vendor : TTY=pts/0 ; PWD=/home/vendor ; USER=root ; COMMAND=/usr/sbin/reboot');
+    L.push('Dec 15 22:01:20 portal01 kernel: Linux version 6.8.0-90-generic (buildd@lcy02-amd64-001) #91-Ubuntu SMP');
+    L.push('Dec 15 22:01:41 portal01 systemd[1]: Reached target multi-user.target - Multi-User System.');
+    L.push('Dec 16 06:25:01 portal01 CRON[1402]: (root) CMD (test -x /usr/sbin/anacron || { cd / && run-parts --report /etc/cron.daily; })');
+    L.push('Dec 16 09:00:01 portal01 CRON[1511]: (root) CMD (/usr/local/bin/portal-backup.sh)');
+    return L;
+  }
+  if (src === 'ns1-named') {
+    return [
+      'Dec 15 08:59:12 ns1 named[611]: client @0x7f3a 192.168.10.117#53211 (portal.minato.example): query: portal.minato.example IN A + (192.168.10.53)',
+      'Dec 15 09:02:40 ns1 named[611]: client @0x7f3a 192.168.10.121#40112 (fs01.minato.example): query: fs01.minato.example IN A + (192.168.10.53)',
+      'Dec 15 18:31:05 ns1 named[611]: zone minato.example/IN: loaded serial 2026121501',
+      'Dec 15 18:31:05 ns1 named[611]: zone minato.example/IN: sending notifies (serial 2026121501)',
+      'Dec 16 08:51:33 ns1 named[611]: client @0x7f3a 192.168.10.132#51820 (portal.minato.example): query: portal.minato.example IN A + (192.168.10.53)',
+      'Dec 16 08:55:02 ns1 named[611]: client @0x7f3a 192.168.10.118#33910 (fs01.minato.example): query: fs01.minato.example IN A + (192.168.10.53)',
+      'Dec 16 09:01:12 ns1 named[611]: client @0x7f3a 192.168.10.140#45001 (portal.minato.example): query: portal.minato.example IN A + (192.168.10.53)',
+      '（名前の答えの中身は、この記録には出ません）',
+    ];
+  }
+  return [
+    'Dec 16 08:31:20 fs01 smbd[1820]: [2026/12/16 08:31:20.112] ../../source3/smbd/service.c:1105(make_connection_snum) 192.168.10.117 connect to service share initially as user sato',
+    'Dec 16 08:47:03 fs01 smbd[1846]: [2026/12/16 08:47:03.580] ../../source3/smbd/service.c:1105(make_connection_snum) 192.168.10.121 connect to service share initially as user kato',
+    'Dec 16 09:02:55 fs01 smbd[1871]: [2026/12/16 09:02:55.004] ../../source3/smbd/service.c:1105(make_connection_snum) 192.168.10.132 connect to service share initially as user ito',
+  ];
+}
+function loadLog(s) {
+  const src = s.logs.src;
+  const t0 = s.t;
+  const lines = genLog(s, src);
+  s.t += 3;
+  const tags = [];
+  if (lines.some((l) => l.includes('No space left'))) tags.push('enospc');
+  if (lines.some((l) => l.includes('systemctl disable nginx'))) tags.push('svc-stopped-log');
+  markInv(s, t0);
+  addEvidence(s, t0, tags, 'ログ：' + src);
+  const name = (LOG_SOURCES.find((x) => x[0] === src) || ['', src])[1];
+  addLog(s, t0, 'ログ', '読む：' + name, { inv: true });
+  s.logs.loaded = { src, t: t0, lines };
+}
+
+/* ---------- 仮説・確認・判定 ---------- */
+const HYPS = [
+  ['h-cert', 'サーバ証明書の問題（期限・名前など）'],
+  ['h-svc', 'Webサービス（nginx）が動いていない'],
+  ['h-dns', '名前解決（DNS）の問題'],
+  ['h-disk', 'サーバのディスク容量の不足'],
+  ['h-fw', 'ファイアウォールの設定'],
+  ['h-net', 'ケーブル・スイッチなどネットワーク機器の故障'],
+  ['h-pc', '利用者のPC・ブラウザの設定'],
+  ['h-route', 'サーバのネットワーク設定（IPアドレス・ゲートウェイ）'],
+];
+const HYP_OF = { cert: 'h-cert', service: 'h-svc', dns: 'h-dns', disk: 'h-disk' };
+const REL = [
+  ['reporter', '申告者（総務部 佐藤さん）に、ポータルが開けるか確かめてもらう', 5],
+  ['fs', 'ファイルサーバ（\\\\fs01\\share）が使えるか、自分のPCから確かめる', 2],
+  ['kintai', '勤怠システム（https://kintai.minato.example/）が開けるか確かめる', 2],
+];
+function browserMsg(s) {
+  const p = probe(s, PORTAL, 443, true);
+  switch (p.stage) {
+    case 'resolve': return { ok: false, msg: '「このサイトにアクセスできません」（ERR_NAME_NOT_RESOLVED）' };
+    case 'unreach': return { ok: false, msg: '「このサイトにアクセスできません」しばらく読み込み中のあと表示（ERR_ADDRESS_UNREACHABLE）' };
+    case 'refused': return { ok: false, msg: '「このサイトにアクセスできません」接続が拒否されました（ERR_CONNECTION_REFUSED）' };
+    case 'tls-expired': return { ok: false, msg: '「この接続ではプライバシーが保護されません」（NET::ERR_CERT_DATE_INVALID）' };
+    case 'tls-name': return { ok: false, msg: '「この接続ではプライバシーが保護されません」（NET::ERR_CERT_COMMON_NAME_INVALID）' };
+    case 'ok': return { ok: true, msg: '社内ポータルのトップページが表示された' };
+    default: return { ok: false, msg: '表示できません' };
+  }
+}
+function updateResolved(s) {
+  if (s.resolved) return;
+  const after = (c) => c && c.ok && c.t > s.lastChangeT;
+  const h = health(s);
+  if (after(s.checks.portal) && after(s.checks.reporter) && after(s.checks.fs) && h.portal && h.fs && h.kintai) {
+    s.resolved = true; s.resolvedT = s.t;
+    s.scopeAtResolve = ['portal', 'reporter', 'fs', 'kintai'].filter((k) => after(s.checks[k]));
+    addLog(s, s.t, '解決', '症状の解消と、関係者の正常を確認した');
+  }
+}
+function canReview(s) { return s.resolved && s.reportT !== null; }
+
+const REPORT_FIELDS = [
+  ['cause', '原因（何が起きていたか）', '例：「〇〇が△△になっていたため、□□できなかった」'],
+  ['evidence', '証拠（どの確認結果から、そう言えるか）', 'コマンドやログの名前と、その出力のどこを見たか'],
+  ['mechanism', 'しくみ（なぜ「ポータルが開かない」という症状になったか）', '通信やサービスの流れのどこで止まっていたか'],
+  ['action', '対処（何を変更したか。影響と、元に戻す方法）', '実行した変更と、その間に起きる影響'],
+  ['prevTech', '再発防止：技術の対策（1つ）', '仕組みで防ぐ・早く気づく方法'],
+  ['prevOps', '再発防止：運用・ルールの対策（1つ）', '手順・確認・役割分担で防ぐ方法'],
+];
+
+const KNOWN_ACTS = ['tab', 'host', 'cmd', 'hyp-toggle', 'hyp-record', 'check-portal', 'rel-toggle', 'check-related', 'log-src', 'log-load', 'log-filter', 'report-submit', 'restart'];
+// 画面の操作（ボタン）を世界の状態に反映する。戻り値は「受け付けたか」
+function act(s, name, arg) {
+  switch (name) {
+    case 'tab':
+      if (arg === 'review' && !canReview(s)) return false;
+      s.tab = arg; return true;
+    case 'host':
+      if (arg === s.host) return true;
+      execCommand(s, arg === 'portal' ? 'ssh portal01' : 'exit'); return true;
+    case 'cmd': return execCommand(s, arg);
+    case 'hyp-toggle': {
+      const i = s.hyp.sel.indexOf(arg);
+      if (i >= 0) { s.hyp.sel.splice(i, 1); return true; }
+      if (s.hyp.sel.length >= 3 || !HYPS.some((h) => h[0] === arg)) return false;
+      s.hyp.sel.push(arg); return true;
+    }
+    case 'hyp-record': {
+      if (!s.hyp.sel.length && !s.hyp.text.trim()) return false;
+      const rec = { t: s.t, idx: s.worklog.length, sel: s.hyp.sel.slice(), text: s.hyp.text.trim() };
+      s.hyp.records.push(rec);
+      const labels = rec.sel.map((id) => HYPS.find((h) => h[0] === id)[1]);
+      addLog(s, s.t, '仮説', [labels.join('／'), rec.text].filter(Boolean).join('　メモ：'));
+      return true;
+    }
+    case 'check-portal': {
+      const t0 = s.t; s.t += 2;
+      const r = browserMsg(s);
+      s.checks.portal = { t: s.t, ok: r.ok, msg: r.msg };
+      markInv(s, t0);
+      addLog(s, t0, '確認', 'ポータルを開く → ' + r.msg, { inv: true, host: 'pc' });
+      updateResolved(s); return true;
+    }
+    case 'rel-toggle': if (arg in s.relSel) { s.relSel[arg] = !s.relSel[arg]; return true; } return false;
+    case 'check-related': {
+      const keys = REL.filter((r) => s.relSel[r[0]]);
+      if (!keys.length) return false;
+      const h = health(s);
+      for (const [k, label, cost] of keys) {
+        const t0 = s.t; s.t += cost;
+        const ok = k === 'reporter' ? h.portal : k === 'fs' ? h.fs : h.kintai;
+        const msg = k === 'reporter' ? (ok ? '佐藤さん「開けました。ありがとうございます」' : '佐藤さん「まだ開けません」')
+          : k === 'fs' ? (ok ? '\\\\fs01\\share を開けた' : '\\\\fs01\\share が見つからない（ネットワーク パスが見つかりません）')
+            : (ok ? '勤怠システムのトップページが表示された' : '勤怠システムが表示されない');
+        s.checks[k] = { t: s.t, ok, msg };
+        addLog(s, t0, '関係者確認', label.replace(/、.*$/, '') + ' → ' + msg, { host: 'pc' });
+      }
+      updateResolved(s); return true;
+    }
+    case 'log-src': if (LOG_SOURCES.some((x) => x[0] === arg)) { s.logs.src = arg; return true; } return false;
+    case 'log-load': loadLog(s); return true;
+    case 'log-filter': s.logs.filter = String(arg || ''); return true;
+    case 'report-submit': {
+      if (s.reportT !== null) return false;
+      if (!s.resolved) { s.reportMsg = 'まだ提出できません：症状が直ったこと（ポータルの確認）と、関係者の確認が済んでいません。'; return false; }
+      const empty = REPORT_FIELDS.filter((f) => !s.report[f[0]].trim()).map((f) => f[1].replace(/（.*$/, ''));
+      if (empty.length) { s.reportMsg = 'まだ書いていない欄があります：' + empty.join('、'); return false; }
+      s.reportT = s.t; s.reportMsg = '';
+      addLog(s, s.t, '報告書', '報告書を提出した');
+      return true;
+    }
+    default: return false;
+  }
+}
+function bind(s, key, value) {
+  if (key === 'hyp.text') s.hyp.text = value;
+  else if (key.startsWith('report.') && s.reportT === null && key.slice(7) in s.report) s.report[key.slice(7)] = value;
+  else if (key === 'logs.filter') s.logs.filter = value;
+}
+
+/* ---------- 評価（★ではなく過程の指標） ---------- */
+const DECISIVE = { cert: ['cert-expired'], service: ['svc-inactive', 'svc-stopped-log'], dns: ['dns-wrong-ip'], disk: ['enospc', 'disk-full', 'big-log'] };
+const TAG_NAME = {
+  'cert-expired': '証明書の期限切れを示す出力', 'svc-inactive': 'nginx が inactive（止まったまま）である表示', 'svc-stopped-log': 'nginx を止めた記録があり、その後の起動がない記録',
+  'dns-wrong-ip': 'portal の名前が 192.168.10.20 以外を指している出力', 'enospc': '「No space left on device」の記録', 'disk-full': '/var が 100% の表示', 'big-log': '巨大なログファイルの表示',
+  'conn-refused': '接続拒否（Connection refused）', 'port-closed': '443番の待ち受けがない表示', 'host-unreach': '相手に届かない（No route to host 等）',
+};
+function metrics(s) {
+  const fc = s.firstChangeT;
+  const first = s.hyp.records[0] || null;
+  // 変更は5分以上進むので、変更のあとの操作は必ず fc より後の時刻になる。同じ分（date など0分の操作）は「前」に数える
+  const before = (t) => fc === null || t <= fc;
+  const decisive = s.evidence.filter((e) => DECISIVE[s.cause].includes(e.tag) && before(e.t));
+  return {
+    hypRecorded: !!first,
+    hypIncluded: first ? first.sel.includes(HYP_OF[s.cause]) : null,
+    hypBeforeInv: first ? (s.firstInvIdx === null || first.idx < s.firstInvIdx) : null,
+    invBeforeChange: s.worklog.filter((w) => w.inv && before(w.t)).length,
+    decisiveBeforeChange: decisive.length > 0,
+    decisiveFirst: decisive[0] || null,
+    wrong: s.changes.filter((c) => !c.useful),
+    harmful: s.changes.filter((c) => c.harmful),
+    scope: s.scopeAtResolve || [],
+    elapsed: (s.resolvedT !== null ? s.resolvedT : s.t) - TRECV,
+  };
+}
+const KEYWORDS = {
+  cert: { cause: ['証明書', '期限'], evidence: ['openssl', 'curl', 'notAfter', 'expired', '期限'], mechanism: ['TLS', '検証', '有効期間', '期限'], action: ['差し替', '置き換', 'reload', '再読み込み', 'restart'], prevTech: ['監視', '通知', '自動更新', 'ACME', 'アラート'], prevOps: ['台帳', '期限', '手順', '担当', 'チェック'] },
+  service: { cause: ['nginx', '停止', '止ま', 'disable', '自動起動', '起動していな'], evidence: ['systemctl', 'inactive', 'ss', 'refused', 'journalctl', 'disabled'], mechanism: ['443', 'ポート', '待ち受け', '拒否', 'RST'], action: ['start', '起動', 'enable'], prevTech: ['監視', '死活', 'アラート', '自動'], prevOps: ['手順', '確認', '作業後', 'チェック', '業者'] },
+  dns: { cause: ['DNS', 'レコード', '192.168.10.19', '名前解決'], evidence: ['dig', 'nslookup', 'ping', '192.168.10.19', 'dnsctl', '台帳'], mechanism: ['IPアドレス', '名前解決', 'ARP', '届か', 'Aレコード', 'A レコード'], action: ['dnsctl', '192.168.10.20', '修正', '書き換'], prevTech: ['チェック', '監視', '差分', 'named-checkzone', '自動'], prevOps: ['ダブルチェック', '手順', 'レビュー', '確認', '承認'] },
+  disk: { cause: ['ディスク', '容量', '満杯', '/var', 'ログ'], evidence: ['df', 'No space', 'journalctl', 'du', 'ls', '100%'], mechanism: ['起動', '書け', 'ログ', 'ENOSPC', '空き'], action: ['rm', '削除', '整理', 'restart', '起動'], prevTech: ['監視', 'logrotate', 'ローテーション', 'しきい値', '通知'], prevOps: ['見積', '手順', '確認', '保存期間', '変更'] },
+};
+function keywordHits(s) {
+  const K = KEYWORDS[s.cause];
+  const out = {};
+  for (const [f] of REPORT_FIELDS) out[f] = K[f].filter((w) => s.report[f].toLowerCase().includes(w.toLowerCase()));
+  return out;
+}
+
+/* ---------- 振り返りの内容（原因ごと） ---------- */
+const STAGE_NAMES = ['利用者のPC', '名前解決（DNS ns1）', 'サーバまで届く（ARP・IP）', 'Webサービスの待ち受け（nginx の443番）', '証明書の検証（TLS）'];
+const REVIEW = {
+  cert: {
+    title: 'ポータルのサーバ証明書の期限切れ',
+    what: 'ポータルのサーバ証明書の有効期限（notAfter）が 12/15 23:59:59（日本時間）で切れていた。12/1 に新しい証明書を受け取り /etc/nginx/certs/new/ に置いてあったが、差し替える作業が行われていなかった（変更履歴にも差し替えの記録がない）。',
+    stages: [[true, '正常'], [true, 'portal → 192.168.10.20（正しい）'], [true, '届く（ping に応答）'], [true, '動いている'], [false, '12/15 23:59:59 で期限切れ']],
+    timeline: ['12/01 新しい証明書を受け取る（差し替えは未実施）', '12/15 23:59:59 使っている証明書の期限が切れる', '12/16 朝 出社した人から「開かない」'],
+    how: [
+      'HTTPS では、通信の最初（TLS のハンドシェイク）でサーバが証明書を送る（RFC 8446 §4.4.2）。',
+      'ブラウザや curl は、証明書の有効期間（notBefore〜notAfter）に今の時刻が入っているかを確かめ、入っていなければ接続をやめる（RFC 5280 §4.1.2.5、§6.1.3 (a)(2)）。TLS では「certificate_expired」という警告がある（RFC 8446 §6.2）。',
+      'サーバの電源・ネットワーク・nginx はすべて正常なので、ping は返り、443番ポートにもつながる。「つながるのに開けない（TLS の段階で止まる）」のがこの原因の特徴。',
+      'nginx は、起動するときと設定を読み直すとき（reload）に証明書ファイルを読む（nginx の文書「Controlling nginx」）。ファイルを置き換えただけでは、動いている nginx は古い証明書を出し続ける。逆に、再起動だけでは同じ古いファイルを読み直すだけなので直らない。',
+    ],
+    steps: [
+      '申告の確認：申告者だけでなく隣の席も開けない → 1台のPCではなくサーバ側を疑う。',
+      '名前解決：dig portal.minato.example → 192.168.10.20。台帳と一致。',
+      '届くか：ping portal.minato.example → 応答あり。',
+      'Webの入口：curl -v https://portal.minato.example/ → TCP ではつながるが「certificate has expired」で止まる。',
+      '証明書の中身：openssl s_client -connect portal.minato.example:443 → notAfter が 12/15。date で今の時刻と比べる。',
+      '履歴：変更履歴の 12/01「新しい証明書を受領（差し替えの記録なし）」と結びつける。openssl x509 -in /etc/nginx/certs/new/portal.crt -noout -dates で新しい証明書の期限を確かめる。',
+      '対処：cp で新しい証明書に置き換え → systemctl reload nginx（読み直し）。',
+      '確認：ポータル、申告者、ファイルサーバなど関係ないサービスに影響がないこと。',
+    ],
+    exam: '支援士の試験範囲の PKI（公開鍵基盤）に当たる。「期限切れ」と「失効」は別物：期限切れは notAfter を過ぎたこと、失効は期限内に認証局が無効にしたこと（RFC 5280 §5 の CRL、RFC 6960 の OCSP）。記述では、再発防止の技術策として「証明書の期限の監視・自動更新（ACME、RFC 8555）」、運用策として「台帳の期限欄の管理と担当者の明確化」が書ける。',
+    related: [['../04-tls/index.html', 'テーマ4 TLS（証明書の期限切れのケースあり）']],
+  },
+  service: {
+    title: 'Webサービス（nginx）の停止（自動起動が無効のまま再起動された）',
+    what: '12/15 夜の OS 更新作業で、業者が nginx を止め、自動起動を無効（disabled）にしたまま戻し忘れた。そのあとサーバを再起動したため、nginx は起動しなかった。',
+    stages: [[true, '正常'], [true, 'portal → 192.168.10.20（正しい）'], [true, '届く（ping に応答）'], [false, '止まったまま（inactive、disabled）'], [null, '（ここまで届かないので、確かめられない）']],
+    timeline: ['12/15 21:52 業者が nginx を停止し、自動起動を無効にする', '12/15 22:00 サーバを再起動 → nginx は起動しない', '12/16 朝 「開かない」'],
+    how: [
+      'サーバ自体は動いているので ping は返る。しかし 443番で待ち受けるプログラムがないので、TCP の接続要求（SYN）には RST が返る（RFC 9293 §3.10.7.1：コネクションがない状態に届いた要求には RST を返す）。curl は「Connection refused」、ブラウザは「接続が拒否されました」になる。',
+      'systemd は、enabled（自動起動が有効）のサービスだけを起動時に動かす（systemctl(1) の enable、systemd.unit(5) の [Install]）。disabled のままだと、再起動のたびに止まったままになる。',
+      'systemctl start だけでも今は直るが、enable しないと次の再起動でまた止まる。',
+    ],
+    steps: [
+      '申告の確認：複数人が開けない → サーバ側を疑う。',
+      '名前解決：dig → 192.168.10.20（正しい）。届くか：ping → 応答あり。',
+      'Webの入口：curl -v → Connection refused（サーバはいるが、待ち受けがない）。',
+      'サーバの中：ssh portal01 → systemctl status nginx → inactive (dead)、disabled。ss -tlnp に 443 がない。',
+      '記録：journalctl -u nginx → 12/15 21:52 に停止、その後の起動の記録がない。ログタブの auth.log で、業者が stop と disable を実行したことが分かる。',
+      'ほかの原因を除く：df -h で容量に問題がないことも見ておく。',
+      '対処：systemctl enable --now nginx（自動起動を有効にして、今すぐ起動）。',
+      '確認：ポータル、申告者、関係ないサービス。',
+    ],
+    exam: '可用性の確保と、変更作業のあとの確認（変更管理）、外部の業者に任せた作業の受け入れ確認（委託先の管理）に当たる。記述では、技術策として「サービスとポートの死活監視」、運用策として「作業後の確認項目（自動起動の設定と動作）を手順書に入れ、完了報告で確かめる」が書ける。',
+    related: [['../01-packet/index.html', 'テーマ1 パケットの流れ（TCP とポートの待ち受け）']],
+  },
+  dns: {
+    title: 'DNS レコードの誤り（撤去済みの旧サーバのアドレス）',
+    what: '12/15 18:30 に勤怠システムの名前（kintai）を追加したとき、ゾーンを手で編集し、portal の A レコードを撤去済みの旧サーバのアドレス 192.168.10.19 に書き換えてしまった。ポータルサーバ自体は正常に動いていた。',
+    stages: [[true, '正常'], [false, 'portal → 192.168.10.19（撤去済み）'], [false, '192.168.10.19 には誰もいない'], [true, '動いている（でも通信が来ない）'], [null, '（ここまで届かないので、確かめられない）']],
+    timeline: ['12/15 18:30 勤怠のレコード追加の作業で、portal の値を旧サーバのアドレスにしてしまう', '夜の間は使う人がいない（TTL 300秒で各PCのキャッシュも切れる）', '12/16 朝 「開かない」'],
+    how: [
+      '名前解決では、A レコードの値（IPv4 アドレス）が返る（RFC 1035 §3.4.1）。PC はそのアドレスに接続しにいく。',
+      '192.168.10.19 は同じネットワークの中のアドレスなので、PC は ARP（RFC 826）で相手の MAC アドレスを問い合わせる。機器がないので誰も答えず、送れない。Linux の ping は「Destination Host Unreachable」、curl は「No route to host」を出す（この言葉は OS の作りによるもので、RFC の決まりではない）。',
+      'サーバを IP アドレスで直接指定する（ping 192.168.10.20、ssh portal01）と正常に応答するので、「サーバは元気、名前の指す先が違う」と切り分けられる。',
+      'DNS の答えには有効期限（TTL）があり、その間は PC などが古い答えを覚えていることがある（RFC 1035 §3.2.1、§7.4）。教材では直した直後から新しい答えが返るように単純化している。',
+    ],
+    steps: [
+      '申告の確認：複数人が開けない → サーバ側か、共通の仕組み（DNS など）を疑う。',
+      '名前解決：dig portal.minato.example → 192.168.10.19。台帳では「旧ポータル（撤去済み）」。',
+      '届くか：ping portal.minato.example → Destination Host Unreachable。ping 192.168.10.20 → 応答あり。',
+      '履歴：変更履歴の 12/15 18:30「DNS に勤怠システムを追加（手で編集）」と結びつける。dnsctl show で全体を確かめる。',
+      '対処：dnsctl set portal.minato.example A 192.168.10.20。dig で直ったことを確かめる。',
+      '確認：ポータル、申告者、同じ作業で追加した勤怠システム、ファイルサーバ。',
+    ],
+    exam: 'DNS のしくみ（A レコード、TTL、キャッシュ）は試験範囲。変更管理（ダブルチェック、作業後の確認）とも結びつく。記述では、技術策として「ゾーンの構文と内容の自動チェック（例：named-checkzone）や、主要な名前の監視」、運用策として「DNS 変更の手順書、変更前後の差分確認とダブルチェック」が書ける。',
+    related: [['../02-dns/index.html', 'テーマ2 DNS（名前の登録ミスのケースあり）'], ['../01-packet/index.html', 'テーマ1 パケットの流れ（ARP）']],
+  },
+  disk: {
+    title: 'ディスク満杯による Webサービスの起動失敗',
+    what: '12/10 にアクセスログを詳細にしたためログが急に増え、12/15 17:41 に /var の空きがなくなった。12/15 夜の再起動のとき、nginx は起動前の確認でログファイルを用意できず、起動に失敗した（failed）。',
+    stages: [[true, '正常'], [true, 'portal → 192.168.10.20（正しい）'], [true, '届く（ping に応答）'], [false, '起動失敗（/var が満杯）'], [null, '（ここまで届かないので、確かめられない）']],
+    timeline: ['12/10 アクセスログを詳細化 → ログが急に増える', '12/15 17:41 /var が満杯（動いている nginx は動き続けるが記録を書けない）', '12/15 22:00 再起動 → nginx が起動に失敗', '12/16 朝 「開かない」'],
+    how: [
+      'ファイルを書くための空きがないと、OS は ENOSPC（「No space left on device」）というエラーを返す（POSIX の errno。28 は Linux での番号）。',
+      'Ubuntu の nginx は、起動の前に設定の確認（nginx -t）を行い、ログファイルを開けないと失敗する。systemd はサービスを failed（起動失敗）にする。',
+      '待ち受けがないので、外からの見え方（Connection refused）は「サービスの停止」と同じ。違いは systemctl status（failed）、journalctl のエラー文、df -h の 100%。',
+      '空きがないまま再起動しても、同じ理由でもう一度失敗する。先に空きを作る必要がある。',
+    ],
+    steps: [
+      '申告の確認：複数人が開けない → サーバ側を疑う。',
+      '名前解決・届くか：dig → 192.168.10.20、ping → 応答あり。',
+      'Webの入口：curl -v → Connection refused。',
+      'サーバの中：systemctl status nginx → failed。journalctl -u nginx → 「No space left on device」。',
+      '容量：df -h → /var が 100%。du -sh /var/log/* と ls -lh /var/log/nginx → access.log.1 が 9.6G。',
+      '履歴：変更履歴の 12/10「アクセスログを詳細化」と結びつける。',
+      '対処：古いログ（バックアップ済み）を rm で消して空きを作る → systemctl restart nginx。',
+      '確認：ポータル、申告者、関係ないサービス。あわせて、ログの詳細化を戻すか、ログの回し方（logrotate）を見直す。',
+    ],
+    exam: 'ログは監査やインシデントの調査に必要なので、「消せばよい」ではない。保存期間の決まりを守ったうえで、退避・圧縮・ローテーション（logrotate(8)）を行う。容量不足は、攻撃がなくてもサービスを止める（可用性の問題）。記述では、技術策として「ディスク使用率の監視としきい値での通知、ログの回し方の設定」、運用策として「ログ設定の変更時に増える量を見積もり、変更後に容量を確かめる」が書ける。',
+    related: [['../12-account-web/index.html', 'テーマ12 アカウント乗っ取りとWebの入口（ログの読み方）']],
+  },
+};
+const SIMPLIFY = [
+  'ターミナルは本物のシェルではありません。決まったコマンドと書き方だけを受け付けます。sudo は付けても付けなくても同じに動きます（権限の区別はしていません）。',
+  'コマンドの出力は本物に似せた要約です。curl -v と openssl s_client は TLS のやり取りの途中の行を省いています。ping は4回で止まります。',
+  'dnsctl は教材独自のコマンドです。実際には、ゾーンファイルを編集してシリアル番号を上げ、DNS サーバに読み直させる（または動的更新 RFC 2136 を使う）作業になります。',
+  'DNS を直すと、すぐに新しい答えが返るようにしています。実際は TTL の間、古い答えが PC などのキャッシュに残ることがあります。',
+  '空きのないディスクで新しいファイルを作れるかどうかは、ファイルシステムの種類、管理者用の予約領域、ディレクトリの空きなどで変わります。教材では「/var の空きがゼロ → nginx が起動時にログファイルを用意できず失敗する」と単純化しています（実機で必ず同じになるとは限りません）。',
+  '時間の進み方（確認は数分、変更は5〜10分）は目安です。関係者への確認は、ボタン1つで結果が返ります。',
+  '当直は1人で、上司の承認や業者への連絡、変更前の影響確認の画面はありません（第2段階で追加予定）。',
+  'ブラウザの表示の言葉は、よくあるブラウザの表示を要約したものです。',
+];
+
+/* ---------- 画面の文字列 ---------- */
+const TABS = [['ticket', 'チケット'], ['terminal', 'ターミナル'], ['logs', 'ログ'], ['ledger', '台帳・変更履歴'], ['report', '報告書'], ['review', '振り返り']];
+function statusLine(s) { return s.reportT !== null ? '状態：完了（報告書提出済み）' : s.resolved ? '状態：解決（報告書を書いてください）' : '状態：対応中'; }
+function renderTabs(s) {
+  return TABS.map(([k, label]) => {
+    const locked = k === 'review' && !canReview(s);
+    const text = locked ? label + '（解決と報告書の提出のあとに開きます）' : label;
+    return `<button type="button" role="tab" data-act="tab" data-arg="${k}" aria-selected="${s.tab === k}"${locked ? ' disabled' : ''}>${esc(text)}</button>`;
+  }).join('');
+}
+function resultLine(c) { return c ? `<p class="result">${esc(fmtHM(c.t))} の結果：<span class="${c.ok ? 'good' : 'bad'}">${c.ok ? '○' : '×'}</span> ${esc(c.msg)}</p>` : ''; }
+function renderTicket(s) {
+  const full = s.hyp.sel.length >= 3;
+  const hyps = HYPS.map(([id, label]) => {
+    const on = s.hyp.sel.includes(id);
+    return `<label><input type="checkbox" data-hyp="${id}"${on ? ' checked' : ''}${!on && full ? ' disabled' : ''}>${esc(label)}</label>`;
+  }).join('');
+  const recs = s.hyp.records.map((r) => `<li>${esc(fmtHM(r.t))}：${esc(r.sel.map((id) => HYPS.find((h) => h[0] === id)[1]).join('／') || '（候補なし）')}${r.text ? '　メモ：' + esc(r.text) : ''}</li>`).join('');
+  const rel = REL.map(([k, label]) => `<label><input type="checkbox" data-rel="${k}"${s.relSel[k] ? ' checked' : ''}>${esc(label)}</label>${resultLine(s.checks[k])}`).join('');
+  const banner = s.resolved ? `<div class="banner"><b>解決を確認しました</b>（${esc(fmtHM(s.resolvedT))}）。「報告書」タブで報告書を書いて提出してください。</div>` : '';
+  return `${banner}<section class="card">
+  <h2>チケット #2026-1216-003</h2>
+  <dl class="meta"><dt>受付</dt><dd>12/16 ${esc(fmtHM(TRECV))}（電話）</dd><dt>申告者</dt><dd>総務部 佐藤さん</dd><dt>影響</dt><dd>全社（ポータルを使う約80名。勤怠の申請・社内のお知らせ）</dd><dt>緊急度</dt><dd>高</dd><dt>状態</dt><dd>${esc(statusLine(s).replace('状態：', ''))}</dd></dl>
+  <blockquote class="claim">「総務部の佐藤です。朝から社内ポータル（https://portal.minato.example/）が開きません。勤怠の申請ができなくて困っています。隣の席の人も同じだそうです。」</blockquote>
+  <h3>進め方</h3>
+  <ol class="steps-howto"><li>申告を読んで、原因の候補（仮説）を最大3つ選び、「仮説を記録」する</li><li>「ターミナル」「ログ」「台帳・変更履歴」で証拠を集める（操作するたびに時間が進みます）</li><li>原因が分かったら、手順書を参考にターミナルで直す</li><li>下の「確認」で、ポータルと関係者を確かめる → 解決</li><li>「報告書」を書いて提出すると「振り返り」が開く</li></ol>
+</section>
+<section class="card">
+  <h2>仮説メモ（候補は最大3つ）</h2>
+  <div class="checks">${hyps}</div>
+  <p class="muted">${full ? '3つ選びました。入れ替えるときは、どれかを外してください。' : '選んだ数：' + s.hyp.sel.length + ' / 3'}</p>
+  <label for="hyp-text">自由記述（なぜそう考えたか、次に何を確かめるか）</label>
+  <textarea id="hyp-text" data-bind="hyp.text">${esc(s.hyp.text)}</textarea>
+  <p><button type="button" class="btn" data-act="hyp-record">仮説を記録（作業ログに残す）</button></p>
+  ${recs ? `<h3>記録した仮説</h3><ul>${recs}</ul>` : ''}
+</section>
+<section class="card">
+  <h2>確認</h2>
+  <p><button type="button" class="btn" data-act="check-portal">ポータルを開いて確認（自分のPCのブラウザ・約2分）</button></p>
+  ${resultLine(s.checks.portal)}
+  <h3>関係者の確認（選んだものを確かめる）</h3>
+  <div class="checks">${rel}</div>
+  <p><button type="button" class="btn sub" data-act="check-related">選んだ確認をする</button></p>
+  <p class="muted">解決の条件：最後の変更のあとに、ポータルが開けること・申告者が開けること・ファイルサーバが使えることを確かめる。</p>
+</section>`;
+}
+const WELCOME = '当直用の疑似ターミナルです。help で使えるコマンドの一覧が出ます。\n接続先は上のボタン（または ssh portal01 / exit）で切り替えます。\n\n';
+function renderTerminal(s) {
+  const hb = (h, label) => `<button type="button" class="hostbtn${s.host === h ? ' on' : ''}" data-act="host" data-arg="${h}" aria-pressed="${s.host === h}">${esc(label)}</button>`;
+  const body = s.term.map((e) => `<span class="pr">${esc(e.prompt)}</span> <span class="cm">${esc(e.cmd)}</span>\n${e.out ? esc(e.out) + '\n' : ''}`).join('');
+  return `<section class="card term-wrap">
+  <h2>ターミナル</h2>
+  <div class="hostbar"><span>接続先：</span>${hb('pc', '自分のPC（pc-it01）')}${hb('portal', 'ポータルサーバ（portal01）')}</div>
+  <pre id="term-out" class="term" tabindex="0">${esc(WELCOME)}${body}</pre>
+  <form id="term-form" class="term-in" autocomplete="off"><label for="term-in" class="pr">${esc(promptOf(s))}</label><input id="term-in" type="text" spellcheck="false" autocapitalize="off"><button type="submit">実行</button></form>
+  <p class="muted">「調べる」コマンドは数分、「変更」コマンドは5〜10分、時間が進みます。変更は作業ログに残ります。</p>
+</section>`;
+}
+function renderLogs(s) {
+  const opts = LOG_SOURCES.map(([k, label]) => `<option value="${k}"${s.logs.src === k ? ' selected' : ''}>${esc(label)}</option>`).join('');
+  let view = '<p class="muted">まだ読み込んでいません。読み込むと約3分たちます。</p>';
+  const L = s.logs.loaded;
+  if (L) {
+    const f = s.logs.filter.trim().toLowerCase();
+    const lines = f ? L.lines.filter((l) => l.toLowerCase().includes(f)) : L.lines;
+    const name = LOG_SOURCES.find((x) => x[0] === L.src)[1];
+    view = `<p>${esc(name)}（${esc(fmtHM(L.t))} に読み込み、${lines.length} 行${f ? '・絞り込み「' + esc(s.logs.filter.trim()) + '」' : ''}）</p><pre class="logview">${esc(lines.join('\n') || '（当てはまる行はありません）')}</pre>`;
+  }
+  return `<section class="card">
+  <h2>ログ</h2>
+  <p>サーバや機器の記録を読みます。正常な記録（ノイズ）もそのまま混ざっています。</p>
+  <p><label for="log-src">読む記録：</label> <select id="log-src">${opts}</select> <button type="button" class="btn" data-act="log-load">読み込む</button></p>
+  <form id="log-form"><label for="log-filter">絞り込み（文字を含む行だけ）：</label> <input id="log-filter" type="text" data-bind="logs.filter" value="${esc(s.logs.filter)}"> <button type="submit" class="btn sub">絞り込む</button></form>
+  ${view}
+</section>`;
+}
+function renderLedger() {
+  return `<section class="card">
+  <h2>IPアドレス・機器の台帳</h2>
+  <p class="muted">最終更新：2026-11-20（情報システム課）</p>
+  <table class="tbl"><thead><tr><th>IPアドレス</th><th>名前</th><th>役割</th><th>備考</th></tr></thead><tbody>
+  <tr><td>192.168.10.1</td><td>rt01</td><td>ルータ（デフォルトゲートウェイ）</td><td></td></tr>
+  <tr><td>192.168.10.19</td><td>portal-old</td><td>旧ポータル</td><td>2026-10 撤去済み</td></tr>
+  <tr><td>192.168.10.20</td><td>portal01</td><td>社内ポータル（Ubuntu、nginx）</td><td>名前：portal.minato.example</td></tr>
+  <tr><td>192.168.10.30</td><td>fs01</td><td>ファイルサーバ</td><td>共有：\\\\fs01\\share</td></tr>
+  <tr><td>192.168.10.40</td><td>kintai</td><td>勤怠システム</td><td>記入漏れ（担当者の確認待ち）</td></tr>
+  <tr><td>192.168.10.53</td><td>ns1</td><td>DNSサーバ（社内の名前）</td><td></td></tr>
+  <tr><td>192.168.10.101</td><td>pc-it01</td><td>情報システム課のPC（自分）</td><td></td></tr>
+  </tbody></table>
+  <h3>証明書の一覧</h3>
+  <table class="tbl"><thead><tr><th>名前</th><th>発行元</th><th>期限</th><th>置き場所</th></tr></thead><tbody>
+  <tr><td>portal.minato.example</td><td>Minato Internal CA（社内の認証局）</td><td>（記入漏れ）</td><td>portal01 /etc/nginx/certs/</td></tr>
+  <tr><td>kintai.minato.example</td><td>Minato Internal CA</td><td>2027-12-15</td><td>kintai</td></tr>
+  </tbody></table>
+</section>
+<section class="card">
+  <h2>変更履歴（直近）</h2>
+  <table class="tbl"><thead><tr><th>日時</th><th>作業者</th><th>内容</th></tr></thead><tbody>
+  <tr><td>12/01 10:12</td><td>情報システム課</td><td>ポータルの新しい証明書（来年分）を受領し、portal01 の /etc/nginx/certs/new/ に置いた。差し替えの記録なし</td></tr>
+  <tr><td>12/10 15:30</td><td>情報システム課</td><td>ポータルのアクセスログを詳細化（調査のため。ログの量が増える見込み）</td></tr>
+  <tr><td>12/15 14:00</td><td>情報システム課</td><td>ファイルサーバに共有フォルダ「経理2027」を追加</td></tr>
+  <tr><td>12/15 18:30</td><td>情報システム課</td><td>DNS に勤怠システム（kintai.minato.example）を追加（ゾーンファイルを手で編集）</td></tr>
+  <tr><td>12/15 21:45〜22:00</td><td>保守業者</td><td>portal01 の OS のセキュリティ更新と再起動（完了報告：「作業完了」のみ）</td></tr>
+  </tbody></table>
+</section>
+<section class="card">
+  <h2>手順書（対処のコマンドの候補）</h2>
+  <p class="notice">どの手順が今回の対処かは書いていません。証拠を見て選んでください。手順を実行すると「変更」として作業ログに残り、時間が5〜10分進みます。</p>
+  <div class="runbook"><h4>A. 証明書を差し替える（ポータルサーバで実行）</h4>
+    <p>新しい証明書の期限を確かめる：</p><code>openssl x509 -in /etc/nginx/certs/new/portal.crt -noout -dates</code>
+    <p>置き換えてから、nginx に読み直させる（接続は切れない）：</p><code>cp /etc/nginx/certs/new/portal.crt /etc/nginx/certs/portal.crt</code><code>systemctl reload nginx</code></div>
+  <div class="runbook"><h4>B. Webサービス（nginx）を起動・再起動する（ポータルサーバで実行）</h4>
+    <code>systemctl restart nginx</code><p>止まっているときは start、自動起動の設定は enable（今すぐ起動もするなら enable --now）：</p><code>systemctl enable --now nginx</code>
+    <p class="muted">影響：再起動の間（数秒）、ポータルは使えません。</p></div>
+  <div class="runbook"><h4>C. DNS の登録を直す（自分のPCで実行。教材独自の管理コマンド）</h4>
+    <code>dnsctl show</code><code>dnsctl set &lt;名前&gt; A &lt;IPアドレス&gt;</code>
+    <p class="muted">影響：その名前を使う全員に影響します。値は台帳と照らし合わせてください。</p></div>
+  <div class="runbook"><h4>D. 古いログを整理してからサービスを起動する（ポータルサーバで実行）</h4>
+    <code>ls -lh /var/log/nginx</code><code>rm /var/log/nginx/access.log.1</code><code>systemctl restart nginx</code>
+    <p class="muted">注意：access.log.1 は毎晩バックアップ済みの古いログです。それ以外は消さないでください。</p></div>
+</section>`;
+}
+function renderReport(s) {
+  const done = s.reportT !== null;
+  const fields = REPORT_FIELDS.map(([k, label, hint]) => `<div class="field"><label for="rep-${k}">${esc(label)}</label><p class="hint">${esc(hint)}</p><textarea id="rep-${k}" data-bind="report.${k}"${done ? ' readonly' : ''}>${esc(s.report[k])}</textarea></div>`).join('');
+  const state = done ? `<p class="good">提出済み（${esc(fmtHM(s.reportT))}）。「振り返り」タブが開きました。</p>`
+    : s.resolved ? '<p>解決を確認しました。全部の欄を書いて提出してください。</p>'
+      : '<p class="notice">報告書は、症状が直ったことと関係者の正常を確かめた（解決した）あとに提出できます。下書きは今から書いておけます。</p>';
+  return `<section class="card">
+  <h2>報告書（自由記述）</h2>
+  ${state}
+  ${fields}
+  ${done ? '' : `<p><button type="button" class="btn" data-act="report-submit"${s.resolved ? '' : ' disabled'}>報告書を提出する</button></p>`}
+  ${s.reportMsg ? `<p class="bad">${esc(s.reportMsg)}</p>` : ''}
+</section>`;
+}
+function renderReview(s) {
+  if (!canReview(s)) {
+    return `<section class="card"><h2>振り返り</h2><p>振り返りは、チケットを解決して報告書を提出したあとに開きます。ここには、実際の原因、しくみ、模範の切り分け手順、あなたの対応の記録が出ます。</p></section>`;
+  }
+  const R = REVIEW[s.cause], m = metrics(s), hits = keywordHits(s);
+  const yn = (v, y, n, u) => (v === null ? u : v ? `<span class="good">${y}</span>` : `<span class="bad">${n}</span>`);
+  const scopeNames = { portal: 'ポータル', reporter: '申告者', fs: 'ファイルサーバ', kintai: '勤怠システム' };
+  const scope = ['portal', 'reporter', 'fs', 'kintai'].map((k) => `${scopeNames[k]} ${m.scope.includes(k) ? '○' : '－'}`).join('、');
+  const wrongList = m.wrong.length ? '<br>内訳：' + m.wrong.map((c) => `${esc(fmtHM(c.t))} ${esc(c.cmd)}`).join('、') : '';
+  const harmList = m.harmful.length ? '<br>内訳：' + m.harmful.map((c) => `${esc(fmtHM(c.t))} ${esc(c.cmd)}`).join('、') : '';
+  // ok：true＝正常（○）、false＝ここで止まった（×）、null＝手前で止まったので確かめられない（－）
+  const chain = R.stages.map(([ok, txt], i) => `<div class="st${ok === null ? ' na' : ok ? '' : ' ng'}"><b>${ok === null ? '－' : ok ? '○' : '×'} ${esc(STAGE_NAMES[i])}</b>${esc(txt)}</div>`).join('<span class="arrow" aria-hidden="true">→</span>');
+  const kw = REPORT_FIELDS.map(([k, label]) => `<tr><td>${esc(label.replace(/（.*$/, ''))}</td><td>${esc(s.report[k])}</td><td>${hits[k].length ? '<span class="good">○</span> ' + esc(hits[k].join('、')) : '－（観点の言葉が見つかりません）'}</td></tr>`).join('');
+  return `<section class="card">
+  <h2>振り返り：あなたの対応（過程の指標）</h2>
+  <table class="tbl"><thead><tr><th>指標</th><th>あなたの結果</th></tr></thead><tbody>
+  <tr><td>仮説：最初に記録した候補に、実際の原因が入っていたか</td><td>${yn(m.hypIncluded, '入っていた', '入っていなかった', '仮説の記録なし')}${m.hypRecorded ? '（' + (m.hypBeforeInv ? '調べ始める前に記録' : '調べ始めたあとに記録') + '）' : ''}</td></tr>
+  <tr><td>最初の変更の前に、確認をしたか</td><td>${m.invBeforeChange} 回の確認のあとに最初の変更</td></tr>
+  <tr><td>最初の変更の前に、原因を決められる証拠を取ったか</td><td>${m.decisiveBeforeChange ? `<span class="good">取っていた</span>（${esc(fmtHM(m.decisiveFirst.t))} ${esc(m.decisiveFirst.via)}：${esc(TAG_NAME[m.decisiveFirst.tag])}）` : '<span class="bad">取っていなかった</span>（当てずっぽうの変更）'}</td></tr>
+  <tr><td>効果のなかった変更（誤った変更）の回数</td><td>${m.wrong.length} 回${wrongList}</td></tr>
+  <tr><td>影響を広げた変更の回数</td><td>${m.harmful.length} 回${harmList}</td></tr>
+  <tr><td>確認範囲（最後の変更のあとに確かめたもの）</td><td>${esc(scope)}</td></tr>
+  <tr><td>経過時間</td><td>受付 ${esc(fmtHM(TRECV))} → 解決 ${esc(fmtHM(s.resolvedT))}（${m.elapsed} 分）</td></tr>
+  </tbody></table>
+  <p class="muted">上達とは、効果のない変更が減り、仮説が当たり、確認の範囲が広がることです（点数はつけません）。</p>
+</section>
+<section class="card">
+  <h2>実際の原因：${esc(R.title)}</h2>
+  <p>${esc(R.what)}</p>
+  <h3>神の視点の要約（受付の時点で、何が起きていたか）</h3>
+  <div class="chain">${chain}</div>
+  <h3>時間の流れ</h3><ol>${R.timeline.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+</section>
+<section class="card">
+  <h2>しくみ</h2><ul>${R.how.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+</section>
+<section class="card">
+  <h2>模範の切り分け手順（唯一の正解ではなく、筋のよい順序の例）</h2>
+  <ol>${R.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+  <p class="muted">考え方：「みんな開けない？」→「名前は正しいか」→「届くか」→「待ち受けているか」→「TLS は通るか」と、症状から層をたどると、どこで止まっているかが分かります。</p>
+</section>
+<section class="card">
+  <h2>報告書の観点チェック（自己採点の目安）</h2>
+  <p class="muted">観点の言葉が入っているかだけを機械的に見ています。正しさの判定ではありません。上の「しくみ」「模範」と見比べてください。</p>
+  <table class="tbl"><thead><tr><th>欄</th><th>あなたの記述</th><th>観点の言葉</th></tr></thead><tbody>${kw}</tbody></table>
+</section>
+<section class="card">
+  <h2>支援士試験との関係</h2><p>${esc(R.exam)}</p>
+  <p>報告書の「原因・証拠・しくみ・再発防止（技術と運用）」は、科目Bの記述で「原因／理由／対策」を条件に沿って書く練習になります。</p>
+  <p>しくみを詳しく学ぶ：${R.related.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('、')}</p>
+</section>
+<section class="card">
+  <h2>単純化した点</h2><ul>${SIMPLIFY.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+  <p><button type="button" class="btn" data-act="restart">新しいチケットで始め直す（原因はまたランダム）</button></p>
+</section>`;
+}
+function renderPanel(s) {
+  switch (s.tab) {
+    case 'terminal': return renderTerminal(s);
+    case 'logs': return renderLogs(s);
+    case 'ledger': return renderLedger(s);
+    case 'report': return renderReport(s);
+    case 'review': return renderReview(s);
+    default: return renderTicket(s);
+  }
+}
+function renderWorklog(s) {
+  if (!s.worklog.length) return '<li class="muted">まだ記録はありません。</li>';
+  const cls = { '変更': 'k-change', '解決': 'k-done', '報告書': 'k-done' };
+  return s.worklog.map((w) => `<li class="${cls[w.kind] || ''}"><span class="wt">${esc(fmtHM(w.t))}</span> <span class="wk">［${esc(w.kind)}］</span>${w.kind === '確認' || w.kind === '変更' || w.kind === '接続' ? ' ' + esc(w.host === 'portal' ? 'portal01' : 'pc-it01') + '$' : ''} ${esc(w.text)}</li>`).join('');
+}
+const stripTags = (h) => h.replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+function screenText(s) { return stripTags([statusLine(s), fmtDT(s.t), renderTabs(s), renderPanel(s), renderWorklog(s)].join(' ')); }
+
+/* =====================================================================
+   自動テスト（DOMを使わない部分）。ブラウザの #selftest と Node の両方で動く
+   ===================================================================== */
+function runCoreTests(check) {
+  const W = (c) => newWorld(c);
+  const run = (s, cmd) => execCommand(s, cmd).out;
+  const onPortal = (c) => { const s = W(c); run(s, 'ssh portal01'); return s; };
+  const confirmAll = (s) => { act(s, 'check-portal'); s.relSel = { reporter: true, fs: true, kintai: true }; act(s, 'check-related'); };
+  const FIX = {
+    cert: ['ssh portal01', 'cp /etc/nginx/certs/new/portal.crt /etc/nginx/certs/portal.crt', 'systemctl reload nginx'],
+    service: ['ssh portal01', 'systemctl enable --now nginx'],
+    dns: ['dnsctl set portal.minato.example A 192.168.10.20'],
+    disk: ['ssh portal01', 'rm /var/log/nginx/access.log.1', 'systemctl restart nginx'],
+  };
+  const WRONG = {
+    cert: ['ssh portal01', 'systemctl restart nginx', 'rm /var/log/nginx/access.log.1', 'exit', 'dnsctl set portal.minato.example A 192.168.10.20'],
+    service: ['ssh portal01', 'systemctl reload nginx', 'cp /etc/nginx/certs/new/portal.crt /etc/nginx/certs/portal.crt', 'rm /var/log/nginx/access.log.1', 'exit', 'dnsctl set portal.minato.example A 192.168.10.20'],
+    dns: ['ssh portal01', 'systemctl restart nginx', 'cp /etc/nginx/certs/new/portal.crt /etc/nginx/certs/portal.crt', 'systemctl reload nginx', 'rm /var/log/nginx/access.log.1'],
+    disk: ['ssh portal01', 'systemctl restart nginx', 'systemctl start nginx', 'cp /etc/nginx/certs/new/portal.crt /etc/nginx/certs/portal.crt', 'exit', 'dnsctl set portal.minato.example A 192.168.10.20'],
+  };
+  const each = (fn) => CAUSES.every(fn);
+  const only = (pred, want) => CAUSES.every((c) => pred(c) === want.includes(c));
+
+  // --- ランダムと初期状態 ---
+  let seed = 12345; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const seen = new Set(); for (let i = 0; i < 400; i++) seen.add(pickCause(rnd));
+  check('開始時の原因は4種からランダムに選ばれる（400回で4種すべて出る）', seen.size === 4, [...seen].join(','));
+  check('どの原因でも、開始時はポータルが開けない', each((c) => !health(W(c)).portal));
+  check('どの原因でも、開始時はファイルサーバ・勤怠システムは正常（無関係な正常系）', each((c) => { const h = health(W(c)); return h.fs && h.kintai; }));
+
+  // --- 画面に原因が出ていない ---
+  const texts = CAUSES.map((c) => { const s = W(c); return TABS.map(([k]) => { s.tab = k; return screenText(s); }).join(' || '); });
+  check('画面に原因が出ていない：開始時の全タブの文字が4原因でまったく同じ', texts.every((t) => t === texts[0]));
+  check('画面に原因が出ていない：振り返りの原因名・説明が開始時の画面にない', CAUSES.every((c) => !texts[0].includes(REVIEW[c].title) && !texts[0].includes(REVIEW[c].what.slice(0, 20))));
+  check('チケットは症状だけで、テーマ名や原因の系統を書いていない', (() => { const s = W('cert'); const t = stripTags(renderTicket(s)).split('仮説メモ')[0]; return !/証明書|DNS|ディスク|nginx|TLS/.test(t); })());
+
+  // --- 証拠コマンドの出力が原因らしく変わる ---
+  check('証拠：curl -v は、証明書の期限切れのときだけ「certificate has expired」', only((c) => run(W(c), 'curl -v https://portal.minato.example/').includes('certificate has expired'), ['cert']));
+  check('証拠：openssl s_client は、証明書の期限切れのときだけ「Verify return code: 10」', only((c) => run(W(c), 'openssl s_client -connect portal.minato.example:443').includes('Verify return code: 10'), ['cert']));
+  check('証拠：curl -v の「Connection refused」は、サービス停止とディスク満杯のときだけ', only((c) => run(W(c), 'curl -v https://portal.minato.example/').includes('Connection refused'), ['service', 'disk']));
+  check('証拠：dig は、DNS 誤りのときだけ 192.168.10.19 を返す', only((c) => run(W(c), 'dig portal.minato.example').includes('IN\tA\t192.168.10.19'), ['dns']));
+  check('証拠：ping portal は、DNS 誤りのときだけ「Destination Host Unreachable」', only((c) => run(W(c), 'ping portal.minato.example').includes('Destination Host Unreachable'), ['dns']));
+  check('証拠：ping 192.168.10.20（サーバを直接指定）は、どの原因でも応答する', each((c) => run(W(c), 'ping 192.168.10.20').includes('4 received')));
+  check('証拠：systemctl status は、サービス停止で inactive (dead)・disabled', only((c) => { const o = run(onPortal(c), 'systemctl status nginx'); return o.includes('inactive (dead)') && o.includes('disabled;'); }, ['service']));
+  check('証拠：systemctl status は、ディスク満杯で failed', only((c) => run(onPortal(c), 'systemctl status nginx').includes('Active: failed'), ['disk']));
+  check('証拠：systemctl status は、証明書切れと DNS 誤りでは active (running)', only((c) => run(onPortal(c), 'systemctl status nginx').includes('active (running)'), ['cert', 'dns']));
+  check('証拠：journalctl -u nginx の「No space left on device」は、ディスク満杯のときだけ', only((c) => run(onPortal(c), 'journalctl -u nginx').includes('No space left on device'), ['disk']));
+  check('証拠：df -h の /var 100% は、ディスク満杯のときだけ', only((c) => /100% \/var/.test(run(onPortal(c), 'df -h')), ['disk']));
+  check('証拠：ss -tlnp の 443番の待ち受けは、証明書切れと DNS 誤りのときだけある', only((c) => run(onPortal(c), 'ss -tlnp').includes(':443'), ['cert', 'dns']));
+  check('ノイズ：どの原因でも、ログに正常な記録（ノイズ）が混ざる', each((c) => { const s = W(c); return genLog(s, 'portal-error').filter((l) => l.includes('No such file or directory')).length >= 2 && genLog(s, 'ns1-named').length >= 5; }));
+  check('ログ：error.log の「No space left」はディスク満杯のときだけ／auth.log の「disable nginx」はサービス停止のときだけ', only((c) => genLog(W(c), 'portal-error').some((l) => l.includes('No space left')), ['disk']) && only((c) => genLog(W(c), 'portal-syslog').some((l) => l.includes('systemctl disable nginx')), ['service']));
+
+  // --- 誤った対処では解決しない／正しい対処で解決する ---
+  for (const c of CAUSES) {
+    const s = W(c); const t0 = s.t;
+    for (const cmd of WRONG[c]) run(s, cmd);
+    confirmAll(s);
+    check(`誤った対処では解決しない（${c}）`, !s.resolved && !health(s).portal && s.changes.length >= 3 && s.changes.every((x) => !x.useful), s.changes.map((x) => x.cmd + ':' + x.useful).join(' / '));
+    check(`誤った対処は作業ログに「変更」として残り、時刻が進む（${c}）`, s.worklog.filter((w) => w.kind === '変更').length === s.changes.length && s.t - t0 >= s.changes.length * 5);
+    const g = W(c);
+    for (const cmd of FIX[c]) run(g, cmd);
+    confirmAll(g);
+    check(`正しい対処で解決する（${c}）`, g.resolved && health(g).portal && metrics(g).wrong.length === 0, JSON.stringify(g.checks));
+  }
+
+  // --- 因果の細かい確認 ---
+  { const s = onPortal('disk'); const o = run(s, 'systemctl restart nginx');
+    check('ディスク満杯：再起動だけでは直らず、もう一度「No space left」で失敗する', o.includes('Job for nginx.service failed') && s.nginx.active === 'failed' && s.journal.slice(-6).some((l) => l.includes('No space left')) && !s.changes[0].useful); }
+  { const s = onPortal('disk'); run(s, 'rm /var/log/nginx/access.log.1');
+    check('ディスク満杯：ログを消しただけでは、サービスが止まったままなので直らない（下準備としては有効）', !health(s).portal && /50% \/var/.test(run(s, 'df -h')) && s.changes[0].useful); }
+  { const s = onPortal('cert'); run(s, 'systemctl restart nginx');
+    check('証明書切れ：再起動だけでは同じ古い証明書を読み直すので直らない', !health(s).portal && run(s, 'curl -v https://portal.minato.example/').includes('certificate has expired')); }
+  { const s = onPortal('cert'); run(s, 'cp /etc/nginx/certs/new/portal.crt /etc/nginx/certs/portal.crt');
+    check('証明書切れ：ファイルを置き換えただけでは、読み直すまで古い証明書のまま', !health(s).portal && run(s, 'openssl x509 -in /etc/nginx/certs/portal.crt -noout -dates').includes('2027'));
+    run(s, 'systemctl restart nginx');
+    check('証明書切れ：置き換え → restart でも直る', health(s).portal); }
+  { const s = onPortal('service'); run(s, 'systemctl enable nginx');
+    check('サービス停止：enable だけ（自動起動の設定だけ）では今は動かない', !health(s).portal && s.nginx.enabled);
+    const o = run(s, 'systemctl reload nginx');
+    check('サービス停止：止まっているときの reload は「not active, cannot reload」', o.includes('not active, cannot reload') && !health(s).portal);
+    run(s, 'systemctl start nginx');
+    check('サービス停止：start で待ち受けが戻る（ss に 443）', health(s).portal && run(s, 'ss -tlnp').includes(':443')); }
+  { const s = W('dns'); run(s, 'dnsctl set fs01 A 192.168.10.31');
+    s.relSel = { reporter: false, fs: true, kintai: false }; act(s, 'check-related');
+    check('関係ない名前を書き換えると、ファイルサーバが使えなくなり「影響を広げた変更」に数える', s.checks.fs && !s.checks.fs.ok && metrics(s).harmful.length === 1); }
+  { const s = onPortal('cert'); run(s, 'systemctl stop nginx');
+    check('ポータルで動いている nginx を止めると、ss から 80・443 が消える', !run(s, 'ss -tlnp').includes(':443') && !run(s, 'ss -tlnp').includes(':80 ')); }
+  { const s = W('dns'); const o = run(s, 'ssh portal.minato.example');
+    check('DNS 誤りのときは、名前でポータルに ssh すると No route to host（portal01 では入れる）', o.includes('No route to host') && s.host === 'pc' && (run(s, 'ssh portal01'), s.host === 'portal')); }
+
+  // --- 解決の判定 ---
+  { const s = W('service'); for (const cmd of FIX.service) run(s, cmd); act(s, 'check-portal');
+    check('解決の判定：ポータルが開けても、関係者の確認をしないと解決にならない', s.checks.portal.ok && !s.resolved);
+    run(s, 'systemctl reload nginx'); s.relSel = { reporter: true, fs: true, kintai: false }; act(s, 'check-related');
+    check('解決の判定：最後の変更より前のポータル確認は数えない', !s.resolved);
+    act(s, 'check-portal');
+    check('解決の判定：最後の変更のあとにポータル・申告者・ファイルサーバを確かめると解決', s.resolved); }
+
+  // --- 報告書と振り返りのロック ---
+  { const s = W('cert');
+    check('解決前は振り返りタブに切り替えられない', act(s, 'tab', 'review') === false && s.tab !== 'review' && renderTabs(s).includes('data-arg="review" aria-selected="false" disabled'));
+    REPORT_FIELDS.forEach(([k]) => bind(s, 'report.' + k, 'テスト'));
+    check('解決前は報告書を提出できない', act(s, 'report-submit') === false && s.reportT === null);
+    for (const cmd of FIX.cert) run(s, cmd); confirmAll(s);
+    bind(s, 'report.prevOps', '');
+    check('解決しても、報告書を提出するまで振り返りは開かない', s.resolved && act(s, 'tab', 'review') === false && !canReview(s));
+    check('報告書は空の欄があると提出できない', act(s, 'report-submit') === false && /再発防止/.test(s.reportMsg));
+    bind(s, 'report.prevOps', '証明書の期限を台帳で管理する');
+    check('解決＋報告書の提出で振り返りが開く', act(s, 'report-submit') === true && act(s, 'tab', 'review') === true && s.tab === 'review');
+    const rv = stripTags(renderReview(s));
+    check('振り返りに、実際の原因・しくみ・模範の手順・神の視点・試験との関係・単純化した点が出る', ['実際の原因', REVIEW.cert.title, 'しくみ', '模範の切り分け手順', '神の視点', '支援士試験との関係', '単純化した点'].every((w) => rv.includes(w)));
+    check('提出後は報告書を書き換えられない', (bind(s, 'report.cause', 'あとから'), s.report.cause === 'テスト')); }
+
+  // --- 評価（過程の指標） ---
+  { const s = W('disk'); act(s, 'hyp-toggle', 'h-disk'); act(s, 'hyp-toggle', 'h-svc'); act(s, 'hyp-record');
+    run(s, 'ssh portal01'); run(s, 'df -h'); for (const cmd of FIX.disk.slice(1)) run(s, cmd); confirmAll(s);
+    const m = metrics(s);
+    check('評価：仮説に正解が入っていた・変更の前に決め手の証拠（df -h）を取った・誤った変更0回', m.hypIncluded === true && m.hypBeforeInv === true && m.decisiveBeforeChange && m.decisiveFirst.via === 'df -h' && m.wrong.length === 0); }
+  { const s = W('dns'); act(s, 'hyp-toggle', 'h-cert'); act(s, 'hyp-record');
+    run(s, 'ssh portal01'); run(s, 'systemctl restart nginx'); run(s, 'exit'); run(s, 'dig portal.minato.example'); run(s, FIX.dns[0]); confirmAll(s);
+    const m = metrics(s);
+    check('評価：当てずっぽうの再起動は「証拠なしの変更」「誤った変更1回」として残る', m.hypIncluded === false && !m.decisiveBeforeChange && m.wrong.length === 1 && s.resolved);
+    check('評価：経過時間と確認範囲を記録する', m.elapsed === s.resolvedT - TRECV && m.elapsed > 0 && ['portal', 'reporter', 'fs', 'kintai'].every((k) => m.scope.includes(k))); }
+
+  // --- 時間・作業ログ・コマンド ---
+  { const s = W('cert'); const t0 = s.t; run(s, 'dig portal.minato.example'); const t1 = s.t; run(s, 'ssh portal01'); const t2 = s.t; run(s, 'systemctl restart nginx'); const t3 = s.t;
+    check('時刻：確認は数分（1〜3分）、変更は長め（5分以上）進む', t1 - t0 >= 1 && t1 - t0 <= 3 && t3 - t2 >= 5);
+    check('作業ログに、実行したコマンド・接続先・時刻が残る', s.worklog.length === 3 && s.worklog[0].text === 'dig portal.minato.example' && s.worklog[0].t === t0 && s.worklog[2].host === 'portal' && s.worklog[2].kind === '変更'); }
+  { const s = W('cert'); const t0 = s.t; const o = run(s, 'foo');
+    check('知らないコマンドは「command not found」と help の案内を出し、時間は進まない', o.includes('command not found') && o.includes('help') && s.t === t0 && s.worklog.length === 0); }
+  { const s = W('cert'); const h = run(s, 'help');
+    const need = ['help', 'ping', 'dig', 'curl -v', 'ip a', 'ip route', 'ss -tlnp', 'systemctl status nginx', 'journalctl -u nginx', 'df -h', 'date', 'openssl s_client', 'cat', 'ls'];
+    check('help に必要なコマンド（14種）がすべて載っている', need.every((w) => h.includes(w)), need.filter((w) => !h.includes(w)).join(',')); }
+  { const s = W('cert');
+    check('接続先を切り替えると、プロンプトが変わる', promptOf(s).includes('pc-it01') && (act(s, 'host', 'portal'), promptOf(s).includes('portal01')) && (act(s, 'host', 'pc'), s.host === 'pc'));
+    check('自分のPCでは nginx はない（systemctl status は「could not be found」）', run(s, 'systemctl status nginx').includes('could not be found'));
+    check('sudo を付けても同じに動く', (run(s, 'ssh portal01'), run(s, 'sudo systemctl status nginx').includes('active (running)'))); }
+  { const s = W('cert'); act(s, 'hyp-toggle', 'h-cert'); act(s, 'hyp-toggle', 'h-dns'); act(s, 'hyp-toggle', 'h-svc');
+    check('仮説の候補は最大3つまで', act(s, 'hyp-toggle', 'h-disk') === false && s.hyp.sel.length === 3); }
+  { const s = W('cert'); run(s, 'date');
+    check('date は教材の時刻（2026年12月16日 水曜）を出す', run(s, 'date').startsWith('Wed Dec 16 09:1')); }
+  // --- 画面の部品 ---
+  { const htmls = []; for (const c of CAUSES) { const s = W(c); for (const cmd of FIX[c]) run(s, cmd); confirmAll(s); REPORT_FIELDS.forEach(([k]) => bind(s, 'report.' + k, 'x')); act(s, 'report-submit'); for (const [k] of TABS) { s.tab = k; htmls.push(renderTabs(s) + renderPanel(s)); } }
+    const acts = new Set(); htmls.join('').replace(/data-act="([^"]+)"/g, (_, a) => acts.add(a));
+    check('画面のボタンの操作（data-act）はすべて処理できる', [...acts].every((a) => KNOWN_ACTS.includes(a)), [...acts].join(','));
+    const s = W('cert'); s.tab = 'terminal'; const tm = renderPanel(s); s.tab = 'logs'; const lg = renderPanel(s);
+    check('画面の部品：ターミナルの入力欄とログの絞り込みがある', tm.includes('id="term-form"') && tm.includes('id="term-in"') && lg.includes('id="log-src"') && lg.includes('id="log-filter"')); }
+  { const s = W('dns'); act(s, 'log-src', 'ns1-named'); act(s, 'log-load'); act(s, 'log-filter', 'zone'); s.tab = 'logs';
+    const t = stripTags(renderPanel(s));
+    check('ログを読み込むと時間が進み、絞り込みで行が減る', s.t === T0 + 3 && t.includes('loaded serial') && !t.includes('query: fs01')); }
+  check('振り返りの説明に根拠（RFC 等）が付いている', CAUSES.every((c) => /RFC \d+|POSIX|systemd|nginx の文書/.test(REVIEW[c].how.join(''))));
+
+  // --- 決め手の証拠は「画面に出た内容」で数える（世界の状態ではなく） ---
+  const tagsOf = (c, cmds) => { const s = W(c); for (const x of cmds) run(s, x); return s.evidence.map((e) => e.tag); };
+  check('決め手：curl -k（-v なし）は期限切れを表示しないので、証明書の決め手に数えない（-kv なら数える）',
+    !tagsOf('cert', ['curl -k https://portal.minato.example/']).includes('cert-expired') && !tagsOf('cert', ['curl -kI https://portal.minato.example/']).includes('cert-expired')
+    && tagsOf('cert', ['curl -kv https://portal.minato.example/']).includes('cert-expired') && tagsOf('cert', ['curl https://portal.minato.example/']).includes('cert-expired'));
+  check('決め手：curl（-v なし）は IP アドレスを表示しないので、DNS の決め手に数えない（-v なら数える）',
+    !tagsOf('dns', ['curl https://portal.minato.example/']).includes('dns-wrong-ip') && tagsOf('dns', ['curl -v https://portal.minato.example/']).includes('dns-wrong-ip'));
+  check('決め手：ssh portal.minato.example の No route to host は IP アドレスを表示しないので、DNS の決め手に数えない',
+    !tagsOf('dns', ['ssh portal.minato.example']).includes('dns-wrong-ip') && tagsOf('dns', ['ssh portal.minato.example']).includes('host-unreach'));
+  // --- 順序は時刻（分）ではなく操作の順で判定する ---
+  { const s = W('cert'); run(s, 'date'); act(s, 'hyp-toggle', 'h-cert'); act(s, 'hyp-record');
+    check('評価：date（0分）のあとに記録した仮説は「調べ始めたあと」になる', metrics(s).hypBeforeInv === false); }
+  { const s = onPortal('cert'); run(s, 'date'); run(s, 'cp /etc/nginx/certs/new/portal.crt /etc/nginx/certs/portal.crt');
+    check('評価：同じ分の date も「最初の変更の前の確認」に数える', metrics(s).invBeforeChange === 1); }
+  // --- df と du のつじつま ---
+  { const G = (x) => { const m = /^([\d.]+)([KMG])$/.exec(x); return m ? Number(m[1]) / ({ K: 1048576, M: 1024, G: 1 }[m[2]]) : NaN; };
+    const ok = (s) => { const used = G(run(s, 'df -h').split('\n').pop().trim().split(/\s+/)[2]); const vals = run(s, 'du -sh /var/*').split('\n').map((l) => G(l.split('\t')[0])); const sum = vals.reduce((a, v) => a + v, 0);
+      // du -h は切り上げる（10G 以上は整数）。その分だけ合計が大きく見えるのを許す
+      return Math.abs(used - sum) <= 0.35 + vals.filter((v) => v >= 10).length; };
+    check('df -h の /var の使用量と du -sh /var/* の合計が合う（4原因・ログ削除の前後）', CAUSES.every((c) => { const s = onPortal(c); const a = ok(s); run(s, 'rm /var/log/nginx/access.log.1'); return a && ok(s); }));
+    check('du の表示は単位の付け方が実物どおり（1G 未満を 0.9G と書かない）', CAUSES.every((c) => { const s = onPortal(c); run(s, 'rm /var/log/nginx/access.log.1'); return !/(^|\s)0\.\dG/.test(run(s, 'du -sh /var/*') + run(s, 'du -sh /var/log/*')); })); }
+  // --- redesign.md 5.2 の初期コマンド ---
+  check('help に 5.2 の追加コマンド（traceroute・free -m・ps aux・tail・uptime・id）が載っている', ['traceroute', 'free -m', 'ps aux', 'tail', 'uptime', 'id'].every((w) => run(W('cert'), 'help').includes(w)));
+  check('証拠：ps aux の nginx のプロセスは、証明書切れと DNS 誤りのときだけある', only((c) => run(onPortal(c), 'ps aux').includes('nginx: master process'), ['cert', 'dns']));
+  check('証拠：tail /var/log/nginx/error.log の「No space left」はディスク満杯のときだけ', only((c) => run(onPortal(c), 'tail /var/log/nginx/error.log').includes('No space left'), ['disk']));
+  check('証拠：tail /var/log/auth.log の「systemctl disable nginx」はサービス停止のときだけ', only((c) => run(onPortal(c), 'tail -n 20 /var/log/auth.log').includes('systemctl disable nginx'), ['service']));
+  check('証拠：traceroute portal は、DNS 誤りのときだけ 192.168.10.19 に向かい !H で届かない', only((c) => { const o = run(W(c), 'traceroute portal.minato.example'); return o.includes('(192.168.10.19)') && o.includes('!H'); }, ['dns']));
+  { const s = onPortal('disk'); const t0 = s.t;
+    check('uptime・free -m・id が動き、uptime はポータルの再起動（12/15 22:01）からの時間を出す', run(s, 'uptime').includes('up 11:') && run(s, 'free -m').includes('Mem:') && run(s, 'id').includes('uid=') && s.t > t0); }
+  check('パイプ（|）は使えないと案内し、時間は進まない', (() => { const s = onPortal('cert'); const t0 = s.t; const o = run(s, 'ps aux | grep nginx'); return o.includes('パイプ') && s.t === t0; })());
+  // --- 振り返りの神の視点：届かなかった段階は ○ にしない ---
+  { const s = W('service'); for (const cmd of FIX.service) run(s, cmd); confirmAll(s); REPORT_FIELDS.forEach(([k]) => bind(s, 'report.' + k, 'x')); act(s, 'report-submit');
+    const rv = stripTags(renderReview(s));
+    check('神の視点：止まった段階より先（届かなかった段階）は ○ ではなく「－（確かめられない）」と出す', rv.includes('－ 証明書の検証（TLS）') && !rv.includes('○ 証明書の検証（TLS）')); }
+}
+</script>
+
+<script>
+'use strict';
+/* =====================================================================
+   画面の操作（DOM）
+   ===================================================================== */
+const $ = (id) => document.getElementById(id);
+let S = newWorld(pickCause(Math.random));
+let histPos = -1;
+function render() {
+  $('clock').textContent = fmtDT(S.t);
+  $('status').textContent = statusLine(S);
+  $('tabs').innerHTML = renderTabs(S);
+  $('panel').innerHTML = renderPanel(S);
+  $('worklog').innerHTML = renderWorklog(S);
+  const o = $('term-out'); if (o) o.scrollTop = o.scrollHeight;
+  const w = $('worklog'); w.scrollTop = w.scrollHeight;
+}
+function focusTerm() { const i = $('term-in'); if (i) i.focus(); }
+function restart() { S = newWorld(pickCause(Math.random)); histPos = -1; render(); }
+function doAct(name, arg) { const r = act(S, name, arg); render(); if (S.tab === 'terminal' && (name === 'cmd' || name === 'host' || name === 'tab')) focusTerm(); return r; }
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b || b.disabled) return;
+  const name = b.dataset.act;
+  if (name === 'restart') {
+    if (S.worklog.length && !window.confirm('今のチケットの記録は消えます。新しいチケットで始め直しますか？（原因はまたランダムに決まります）')) return;
+    restart(); return;
+  }
+  doAct(name, b.dataset.arg);
+});
+document.addEventListener('submit', (e) => {
+  if (e.target.id === 'term-form') { e.preventDefault(); const v = $('term-in').value; histPos = -1; doAct('cmd', v); }
+  else if (e.target.id === 'log-form') { e.preventDefault(); doAct('log-filter', $('log-filter').value); }
+});
+document.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.bind; if (k) bind(S, k, e.target.value); });
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset && t.dataset.hyp) doAct('hyp-toggle', t.dataset.hyp);
+  else if (t.dataset && t.dataset.rel) doAct('rel-toggle', t.dataset.rel);
+  else if (t.id === 'log-src') doAct('log-src', t.value);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.target.id !== 'term-in' || !S.hist.length) return;
+  if (e.key === 'ArrowUp') { e.preventDefault(); histPos = histPos < 0 ? S.hist.length - 1 : Math.max(0, histPos - 1); e.target.value = S.hist[histPos]; }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); if (histPos < 0) return; histPos++; if (histPos >= S.hist.length) { histPos = -1; e.target.value = ''; } else e.target.value = S.hist[histPos]; }
+});
+
+/* =====================================================================
+   自動テスト（ファイル名の後ろに #selftest を付けて開くと実行される）
+   ===================================================================== */
+function runSelfTest() {
+  const lines = [];
+  const check = (name, cond, extra = '') => lines.push(`${cond ? 'PASS' : 'FAIL'} ${name}${!cond && extra ? ' :: ' + extra : ''}`);
+  try {
+    runCoreTests(check);
+    // ---- 画面（DOM）での確認 ----
+    const texts = CAUSES.map((c) => { S = newWorld(c); return TABS.map(([k]) => { S.tab = k; render(); return $('app').innerText + $('tabs').innerText + $('status').innerText; }).join('||'); });
+    check('画面（DOM）に原因が出ていない：開始時の全タブの表示が4原因で同じ', texts.every((t) => t === texts[0]));
+    S = newWorld('cert'); render();
+    $('tabs').querySelector('[data-arg="review"]').click();
+    check('画面（DOM）：解決前は振り返りタブのボタンが押せない', S.tab === 'ticket' && $('tabs').querySelector('[data-arg="review"]').disabled);
+    $('tabs').querySelector('[data-arg="terminal"]').click();
+    $('term-in').value = 'help';
+    $('term-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    check('画面（DOM）：ターミナルに打ったコマンドの結果が出る', $('term-out').textContent.includes('使えるコマンド'));
+    document.querySelector('[data-act="host"][data-arg="portal"]').click();
+    check('画面（DOM）：接続先のボタンでポータルに切り替わり、作業ログに残る', S.host === 'portal' && $('worklog').textContent.includes('ssh portal01'));
+    const ext = [...document.querySelectorAll('script[src], link[href], img[src], iframe')].length;
+    check('外部のファイル・サーバを読み込んでいない', ext === 0);
+    // ---- 見やすさ：文字の大きさ（18px以上）と色のコントラスト（WCAG 2.1 AA） ----
+    {
+      const nums = (s) => (s.match(/[\d.]+/g) || ['0', '0', '0']).map(Number);
+      const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+      const bgOf = (el) => {
+        const layers = [];
+        for (let e = el; e; e = e.parentElement) {
+          const c = nums(getComputedStyle(e).backgroundColor), a = c.length > 3 ? c[3] : 1;
+          if (a > 0) { layers.push([c[0], c[1], c[2], a]); if (a >= 1) break; }
+        }
+        let col = [255, 255, 255];
+        for (let i = layers.length - 1; i >= 0; i--) { const [r, g, b, a] = layers[i]; col = [r * a + col[0] * (1 - a), g * a + col[1] * (1 - a), b * a + col[2] * (1 - a)]; }
+        return col;
+      };
+      const badSize = new Set(), badColor = new Set(); let count = 0;
+      const audit = (scene) => {
+        for (const el of document.querySelectorAll('body *')) {
+          if (el.closest('#selftest-out, script, style, [hidden]')) continue;
+          if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+          if (!el.getClientRects().length) continue;
+          const cs = getComputedStyle(el);
+          if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+          count++;
+          const px = parseFloat(cs.fontSize), bold = parseInt(cs.fontWeight, 10) >= 700;
+          const name = `${scene}：${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : ''}「${el.textContent.trim().slice(0, 14)}」`;
+          if (px < 18 - 0.05) badSize.add(`${px.toFixed(1)}px ${name}`);
+          if (el.closest(':disabled')) continue;
+          const fg = nums(cs.color), bg = bgOf(el), fa = fg.length > 3 ? fg[3] : 1;
+          const f = [0, 1, 2].map((i) => fg[i] * fa + bg[i] * (1 - fa));
+          const L1 = lum(f), L2 = lum(bg), ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+          const need = (px >= 24 || (px >= 18.66 && bold)) ? 3 : 4.5;
+          if (ratio < need - 0.005) badColor.add(`${ratio.toFixed(2)}:1 ${name}`);
+        }
+      };
+      for (const c of CAUSES) {
+        S = newWorld(c);
+        for (const [k] of TABS) { S.tab = k; render(); audit(`開始時「${k}」`); }
+        act(S, 'hyp-toggle', 'h-dns'); act(S, 'hyp-record');
+        for (const cmd of ['help', 'curl -v https://portal.minato.example/', 'ssh portal01', 'systemctl status nginx', 'systemctl restart nginx']) act(S, 'cmd', cmd);
+        act(S, 'log-load'); act(S, 'check-portal'); act(S, 'check-related');
+        for (const [k] of TABS) { S.tab = k; render(); audit(`調査中「${k}」`); }
+        const fix = { cert: ['cp /etc/nginx/certs/new/portal.crt /etc/nginx/certs/portal.crt', 'systemctl reload nginx'], service: ['systemctl start nginx'], dns: ['exit', 'dnsctl set portal A 192.168.10.20'], disk: ['rm /var/log/nginx/access.log.1', 'systemctl restart nginx'] }[c];
+        for (const cmd of fix) act(S, 'cmd', cmd);
+        act(S, 'check-portal'); act(S, 'check-related');
+        REPORT_FIELDS.forEach(([k]) => bind(S, 'report.' + k, '見やすさの確認用'));
+        act(S, 'report-submit');
+        for (const [k] of TABS) { S.tab = k; render(); audit(`振り返り後「${k}」`); }
+      }
+      check(`見やすさ：文字の大きさ（18px以上）を ${count} か所で確認`, badSize.size === 0, [...badSize].slice(0, 10).join(' / '));
+      check('見やすさ：色のコントラストが WCAG AA 以上', badColor.size === 0, [...badColor].slice(0, 10).join(' / '));
+    }
+  } catch (err) {
+    check('自動テストの途中でエラー', false, String(err && err.stack || err));
+  }
+  restart();
+  const fail = lines.filter((l) => l.startsWith('FAIL')).length;
+  document.title = fail ? `SELFTEST FAIL ${fail}` : 'SELFTEST PASS';
+  const pre = document.createElement('pre'); pre.id = 'selftest-out';
+  pre.textContent = lines.join('\n');
+  document.body.appendChild(pre);
+}
+
+render();
+if (location.hash === '#selftest') runSelfTest();
+</script>
+</body>
+</html>

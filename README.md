@@ -25,6 +25,11 @@
 | 10 | L2 | VLAN・スパニングツリー（アクセスとトランク、802.1Q タグ、ネイティブVLAN、ループとSTP、来客用の分離） | 完成 | [apps/10-vlan/index.html](apps/10-vlan/index.html) |
 | 11 | L3 | VLAN間ルーティングとVPN（L3スイッチ、VLANごとのフィルタ、拠点間VPN、リモートアクセスVPN、VPN機器から入られたときの対策） | 完成 | [apps/11-intervlan-vpn/index.html](apps/11-intervlan-vpn/index.html) |
 | 12 | アプリケーション層 | アカウント乗っ取りとWebの入口（プロキシとアクセスのログ、サインインのログ、多要素認証、セッション、メールの転送） | 完成 | [apps/12-account-web/index.html](apps/12-account-web/index.html) |
+| ― | 実務演習 | 当直チケットモード（症状だけのチケット「社内ポータルが開かない」を、疑似ターミナル・ログ・台帳で切り分けて直し、報告書を書く。原因は4種からランダム） | 試作（MVP） | [apps/13-oncall/index.html](apps/13-oncall/index.html) |
+
+### 役割分担
+- **12テーマ＝しくみを学ぶ場所**：機器・パケット・表が全部見える状態で、しくみを理解する（新しいテーマは当面追加しません）
+- **当直チケットモード＝実務の練習をする場所**：テーマ名も地図も出ない状態で、症状だけのチケットを証拠から切り分ける。評価は★ではなく、仮説・変更前の証拠・誤った変更の回数・確認範囲・経過時間。設計は [docs/redesign.md](docs/redesign.md)、仕様は [docs/13-oncall/spec.md](docs/13-oncall/spec.md)
 
 ## 使い方
 1. 入口のページ [index.html](index.html) をブラウザで開く（リポジトリ全体をダウンロードした場合。テーマごとの `apps/<テーマ>/index.html` を直接開いても使えます）。はじめての人は「テーマ1のチュートリアルから始める」を押す。おすすめの順番、各テーマの「先にやっておくとよいテーマ」、目安の時間、進み具合（解いたケースの数）も、入口のページに出ます
@@ -59,6 +64,6 @@
 
 ## 資料
 - [構想](docs/concept.md)
-- 仕様と単純化した点：[テーマ1](docs/01-packet/spec.md)、[テーマ2](docs/02-dns/spec.md)、[テーマ3](docs/03-mail/spec.md)、[テーマ4](docs/04-tls/spec.md)、[テーマ5](docs/05-nat/spec.md)、[テーマ6](docs/06-firewall/spec.md)、[テーマ7](docs/07-dhcp/spec.md)、[テーマ8](docs/08-traceroute/spec.md)、[テーマ9](docs/09-physical/spec.md)、[テーマ10](docs/10-vlan/spec.md)、[テーマ11](docs/11-intervlan-vpn/spec.md)、[テーマ12](docs/12-account-web/spec.md)
+- 仕様と単純化した点：[テーマ1](docs/01-packet/spec.md)、[テーマ2](docs/02-dns/spec.md)、[テーマ3](docs/03-mail/spec.md)、[テーマ4](docs/04-tls/spec.md)、[テーマ5](docs/05-nat/spec.md)、[テーマ6](docs/06-firewall/spec.md)、[テーマ7](docs/07-dhcp/spec.md)、[テーマ8](docs/08-traceroute/spec.md)、[テーマ9](docs/09-physical/spec.md)、[テーマ10](docs/10-vlan/spec.md)、[テーマ11](docs/11-intervlan-vpn/spec.md)、[テーマ12](docs/12-account-web/spec.md)、[当直チケットモード](docs/13-oncall/spec.md)
 - [根拠の一覧](docs/references.md)
 - [進み具合](docs/roadmap.md)
